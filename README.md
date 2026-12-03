@@ -2,6 +2,16 @@
 
 An offline, standard-library Python utility for recording and checking the provenance of saved Stellar Testnet ledger exports. This repository does not yet collect or host ledger backups.
 
+## Browser interface
+
+Run a local static server from the repository root:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web
+```
+
+Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
 ## Record and verify an export
 
 Use Python 3.10 or newer. First obtain an export from a verified reset-specific source. Stellar's [public Galexie data lake](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake) separates Testnet history by reset date.
@@ -28,6 +38,7 @@ The manifest digest binds its exact serialized bytes, including provenance metad
 
 ```sh
 python3 -m unittest discover -s tests -v
+node --test tests/web-manifest.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.

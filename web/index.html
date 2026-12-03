@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
+  <title>Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="top"><div class="brand"><span class="mark" aria-hidden="true">✳</span> Stellar <span> / Testnet Archive</span></div><span class="local"><i></i> Local processing</span></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
+      <h1>Preserve your ledger history.</h1>
+      <p>Create a portable provenance manifest, or check a saved export against one. Files stay in your browser; no upload or account is required.</p>
+    </section>
+    <aside class="notice"><strong>Know what you are verifying.</strong> A hash match establishes file integrity, not the accuracy of the recorded ledger range or consensus authenticity. Pin the manifest hash independently to detect changes to its metadata.</aside>
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-title"><span class="step">01</span><div><h2>Create a manifest</h2><p>Record an export and its reset-specific reference.</p></div></div>
+        <form id="capture">
+          <fieldset>
+            <label for="capture-file">Ledger export</label>
+            <input id="capture-file" type="file" required>
+            <p class="hint">Any saved export, including compressed XDR. Up to 128 MiB in this interface.</p>
+            <label for="reset">Testnet reset date</label><input id="reset" type="date" required>
+            <label for="source">Original source URI</label><input id="source" type="text" placeholder="s3://bucket/reset-date/partition/batch.xdr.zst" required>
+            <div class="pair"><div><label for="first">First ledger</label><input id="first" type="number" min="2" max="4294967295" step="1" required></div><div><label for="last">Last ledger</label><input id="last" type="number" min="2" max="4294967295" step="1" required></div></div>
+            <button class="primary" type="submit">Create manifest</button>
+          </fieldset>
+        </form>
+        <p id="capture-status" class="status" role="status" aria-live="polite"></p>
+        <section id="capture-output" class="result" hidden>
+          <h3>Manifest ready</h3>
+          <p class="hint">Store these hashes separately from the manifest and backup.</p>
+          <label for="capture-artifact-hash">Artifact SHA-256</label><div class="digest"><input id="capture-artifact-hash" readonly><button type="button" data-copy="capture-artifact-hash">Copy</button></div>
+          <label for="capture-manifest-hash">Manifest SHA-256</label><div class="digest"><input id="capture-manifest-hash" readonly><button type="button" data-copy="capture-manifest-hash">Copy</button></div>
+          <button type="button" id="download" class="primary">Download JSON manifest</button>
+        </section>
+      </section>
+      <section class="panel">
+        <div class="panel-title"><span class="step">02</span><div><h2>Verify a backup</h2><p>Compare a local export with its recorded fingerprint.</p></div></div>
+        <form id="verify">
+          <fieldset>
+            <label for="verify-file">Ledger export</label><input id="verify-file" type="file" required>
+            <label for="manifest-file">Saved JSON manifest</label><input id="manifest-file" type="file" accept=".json,application/json" required>
+            <label for="artifact-pin">Independent artifact hash <small>optional</small></label><input id="artifact-pin" type="text" spellcheck="false" autocomplete="off" placeholder="64 hexadecimal characters">
+            <label for="manifest-pin">Independent manifest hash <small>optional</small></label><input id="manifest-pin" type="text" spellcheck="false" autocomplete="off" placeholder="64 hexadecimal characters">
+            <p class="hint">Use hashes from a separate trusted record, not the file being checked.</p>
+            <button class="primary" type="submit">Verify backup</button>
+          </fieldset>
+        </form>
+        <p id="verify-status" class="status" role="status" aria-live="polite"></p>
+        <section id="verify-output" class="result" hidden>
+          <h3 id="verify-heading"></h3>
+          <dl id="details"></dl>
+          <p class="hint">Consensus authenticity and decoded ledger coverage: not verified.</p>
+        </section>
+      </section>
+    </div>
+    <footer><span>Offline tools · Manifest schema v1</span><span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format">Galexie documentation</a></span></footer>
+  </main>
+</body>
+</html>
