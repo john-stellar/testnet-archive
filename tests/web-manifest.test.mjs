@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {File} from "node:buffer";
 import {webcrypto} from "node:crypto";
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", {value:webcrypto});
-import {capture, verify, strictManifest, validDate, validateBounds, MAX_ARTIFACT, sha256} from "../web/manifest.mjs";
+import {capture, verify, inspect, strictManifest, validDate, validateBounds, MAX_ARTIFACT, sha256} from "../web/manifest.mjs";
 const artifact = new File(["abc"], "batch.xdr.zst");
 const make = () => capture(artifact, "2026-08-14", "s3://example/batch", 2, 63);
 const asFile = text => new File([text], "manifest.json");
@@ -60,4 +60,13 @@ test("Python-generated v1 manifest is accepted", async () => {
   const raw = JSON.stringify(pythonStyle, null, 2) + "\n";
   const pin = await sha256(new TextEncoder().encode(raw));
   assert.equal((await verify(artifact, asFile(raw), "", pin)).metadataPinned, true);
+});
+
+test("inspect validates metadata without artifact bytes", async () => {
+  const record = await make();
+  const result = await inspect(asFile(record.json), record.manifestHash);
+  assert.equal(result.metadataPinned, true);
+  assert.equal(result.manifest.artifact_name, artifact.name);
+  assert.equal(Object.hasOwn(result, "artifactPinned"), false);
+  await assert.rejects(inspect(asFile(record.json), "0".repeat(64)), /manifest hash does not match/);
 });

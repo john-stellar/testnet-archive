@@ -1,6 +1,8 @@
-import {capture, verify} from "./manifest.mjs";
+import {capture, verify, inspect} from "./manifest.mjs";
 const el = id => document.getElementById(id);
 let downloadRecord = null;
+let verifyRecord = null;
+let catalogRecord = null;
 let busy = false;
 function status(id, message, kind = "") {
   const target = el(id + "-status");
@@ -11,8 +13,10 @@ function clear(id) {
   el(id + "-output").hidden = true;
   status(id, "");
   if (id === "capture") downloadRecord = null;
+  if (id === "verify") verifyRecord = null;
+  if (id === "catalog") catalogRecord = null;
 }
-for (const id of ["capture", "verify"]) el(id).addEventListener("input", () => clear(id));
+for (const id of ["capture", "verify", "catalog"]) el(id).addEventListener("input", () => clear(id));
 async function run(id, action) {
   if (busy) return;
   busy = true;
@@ -44,6 +48,7 @@ el("verify").addEventListener("submit", event => {
   run("verify", async () => {
     const result = await verify(el("verify-file").files[0], el("manifest-file").files[0],
       el("artifact-pin").value.trim(), el("manifest-pin").value.trim());
+    verifyRecord = {schema:"stellar-testnet-verification-report-v1", verified_at_utc:new Date().toISOString(), scope:"Byte integrity only; no consensus verification.", ...result};
     const m = result.manifest;
     el("verify-heading").textContent = result.metadataPinned ? "Integrity and manifest pin match" : "Byte integrity matches";
     const values = [
@@ -73,4 +78,50 @@ for (const button of document.querySelectorAll("[data-copy]")) button.addEventLi
   const field = el(button.dataset.copy);
   try { await navigator.clipboard.writeText(field.value); status("capture", "Hash copied.", "success"); }
   catch { field.focus(); field.select(); status("capture", "Clipboard unavailable. Copy the selected hash manually."); }
+});
+
+function saveJson(record, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+el("verify-download").addEventListener("click", () => {
+  if (verifyRecord) saveJson(verifyRecord, "verification-report.json");
+});
+el("catalog").addEventListener("submit", event => {
+  event.preventDefault();
+  run("catalog", async () => {
+    const files = Array.from(el("catalog-files").files);
+    if (files.length > 100) throw new Error("Select at most 100 manifests.");
+    const rows = [];
+    for (const file of files) {
+      status("catalog", "Inspecting " + (rows.length + 1) + " of " + files.length + "…");
+      try {
+        const item = await inspect(file);
+        rows.push({name:file.name, status:"Metadata format valid", ...item});
+      } catch (error) {
+        rows.push({name:file.name, status:"Invalid", error:error.message});
+      }
+    }
+    const valid = rows.filter(row => row.manifest);
+    const resets = new Set(valid.map(row => row.manifest.reset_date));
+    el("catalog-summary").textContent = valid.length + " valid metadata records · " + resets.size + " reset dates · " + (rows.length - valid.length) + " invalid";
+    el("catalog-rows").replaceChildren(...rows.map(row => {
+      const tr = document.createElement("tr");
+      const m = row.manifest;
+      for (const value of [row.name, m?.reset_date || "—",
+        m ? m.ledger_range.first + " – " + m.ledger_range.last : "—", row.error || row.status]) {
+        const td = document.createElement("td"); td.textContent = value; tr.append(td);
+      }
+      return tr;
+    }));
+    catalogRecord = {schema:"stellar-testnet-catalog-v1", inspected_at_utc:new Date().toISOString(),
+      scope:"Metadata format only; no artifact or consensus verification.", rows};
+    el("catalog-output").hidden = false;
+    status("catalog", "Inspection complete. No backup bytes were checked.");
+  });
+});
+el("catalog-download").addEventListener("click", () => {
+  if (catalogRecord) saveJson(catalogRecord, "manifest-collection.json");
 });

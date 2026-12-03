@@ -1,6 +1,6 @@
 # Stellar Testnet archive
 
-An offline, standard-library Python utility for recording and checking the provenance of saved Stellar Testnet ledger exports. This repository does not yet collect or host ledger backups.
+A standard-library Python utility and offline browser workspace for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. Backups are stored locally, not hosted by this repository.
 
 ## Browser interface
 
@@ -11,6 +11,21 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
 Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
+## Discover and collect public exports
+
+The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
+
+```sh
+python3 tools/testnet_archive.py resets
+python3 tools/testnet_archive.py list YYYY-MM-DD --limit 100
+python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups
+python3 tools/testnet_archive.py audit ./backups
+```
+
+Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. A failed download removes its incomplete backup folder. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither key-derived coverage nor a local audit establishes decoded ledger content or independently pinned consensus history. Do not commit collected backups.
+
+The browser also supports manifest-only collection inspection and downloadable verification and collection reports. Those reports are local observations, not signed attestations.
 
 ## Record and verify an export
 

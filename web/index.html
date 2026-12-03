@@ -56,10 +56,21 @@
         <section id="verify-output" class="result" hidden>
           <h3 id="verify-heading"></h3>
           <dl id="details"></dl>
+          <button id="verify-download" type="button">Download verification report</button>
           <p class="hint">Consensus authenticity and decoded ledger coverage: not verified.</p>
         </section>
       </section>
     </div>
+    <section class="panel catalog">
+      <div class="panel-title"><span class="step">03</span><div><h2>Inspect a manifest collection</h2><p>Review reset dates, recorded coverage, and source references without loading backups.</p></div></div>
+      <form id="catalog"><fieldset><label for="catalog-files">JSON manifests</label><input id="catalog-files" type="file" multiple accept=".json,application/json" required>
+      <p class="hint">Up to 100 manifests. This inspection validates metadata format only; it does not verify backup files.</p><button class="primary" type="submit">Inspect collection</button></fieldset></form>
+      <p id="catalog-status" class="status" role="status" aria-live="polite"></p>
+      <section id="catalog-output" class="result" hidden><h3>Collection summary</h3><p id="catalog-summary"></p>
+        <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Result</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
+        <button id="catalog-download" type="button">Download collection report</button>
+      </section>
+    </section>
     <footer><span>Offline tools · Manifest schema v1</span><span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format">Galexie documentation</a></span></footer>
   </main>
 </body>

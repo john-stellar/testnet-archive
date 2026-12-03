@@ -97,12 +97,17 @@ export async function capture(file, resetDate, sourceUri, first, last) {
   return {manifest, json, manifestHash: await sha256(encoder.encode(json))};
 }
 
-export async function verify(file, manifestFile, artifactPin = "", manifestPin = "") {
+export async function inspect(manifestFile, manifestPin = "") {
   const raw = await readLimited(manifestFile, MAX_MANIFEST, "Manifest");
   const manifestHash = await sha256(raw);
   const metadataPinned = checkPin(manifestPin, manifestHash, "Independent manifest hash");
   const text = new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(raw);
   const manifest = await validateManifest(strictManifest(text));
+  return {manifest, manifestHash, metadataPinned};
+}
+
+export async function verify(file, manifestFile, artifactPin = "", manifestPin = "") {
+  const {manifest, manifestHash, metadataPinned} = await inspect(manifestFile, manifestPin);
   if (!file || file.size !== manifest.artifact_size_bytes) throw new Error("Artifact size differs from manifest.");
   const bytes = await readLimited(file, MAX_ARTIFACT, "Artifact");
   const artifactHash = await sha256(bytes);
