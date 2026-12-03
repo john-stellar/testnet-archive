@@ -1,6 +1,6 @@
 # Stellar Testnet archive
 
-A standard-library Python utility and offline browser workspace for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. Backups are stored locally, not hosted by this repository.
+A Python utility and offline browser workspace for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. Backups are stored locally, not hosted by this repository.
 
 ## Browser interface
 
@@ -17,13 +17,14 @@ Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using lo
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 tools/testnet_archive.py resets
 python3 tools/testnet_archive.py list YYYY-MM-DD --limit 100
 python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups
 python3 tools/testnet_archive.py audit ./backups
 ```
 
-Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. A failed download removes its incomplete backup folder. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither key-derived coverage nor a local audit establishes decoded ledger content or independently pinned consensus history. Do not commit collected backups.
+Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. Transient network failures and incomplete responses are retried from byte zero (three attempts by default; use `--attempts`). Collection requires a complete identity-encoded HTTP response with a valid Content-Length, verifies any supplied `--expected-sha256`, checks available S3 metadata, and saves ETag/version/last-modified headers as observations, not independent proof. It validates a complete single Zstandard frame and the first three XDR batch fields (start, end, element count), limits decoded output to 4 GiB by default (`--max-decoded-bytes`), and rejects trailing or truncated data. Individual LedgerCloseMeta records are not decoded. Backups are staged and synced before atomic publication under an exclusive local lock; failed attempts clean up staging. A process killed without cleanup can leave a hidden .partial-* directory and .lock directory: inspect them and remove them only after confirming no collector is active. Use an archive directory controlled by your account, not one writable by untrusted users. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither batch-header validation nor a local audit establishes decoded individual ledger content or independently pinned consensus history. Older backups collected before ingestion validation are not retroactively payload-validated. Do not commit collected backups.
 
 The browser also supports manifest-only collection inspection and downloadable verification and collection reports. Those reports are local observations, not signed attestations.
 
@@ -52,6 +53,7 @@ The manifest digest binds its exact serialized bytes, including provenance metad
 ## Development
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
 node --test tests/web-manifest.test.mjs
 ```

@@ -3,10 +3,18 @@
 
 import argparse
 import hashlib
+import http.client
 import json
+import os
+import random
 import re
 import shutil
+import ssl
+import struct
 import sys
+import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -18,6 +26,10 @@ BUCKET = "https://aws-public-blockchain.s3.amazonaws.com"
 PREFIX = "v1.1/stellar/ledgers/testnet/"
 NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 MAX_LIST_BYTES = 8 * 1024 * 1024
+MAX_MANIFEST_BYTES = 256 * 1024
+DEFAULT_DECODED_LIMIT = 4 * 1024**3
+RETRY_CODES = {408, 429, 500, 502, 503, 504}
+ZSTD_MAGIC = bytes.fromhex("28b52ffd")
 KEY_PATTERN = re.compile(
     r"(?:(?P<partition>[A-Fa-f0-9]{8}--\d+-\d+)/)?"
     r"(?P<batch>[A-Fa-f0-9]{8})--(?P<first>\d+)(?:-(?P<last>\d+))?\.xdr\.zst(?:d)?\Z"
@@ -26,12 +38,16 @@ KEY_PATTERN = re.compile(
 
 def object_key(reset, relative):
     backref.validate_reset_date(reset)
+    if not isinstance(relative, str) or len(relative) > 128 or not relative.isascii():
+        raise ValueError("invalid Galexie key length or encoding")
     match = KEY_PATTERN.fullmatch(relative)
     if not match:
         raise ValueError("expected a relative Galexie batch key, optionally including its partition")
     first = int(match["first"])
     last = int(match["last"] or first)
     backref.validate_bounds(first, last)
+    if match["first"] != str(first) or (match["last"] and match["last"] != str(last)):
+        raise ValueError("noncanonical ledger sequence")
     if int(match["batch"], 16) != 2**32 - 1 - first:
         raise ValueError("batch reverse-sequence prefix mismatch")
     if match["partition"]:
@@ -51,10 +67,129 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def request(url):
     # The public bucket is fixed; never follow redirects to another host.
-    return urllib.request.build_opener(NoRedirect()).open(url, timeout=60)
+    req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
+                                               "User-Agent": "stellar-testnet-archive/1"})
+    return urllib.request.build_opener(NoRedirect()).open(req, timeout=60)
 
 
-def list_page(reset=None, token=None, limit=100, opener=request):
+def retry(operation, attempts=3, sleep=time.sleep):
+    if type(attempts) is not int or not 1 <= attempts <= 8:
+        raise ValueError("attempts must be between 1 and 8")
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except urllib.error.HTTPError as exc:
+            transient = exc.code in RETRY_CODES
+            retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
+            exc.close()
+            if not transient or attempt + 1 == attempts:
+                raise
+            delay = min(int(retry_after), 60) if retry_after.isascii() and retry_after.isdecimal() and len(retry_after) <= 4 else None
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, ssl.SSLError) or attempt + 1 == attempts:
+                raise
+            delay = None
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead, InterruptedDownload):
+            if attempt + 1 == attempts:
+                raise
+            delay = None
+        sleep(delay if delay is not None else min(2**attempt + random.random(), 30))
+
+
+class InterruptedDownload(ValueError):
+    """A short response can be retried from byte zero."""
+
+
+def response_length(response, limit):
+    status = getattr(response, "status", 200)
+    if status != 200 or response.headers.get("Content-Range"):
+        raise ValueError("expected a complete HTTP 200 response")
+    encoding = response.headers.get("Content-Encoding", "identity")
+    if encoding.lower() != "identity":
+        raise ValueError("unexpected HTTP content encoding")
+    length = response.headers.get("Content-Length")
+    if length is None or not re.fullmatch(r"[0-9]{1,20}", length):
+        raise ValueError("missing or invalid Content-Length")
+    length = int(length)
+    if not 0 < length <= limit:
+        raise ValueError("object exceeds download limit or is empty")
+    return length
+
+
+def safe_directory(root, parts):
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    root = root.resolve(strict=True)
+    current = root
+    for part in parts:
+        current = current / part
+        current.mkdir(exist_ok=True)
+        if current.is_symlink() or not current.is_dir():
+            raise ValueError("unsafe archive directory")
+    return current
+
+
+def sync_file(destination):
+    destination.flush()
+    os.fsync(destination.fileno())
+
+
+def sync_directory(path):
+    # Directory fsync is available on POSIX, not generally on Windows.
+    if os.name == "posix":
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def validate_payload(path, first, last, max_decoded_bytes):
+    """Validate one complete Zstd frame and the three XDR batch header fields.
+
+    This deliberately does not parse individual LedgerCloseMeta values.
+    """
+    try:
+        import zstandard
+    except ImportError as exc:
+        raise ValueError("install ingestion dependencies: python -m pip install -r requirements.txt") from exc
+    if type(max_decoded_bytes) is not int or max_decoded_bytes < 12:
+        raise ValueError("decoded byte limit must be at least 12")
+    header = bytearray()
+    total = 0
+    try:
+        decoder = zstandard.ZstdDecompressor(max_window_size=64 * 1024).decompressobj()
+        with path.open("rb") as source:
+            if source.read(4) != ZSTD_MAGIC:
+                raise ValueError("invalid Zstandard frame magic")
+            source.seek(0)
+            # Small input chunks bound temporary decoded allocations for RLE blocks.
+            for chunk in iter(lambda: source.read(1024), b""):
+                if decoder.eof:
+                    raise ValueError("unexpected trailing compressed data")
+                decoded = decoder.decompress(chunk)
+                total += len(decoded)
+                if total > max_decoded_bytes:
+                    raise ValueError("decoded data exceeds limit")
+                header.extend(decoded[:max(0, 12 - len(header))])
+                if decoder.unused_data:
+                    raise ValueError("unexpected trailing compressed data")
+        if not decoder.eof:
+            raise ValueError("truncated Zstandard frame")
+    except zstandard.ZstdError as exc:
+        raise ValueError("invalid Zstandard frame") from exc
+    if len(header) != 12:
+        raise ValueError("truncated XDR batch header")
+    if struct.unpack(">III", header) != (first, last, last - first + 1):
+        raise ValueError("XDR batch header does not match object key")
+    # Each declared element has at least a four-byte discriminant.
+    if total < 12 + 4 * (last - first + 1) or total % 4:
+        raise ValueError("implausible XDR batch size")
+    return total
+
+
+
+def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
     if not 1 <= limit <= 1000:
         raise ValueError("listing limit must be between 1 and 1000")
     if reset is not None:
@@ -64,12 +199,22 @@ def list_page(reset=None, token=None, limit=100, opener=request):
     if reset is None:
         params["delimiter"] = "/"
     if token:
+        if not isinstance(token, str) or len(token) > 8192:
+            raise ValueError("invalid continuation token")
         params["continuation-token"] = token
-    with opener(BUCKET + "/?" + urllib.parse.urlencode(params)) as response:
-        raw = response.read(MAX_LIST_BYTES + 1)
+
+    def load():
+        with opener(BUCKET + "/?" + urllib.parse.urlencode(params)) as response:
+            return response.read(MAX_LIST_BYTES + 1)
+
+    raw = retry(load, attempts, sleep)
     if len(raw) > MAX_LIST_BYTES:
         raise ValueError("S3 listing exceeds size limit")
-    root = ET.fromstring(raw)
+    # S3 listings are UTF-8 and require neither DTDs nor entities.
+    text = raw.decode("utf-8")
+    if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
+        raise ValueError("unexpected XML declaration")
+    root = ET.fromstring(text)
     if root.tag != NS + "ListBucketResult":
         raise ValueError("unexpected S3 listing response")
     entries = []
@@ -93,54 +238,96 @@ def list_page(reset=None, token=None, limit=100, opener=request):
                 _, first, last = object_key(reset, relative)
             except ValueError:
                 continue
+            size = element.findtext(NS + "Size", "")
+            if not re.fullmatch(r"[0-9]{1,20}", size) or int(size) <= 0:
+                raise ValueError("invalid listed object size")
             entries.append({"key": relative, "first": first, "last": last,
-                            "size_bytes": int(element.findtext(NS + "Size", "0"))})
+                            "size_bytes": int(size)})
     next_token = root.findtext(NS + "NextContinuationToken")
     if root.findtext(NS + "IsTruncated") == "true" and not next_token:
         raise ValueError("truncated listing lacks continuation token")
+    if next_token and next_token == token:
+        raise ValueError("listing repeated its continuation token")
+    identities = [entry.get("key", entry.get("reset_date")) for entry in entries]
+    if len(identities) != len(set(identities)):
+        raise ValueError("listing contains duplicate entries")
     return {"reset_date": reset, "entries": entries, "next_token": next_token}
 
 
-def collect(reset, relative, root, max_bytes, opener=request):
+def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
+            max_decoded_bytes=DEFAULT_DECODED_LIMIT, expected_sha256=None, sleep=time.sleep):
     key, first, last = object_key(reset, relative)
     if type(max_bytes) is not int or max_bytes <= 0:
         raise ValueError("download limit must be positive")
-    folder = Path(root) / reset / Path(relative).parent / (Path(relative).name + ".backup")
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    folder.mkdir()  # Never overwrite a previously collected backup.
-    artifact = folder / Path(relative).name
+    if expected_sha256 is not None:
+        expected_sha256 = backref.validate_digest(expected_sha256)
+    parent = safe_directory(root, [reset, *Path(relative).parent.parts])
+    name = Path(relative).name
+    folder = parent / (name + ".backup")
+    lock = parent / ("." + name + ".lock")
+    lock.mkdir()  # Exclusive reservation across cooperating collectors.
+    stage = None
     try:
+        if os.path.lexists(folder):
+            raise FileExistsError(f"backup already exists: {folder}")
+        stage = Path(tempfile.mkdtemp(prefix="." + name + ".partial-", dir=parent))
+        artifact = stage / name
         url = BUCKET + "/" + urllib.parse.quote(key, safe="/")
-        with opener(url) as response, artifact.open("xb") as destination:
-            headers = response.headers
-            length = headers.get("Content-Length")
-            if length is not None and not 0 <= int(length) <= max_bytes:
-                raise ValueError("object exceeds download limit")
-            for name, expected in (("start-ledger", str(first)), ("end-ledger", str(last)),
-                                   ("network-passphrase", backref.PASSPHRASE)):
-                actual = headers.get("x-amz-meta-" + name)
-                if actual is not None and actual != expected:
-                    raise ValueError("source metadata mismatch: " + name)
-            total = 0
-            for chunk in iter(lambda: response.read(1024 * 1024), b""):
-                total += len(chunk)
-                if total > max_bytes:
-                    raise ValueError("object exceeds download limit")
-                destination.write(chunk)
-            if total == 0 or (length is not None and total != int(length)):
-                raise ValueError("empty or incomplete download")
+
+        def download():
+            digest = hashlib.sha256()
+            with opener(url) as response, artifact.open("wb") as destination:
+                headers = response.headers
+                length = response_length(response, max_bytes)
+                for field, expected in (("start-ledger", str(first)), ("end-ledger", str(last)),
+                                        ("network-passphrase", backref.PASSPHRASE),
+                                        ("compression-type", "zstd")):
+                    actual = headers.get("x-amz-meta-" + field)
+                    if actual is not None and actual != expected:
+                        raise ValueError("source metadata mismatch: " + field)
+                total = 0
+                for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                    total += len(chunk)
+                    if total > length or total > max_bytes:
+                        raise ValueError("object exceeds declared length or download limit")
+                    digest.update(chunk)
+                    destination.write(chunk)
+                if total != length:
+                    raise InterruptedDownload("incomplete download")
+                sync_file(destination)
+                source = {field: headers[field] for field in ("ETag", "Last-Modified", "x-amz-version-id")
+                          if headers.get(field) is not None}
+            return digest.hexdigest(), source
+
+        received_digest, source = retry(download, attempts, sleep)
+        if expected_sha256 is not None and received_digest != expected_sha256:
+            raise ValueError("download does not match independent SHA-256")
+        decoded_size = validate_payload(artifact, first, last, max_decoded_bytes)
         manifest = backref.make_manifest(artifact, reset, "s3://aws-public-blockchain/" + key, first, last)
+        if manifest["artifact_sha256"] != received_digest:
+            raise ValueError("download changed after streaming")
+        manifest["ingestion"] = {"source_headers": source, "decoded_size_bytes": decoded_size,
+                                 "validation": "complete Zstandard frame and XDR batch header only"}
         raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        manifest_path = folder / (artifact.name + ".backref.json")
-        with manifest_path.open("xb") as destination:
+        manifest_name = name + ".backref.json"
+        with (stage / manifest_name).open("xb") as destination:
             destination.write(raw)
-        return {"artifact": str(artifact), "manifest": str(manifest_path),
-                "artifact_sha256": manifest["artifact_sha256"],
+            sync_file(destination)
+        sync_directory(stage)
+        if os.path.lexists(folder):
+            raise FileExistsError(f"backup already exists: {folder}")
+        stage.rename(folder)
+        stage = None
+        sync_directory(parent)
+        return {"artifact": str(folder / name), "manifest": str(folder / manifest_name),
+                "artifact_sha256": received_digest,
                 "manifest_sha256": hashlib.sha256(raw).hexdigest(),
-                "scope": "Downloaded bytes; ranges from object key, not decoded XDR."}
-    except BaseException:
-        shutil.rmtree(folder)
-        raise
+                "decoded_size_bytes": decoded_size,
+                "scope": "Complete Zstandard frame and XDR batch header checked; individual ledgers and consensus not verified."}
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage)
+        lock.rmdir()
 
 
 def coverage(ranges):
@@ -163,10 +350,14 @@ def audit(root):
     results = []
     by_reset = {}
     for path in sorted(root.rglob("*.backref.json")):
+        if any(".partial-" in part for part in path.relative_to(root).parts[:-1]):
+            continue
         row = {"manifest": str(path.relative_to(root)), "status": "failed"}
         try:
             if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
                 raise ValueError("manifest is outside the archive")
+            if not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
+                raise ValueError("manifest is not a regular file or exceeds size limit")
             record = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=backref.unique_keys)
             name = record["artifact_name"]
             if (not isinstance(name, str) or name in ("", ".", "..")
@@ -184,6 +375,12 @@ def audit(root):
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             row["error"] = str(exc)
         results.append(row)
+    for folder in sorted(root.rglob("*.backup")):
+        if folder.is_dir() and not any(".partial-" in part for part in folder.relative_to(root).parts):
+            expected = folder / (folder.name.removesuffix(".backup") + ".backref.json")
+            if not expected.is_file():
+                results.append({"manifest": str(expected.relative_to(root)), "status": "failed",
+                                "error": "backup folder lacks its manifest"})
     return {"scope": "Byte matches only; declared coverage is not independently pinned or decoded.",
             "results": results, "resets": {date: coverage(ranges) for date, ranges in sorted(by_reset.items())},
             "failed": sum(row["status"] == "failed" for row in results)}
@@ -198,24 +395,30 @@ def main():
             cmd.add_argument("reset")
         cmd.add_argument("--limit", type=int, default=100)
         cmd.add_argument("--token", help="Continuation token from previous page")
+        cmd.add_argument("--attempts", type=int, default=3)
     fetch = sub.add_parser("fetch")
     fetch.add_argument("reset")
     fetch.add_argument("key")
     fetch.add_argument("--archive", type=Path, required=True)
     fetch.add_argument("--max-bytes", type=int, default=1024**3)
+    fetch.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
+    fetch.add_argument("--attempts", type=int, default=3)
+    fetch.add_argument("--expected-sha256", help="Independently pinned compressed object hash")
     check = sub.add_parser("audit")
     check.add_argument("archive", type=Path)
     args = parser.parse_args()
     try:
         if args.command in ("resets", "list"):
-            report = list_page(getattr(args, "reset", None), args.token, args.limit)
+            report = list_page(getattr(args, "reset", None), args.token, args.limit, attempts=args.attempts)
         elif args.command == "fetch":
-            report = collect(args.reset, args.key, args.archive, args.max_bytes)
+            report = collect(args.reset, args.key, args.archive, args.max_bytes,
+                             attempts=args.attempts, max_decoded_bytes=args.max_decoded_bytes,
+                             expected_sha256=args.expected_sha256)
         else:
             report = audit(args.archive)
         print(json.dumps(report, indent=2))
         return 1 if report.get("failed") else 0
-    except (OSError, ValueError, TypeError, ET.ParseError) as exc:
+    except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException) as exc:
         parser.exit(1, f"error: {exc}\n")
 
 

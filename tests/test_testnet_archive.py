@@ -1,6 +1,11 @@
 """Network-free tests for collection and archive reporting."""
+import hashlib
 import io
 import json
+import struct
+import urllib.error
+
+import zstandard
 import sys
 import tempfile
 import unittest
@@ -11,12 +16,14 @@ import testnet_archive as archive
 
 RESET = "2026-08-14"
 KEY = "FFFFFFFF--0-15/FFFFFFFD--2-3.xdr.zst"
+# Synthetic batch header + placeholder discriminants; NOT genuine ledger records.
+PAYLOAD = zstandard.ZstdCompressor().compress(struct.pack(">IIIII", 2, 3, 2, 0, 0))
 
 
 class Response(io.BytesIO):
     def __init__(self, content, headers=None):
         super().__init__(content)
-        self.headers = headers or {}
+        self.headers = {"Content-Length": str(len(content)), **(headers or {})}
 
 
 class ArchiveTest(unittest.TestCase):
@@ -39,20 +46,24 @@ class ArchiveTest(unittest.TestCase):
 
     def test_collection_and_audit(self):
         with tempfile.TemporaryDirectory() as root:
-            result = archive.collect(RESET, KEY, root, 10, lambda url: Response(b"abc", {"Content-Length": "3"}))
+            result = archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD))
             self.assertEqual(len(result["manifest_sha256"]), 64)
             self.assertEqual(archive.audit(root)["resets"][RESET]["ranges"], [[2, 3]])
             with self.assertRaises(FileExistsError):
-                archive.collect(RESET, KEY, root, 10, lambda url: Response(b"abc"))
+                archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD))
             Path(result["artifact"]).write_bytes(b"abd")
             self.assertEqual(archive.audit(root)["failed"], 1)
 
     def test_failed_collection_cleans_up(self):
         with tempfile.TemporaryDirectory() as root:
-            for response in (Response(b"abc", {"Content-Length": "4"}), Response(b"123456"),
-                             Response(b"abc", {"x-amz-meta-start-ledger": "4"})):
+            for content, headers, limit in (
+                (b"abc", {"Content-Length": "4"}, 5),
+                (b"123456", {}, 5),
+                (PAYLOAD, {"x-amz-meta-start-ledger": "4"}, 1024),
+            ):
                 with self.assertRaises(ValueError):
-                    archive.collect(RESET, KEY, root, 5, lambda url: response)
+                    archive.collect(RESET, KEY, root, limit,
+                                    lambda url: Response(content, headers), attempts=1)
                 self.assertEqual(list(Path(root).rglob("*.backup")), [])
 
     def test_coverage_does_not_double_count_or_merge_resets(self):
@@ -64,3 +75,74 @@ class ArchiveTest(unittest.TestCase):
             path = Path(root) / "bad.backref.json"
             path.write_text(json.dumps({"artifact_name": "../secret"}))
             self.assertEqual(archive.audit(root)["failed"], 1)
+
+    def test_retry_starts_from_zero(self):
+        with tempfile.TemporaryDirectory() as root:
+            responses = iter([Response(PAYLOAD[:-1], {"Content-Length": str(len(PAYLOAD))}),
+                              Response(PAYLOAD)])
+            waits = []
+            result = archive.collect(RESET, KEY, root, 1024, lambda url: next(responses),
+                                     sleep=waits.append)
+            self.assertEqual(len(waits), 1)
+            self.assertEqual(Path(result["artifact"]).read_bytes(), PAYLOAD)
+            self.assertEqual(result["artifact_sha256"], hashlib.sha256(PAYLOAD).hexdigest())
+
+    def test_permanent_http_error_does_not_retry(self):
+        calls = []
+        def fail(url):
+            calls.append(url)
+            raise urllib.error.HTTPError(url, 404, "Not found", {}, None)
+        with self.assertRaises(urllib.error.HTTPError):
+            archive.list_page(RESET, opener=fail, sleep=lambda delay: None)
+        self.assertEqual(len(calls), 1)
+
+    def test_payload_validation_and_limits(self):
+        bad_header = zstandard.ZstdCompressor().compress(struct.pack(">IIIII", 2, 4, 3, 0, 0))
+        for payload in (b"not zstd", PAYLOAD[:-1], PAYLOAD + b"junk", bad_header):
+            with self.subTest(payload=payload), tempfile.TemporaryDirectory() as root:
+                with self.assertRaises(ValueError):
+                    archive.collect(RESET, KEY, root, 1024, lambda url: Response(payload))
+                self.assertEqual(list(Path(root).rglob("*.backup")), [])
+                self.assertEqual(list(Path(root).rglob("*.lock")), [])
+                self.assertEqual(list(Path(root).rglob("*.partial-*")), [])
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "decoded data exceeds limit"):
+                archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD),
+                                max_decoded_bytes=12)
+
+    def test_pin_mismatch_prevents_publication(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "independent SHA-256"):
+                archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD),
+                                expected_sha256="0" * 64)
+            self.assertEqual(list(Path(root).rglob("*.backup")), [])
+
+    def test_http_partial_and_encoding_rejected(self):
+        for headers in ({"Content-Range": "bytes 0-1/4"}, {"Content-Encoding": "gzip"},
+                        {"Content-Length": "0"}):
+            with tempfile.TemporaryDirectory() as root:
+                with self.assertRaises(ValueError):
+                    archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD, headers))
+
+    def test_symlinked_reset_directory_rejected(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:
+            (Path(root) / RESET).symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "unsafe archive directory"):
+                archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD))
+            self.assertEqual(list(Path(outside).iterdir()), [])
+
+    def test_listing_rejects_dtd_and_repeated_token(self):
+        for xml in ('<!DOCTYPE foo [<!ENTITY bar "x">]><foo/>',
+                    '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>true</IsTruncated><NextContinuationToken>abc</NextContinuationToken></ListBucketResult>'):
+            with self.assertRaises(ValueError):
+                archive.list_page(RESET, token="abc", opener=lambda url: Response(xml.encode()))
+
+    def test_audit_reports_orphan_and_ignores_staging(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "missing.backup").mkdir()
+            stage = Path(root) / ".interrupted.partial-123"
+            stage.mkdir()
+            (stage / "incomplete.backref.json").write_text("broken")
+            report = archive.audit(root)
+            self.assertEqual(report["failed"], 1)
+            self.assertIn("lacks its manifest", report["results"][0]["error"])
