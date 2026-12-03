@@ -24,7 +24,7 @@ Store the reference next to (or separately from) the actual exported bytes, **ou
 | `captured_at_utc` | Timestamp local capture, not necessarily the ledger-close time |
 | External trusted checkpoint/ledger hash | **Still required** if asserting consensus authenticity, not supplied or checked by this utility |
 
-The local SHA-256 should additionally be pinned somewhere independent and immutable or signed; otherwise an attacker who edits both artifact and manifest can forge their consistency.
+Pin both the artifact SHA-256 and the exact manifest SHA-256 somewhere independent and immutable, or sign the manifest. Pinning only the artifact digest cannot detect changes to the recorded reset date, ledger range, or source URI. Neither digest establishes consensus authenticity.
 
 ## Offline helper (standard-library Python, no network access)
 
@@ -39,7 +39,8 @@ python3 tools/testnet_backref.py capture ./batch.xdr.zst \
 
 python3 tools/testnet_backref.py verify ./batch.xdr.zst \
   --manifest ./batch.backref.json \
-  --expected-sha256 '<digest-pinned-independently>'
+  --expected-sha256 '<digest-pinned-independently>' \
+  --expected-manifest-sha256 '<manifest-digest-pinned-independently>'
 
 python3 -m unittest discover -s tests -v
 ```
@@ -52,7 +53,7 @@ The ledger numbers and file name in this **illustrative** command are placeholde
 - Resolve what **“Cassandra contrar”** refers to: a named contract, a Cassandra-backed service, or something else. The issue text does not identify a verifiable claim of impossibility; no such claim is established here.
 - Verify the target object actually exists in the specific reset prefix; independently capture the exact object key, ETag/version ID if applicable, and SHA-256. Note that an S3 ETag is **not reliably a SHA-256**.
 - If the goal is legal/technical proof rather than repeatable bytes, obtain and cross-check an independently trusted ledger/checkpoint hash (and/or perform verified replay); retain evidence of validation.
-- Test a real export and its decoded ledger bounds against the recorded manifest before using this for production-quality preservation. The included unit tests only exercise bytes and manifest validation.
+- Test a real export and its decoded ledger bounds against the recorded manifest before using this for production-quality preservation. The included unit tests exercise byte and manifest validation, not canonical history.
 
 ## Primary references
 
