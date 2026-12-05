@@ -12,6 +12,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
+### Permanent historical download references
+
+Open [Historical data downloads](web/downloads.html) from the browser workspace. Enter the reset date and exact relative Galexie key from the inventory or a saved manifest. The page generates a shareable, reset-qualified `downloads.html?reset=...&key=...` reference and the direct anonymous HTTPS URL for the original compressed object. Keep the full key (including partition, case, and suffix); ledger numbers alone are ambiguous across resets.
+
+These references do not expire or require signatures. Keep the page path and query parameter names stable when deploying the browser interface. The public object is still subject to upstream retention and modification: this repository does not yet host an independent public mirror, and the links do not establish availability, immutable bytes, or consensus authenticity. Use the collector to retain original bytes and separately pin the artifact and manifest SHA-256. The page performs no background network requests or uploads.
+
 ## Discover and collect public exports
 
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
