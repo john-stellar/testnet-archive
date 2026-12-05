@@ -245,7 +245,7 @@ test("all public pages share accessible archive navigation and a responsive shel
     assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
     assert.match(html, /<a class="brand" href="index.html">/);
     assert.match(html, /<footer class="site-footer">/);
-    assert.match(html, /connect-src 'none'/);
+    assert.match(html, route === "index.html" ? /connect-src 'self'/ : /connect-src 'none'/);
     const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, route);
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), routes);
