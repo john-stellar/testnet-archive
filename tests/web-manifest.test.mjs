@@ -260,3 +260,25 @@ test("all public pages share accessible archive navigation and a responsive shel
   assert.match(styles, /@media\(max-width:740px\)[\s\S]*?\.site-nav\s*\{[^}]*width:100%/);
   assert.match(styles, /\.skip-link:focus\s*\{/);
 });
+
+test("homepage timeline reflects the dated public reset inventory in chronological order", () => {
+  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const inventory = readFileSync(new URL("../research/galexie-reset-inventory.md", import.meta.url), "utf8");
+  const expected = [...inventory.matchAll(/^\| (\d{4}-\d{2}-\d{2}) \|/gm)].map(match => match[1]);
+  const list = index.match(/<ol class="reset-timeline" role="list">([\s\S]*?)<\/ol>/);
+  assert.ok(list, "Timeline should be a semantic ordered list");
+  const actual = [...list[1].matchAll(/<li><time datetime="(\d{4}-\d{2}-\d{2})">([^<]+)<\/time><\/li>/g)];
+  assert.ok(expected.length > 0);
+  assert.deepEqual(actual.map(match => match[1]), [...new Set(expected)].sort());
+  for (const [, date, label] of actual) {
+    assert.equal(label, new Date(date + "T00:00:00Z").toLocaleDateString("en-US", {
+      month:"short", day:"numeric", year:"numeric", timeZone:"UTC"
+    }));
+  }
+  const observed = inventory.match(/Observed (\d{4}-\d{2}-\d{2}) at/);
+  assert.ok(observed);
+  assert.ok(index.includes('<time datetime="' + observed[1] + '">'));
+  assert.match(index, /not confirmed imports or a complete history of network resets/);
+  assert.match(index, /spacing is not proportional to elapsed time/);
+  assert.match(index, /research\/galexie-reset-inventory\.md/);
+});
