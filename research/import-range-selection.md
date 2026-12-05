@@ -47,3 +47,7 @@ whole-batch coverage, additional ledgers outside the request, and uncovered
 requested intervals separately. It merges overlapping or adjacent intervals
 without double-counting ledgers. The preview is per range, not a combined import
 plan; inventory must be revalidated before any import. No import is started.
+
+## Estimate interpretation
+
+The resolved range selector presents an accessible text summary before the raw JSON plan. It distinguishes source-listed object counts and compressed bytes from estimated recurring USD storage charges. Each provider scenario identifies its billing unit, rate date, monthly and annual estimates, and storage-only scope; exclusions and rounding are stated next to the amounts. Uncovered intervals are not priced, and displayed zero costs may be rounded. The listing-only plan does not measure decoded or database size, transaction counts, or event counts; use the separately documented verified sampling estimator for those projections. Changing the selection clears prior estimates immediately; failed, empty, or superseded requests cannot display stale estimates.
