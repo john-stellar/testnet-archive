@@ -47,3 +47,24 @@ class SearchIndexTest(unittest.TestCase):
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 search_index.build_index(artifact, manifest_path)
+
+    def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
+        def index(reset, captured, first, count, tx=True):
+            return {"reset_date": reset, "captured_at_utc": captured,
+                    "ledgers": [{"sequence": seq, "transaction_hashes": [f"{seq:064x}"] if tx else []}
+                                for seq in range(first, first + count)]}
+
+        older = index("2026-08-14", "2026-10-02T12:00:00+00:00", 2, 12)
+        newer = index("2026-05-01", "2026-10-03T12:00:00Z", 2, 2, False)
+        feed = search_index.recent_feed([older, newer, older])
+        self.assertEqual(len(feed["ledgers"]), 10)
+        self.assertEqual(len(feed["transactions"]), 10)
+        self.assertEqual([(row["reset_date"], row["sequence"]) for row in feed["ledgers"][:3]],
+                         [("2026-05-01", 3), ("2026-05-01", 2), ("2026-08-14", 13)])
+        self.assertEqual(feed["ledgers"][0]["transaction_count"], 0)
+        self.assertEqual(feed["transactions"][0]["hash"], f"{13:064x}")
+        self.assertEqual(feed["ledgers"][0]["captured_at_utc"], "2026-10-03T12:00:00.000Z")
+        self.assertEqual(search_index.recent_feed([])["ledgers"], [])
+        conflict = index("2026-08-14", "2026-10-04T12:00:00Z", 2, 1, False)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            search_index.recent_feed([older, conflict])

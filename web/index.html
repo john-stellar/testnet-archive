@@ -93,6 +93,18 @@
         <p><a href="search.html">Search local indexes</a></p>
       </section>
     </div>
+    <section class="panel catalog" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recently imported ledgers and transactions</h2>
+      <p class="hint">Most recent recorded archive captures first, not ledger close time. The publisher checks batch bytes and decoded sequences; consensus authenticity is not established.</p>
+      <p id="recent-status" role="status" aria-live="polite">Loading published import activity…</p>
+      <div id="recent-tables" hidden>
+        <h3>Recent ledgers</h3>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transactions</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-ledgers"></tbody></table></div>
+        <h3>Recent transactions</h3>
+        <p id="recent-no-transactions" hidden>No transactions in the published recent activity.</p>
+        <div id="recent-transaction-table" class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-transactions"></tbody></table></div>
+      </div>
+    </section>
     <section class="panel catalog">
       <h2>Preservation and verification tools</h2>
       <p>Already have ledger exports? Create provenance manifests, verify saved bytes, and inspect reset-specific coverage privately in your browser.</p>
@@ -105,5 +117,6 @@
       <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
     </div>
   </footer>
+  <script type="module" src="recent-imports.mjs"></script>
 </body>
 </html>
