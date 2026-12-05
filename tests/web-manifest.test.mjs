@@ -224,7 +224,7 @@ test("search results never infer cryptographic verification from a recorded dige
 });
 
 test("browser presents verification scope in catalog and search tables", () => {
-  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
   const search = readFileSync(new URL("../web/search.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../web/app.mjs", import.meta.url), "utf8");
   assert.match(index, /id="catalog-artifacts"/);
@@ -234,7 +234,7 @@ test("browser presents verification scope in catalog and search tables", () => {
 });
 
 test("all public pages share accessible archive navigation and a responsive shell", () => {
-  const routes = ["index.html", "search.html", "downloads.html"];
+  const routes = ["index.html", "search.html", "downloads.html", "local.html"];
   const styles = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
   let sharedNav;
   for (const route of routes) {
@@ -260,6 +260,31 @@ test("all public pages share accessible archive navigation and a responsive shel
   assert.match(styles, /\.skip-link:focus\s*\{/);
 });
 
+test("archive homepage exposes source evidence and working reset-qualified sample references without local files", () => {
+  const home = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const local = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
+  assert.match(home, /<h1>Explore Testnet ledger history\.<\/h1>/);
+  assert.match(home, /inventory observed December 5, 2026/);
+  assert.match(home, /not an independently hosted ledger mirror/);
+  assert.match(home, /Hosted search is not yet available/);
+  assert.doesNotMatch(home, /<input\b|<form\b/);
+  assert.match(home, /src="archive-count\.mjs"/);
+  assert.match(home, /id="archived-reset-count"/);
+  assert.match(home, /connect-src 'self'/);
+  for (const page of ["downloads.html", "search.html", "local.html"]) {
+    assert.ok(home.includes('href="' + page + '"'));
+    assert.ok(readFileSync(new URL("../web/" + page, import.meta.url), "utf8"));
+  }
+  const samples = Array.from(home.matchAll(/href="downloads\.html\?([^"]+)"/g),
+    match => readDownload(match[1].replaceAll("&amp;", "&")));
+  assert.deepEqual(samples.map(({reset, first, last}) => [reset, first, last]), [
+    ["2025-12-17", 14926, 14926], ["2025-06-18", 983500, 983500]
+  ]);
+  assert.match(local, /href="index\.html"/);
+  for (const id of ["capture", "verify", "catalog"]) assert.ok(local.includes('id="' + id + '"'));
+  assert.match(local, /src="app\.mjs"/);
+});
+
 test("homepage timeline reflects the dated public reset inventory in chronological order", () => {
   const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
   const inventory = readFileSync(new URL("../research/galexie-reset-inventory.md", import.meta.url), "utf8");
@@ -280,45 +305,4 @@ test("homepage timeline reflects the dated public reset inventory in chronologic
   assert.match(index, /not confirmed imports or a complete history of network resets/);
   assert.match(index, /spacing is not proportional to elapsed time/);
   assert.match(index, /research\/galexie-reset-inventory\.md/);
-});
-
-import {formatTimestampBounds, loadTimestampBounds, showTimestampBounds} from "../web/archive-timestamps.mjs";
-
-const timestampSummary = (earliest, latest) => ({
-  schema: "stellar-testnet-archive-timestamps-v1",
-  earliest_close_time: earliest, latest_close_time: latest
-});
-
-test("archive timestamp summary formats exact UTC bounds and distinguishes empty from epoch", () => {
-  assert.deepEqual(formatTimestampBounds(timestampSummary(0, 86401)),
-    {earliest: "1970-01-01T00:00:00Z", latest: "1970-01-02T00:00:01Z"});
-  assert.deepEqual(formatTimestampBounds(timestampSummary(null, null)),
-    {earliest: "No archived ledgers", latest: "No archived ledgers"});
-  for (const pair of [[null, 5], [5, null], [6, 5], [-1, 5], ["1", 5], [1.5, 5], [0, 253402300800]]) {
-    assert.throws(() => formatTimestampBounds(timestampSummary(...pair)), /Invalid/);
-  }
-  assert.throws(() => formatTimestampBounds({}), /Invalid/);
-});
-
-test("homepage loads same-origin archive bounds and handles missing or malformed summary", async () => {
-  const earliest = {}, latest = {}, status = {};
-  const good = async (url, options) => {
-    assert.equal(url.pathname.endsWith("/archive-timestamps.json"), true);
-    assert.equal(options.redirect, "error");
-    return {ok: true, text: async () => JSON.stringify(timestampSummary(1, 2))};
-  };
-  await showTimestampBounds(earliest, latest, status, good);
-  assert.equal(earliest.textContent, "1970-01-01T00:00:01Z");
-  assert.equal(latest.textContent, "1970-01-01T00:00:02Z");
-  for (const invalid of [async () => ({ok: false}), async () => ({ok: true, text: async () => "{}"}), async () => {throw Error("offline");}]) {
-    await showTimestampBounds(earliest, latest, status, invalid);
-    assert.equal(earliest.textContent, "Unavailable");
-    assert.equal(latest.textContent, "Unavailable");
-  }
-  await assert.rejects(loadTimestampBounds(async () => ({ok: true, text: async () => " ".repeat(4097)})), /limit/);
-  const page = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
-  assert.match(page, /src="archive-timestamps\.mjs"/);
-  assert.match(page, /id="archive-earliest"/);
-  assert.match(page, /id="archive-latest"/);
-  assert.match(page, /connect-src 'self'/);
 });

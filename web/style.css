@@ -90,3 +90,6 @@ th { color:var(--muted); font-weight:650; }
   .reset-timeline li:last-child { border-left-color:transparent; padding-bottom:0; }
   .reset-timeline li::before { top:4px; left:-7px; }
 }
+
+.archive-actions { margin-top:20px; }
+.reset-history { margin-top:20px; }
