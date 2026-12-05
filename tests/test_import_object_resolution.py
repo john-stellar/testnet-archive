@@ -23,6 +23,7 @@ class ImportObjectResolutionTests(unittest.TestCase):
         self.db = Path(self.temp.name) / "inventory.sqlite"
         self.reset, self.other = "2025-06-18", "2025-12-18"
         self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator",
+                         admin_auth.AUDIT_ENV: Path(self.temp.name) / "audit.sqlite3",
                          "TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE": str(self.db)}
         with sqlite3.connect(self.db) as c:
             c.executescript("""

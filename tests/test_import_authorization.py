@@ -2,10 +2,12 @@
 import hashlib
 import io
 import unittest
+import tempfile
+from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 from wsgiref.validate import validator
 
-from tools.admin_auth import ACCOUNTS_ENV, DIGEST_ENV, create_app
+from tools.admin_auth import ACCOUNTS_ENV, AUDIT_ENV, DIGEST_ENV, create_app
 
 TOKEN = "ab" * 32
 DIGEST = hashlib.sha256(TOKEN.encode("ascii")).hexdigest()
@@ -15,6 +17,9 @@ AUTH = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
 class ImportAuthorizationTests(unittest.TestCase):
     def setUp(self):
         self.calls = []
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.audit_path = Path(folder.name) / "audit.sqlite3"
 
     def handler(self, environ, start_response):
         self.calls.append((environ["REQUEST_METHOD"], environ["PATH_INFO"],
@@ -24,7 +29,7 @@ class ImportAuthorizationTests(unittest.TestCase):
         return [b"import response"]
 
     def app(self, accounts="administrator"):
-        return create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: accounts},
+        return create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: accounts, AUDIT_ENV: self.audit_path},
                           import_application=self.handler)
 
     def request(self, app, path="/admin/imports", method="POST", **overrides):
@@ -81,10 +86,10 @@ class ImportAuthorizationTests(unittest.TestCase):
         self.assertEqual(self.request(self.app(), "/admin/imports-other", **AUTH)["status"],
                          "404 Not Found")
         self.assertEqual(self.request(create_app({DIGEST_ENV: DIGEST,
-                                                 ACCOUNTS_ENV: "administrator"}), **AUTH)["status"],
+                                                 ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}), **AUTH)["status"],
                          "405 Method Not Allowed")
         self.assertEqual(self.request(create_app({DIGEST_ENV: DIGEST,
-                                                 ACCOUNTS_ENV: "administrator"}),
+                                                 ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}),
                                       "/admin/imports/jobs", **AUTH)["status"],
                          "404 Not Found")
         self.assertEqual(self.calls, [])
@@ -99,14 +104,14 @@ class ImportAuthorizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.app("administrator,")
         with self.assertRaises(TypeError):
-            create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: "administrator"}, import_application=1)
+            create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}, import_application=1)
 
     def test_browser_csrf_checks_precede_import_dispatch(self):
         from tools.admin_auth import ORIGIN_ENV
 
         origin = "https://admin.example.test"
         app = create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: "administrator",
-                          ORIGIN_ENV: origin}, import_application=self.handler)
+                          ORIGIN_ENV: origin, AUDIT_ENV: self.audit_path}, import_application=self.handler)
         for headers in ({"HTTP_ORIGIN": origin},
                         {"HTTP_ORIGIN": "https://evil.test", "HTTP_X_CSRF_PROTECTION": "1"},
                         {"HTTP_COOKIE": "session=synthetic"},

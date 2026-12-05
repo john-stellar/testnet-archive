@@ -87,6 +87,7 @@ def imports_dashboard(start_response, database):
         '<p>Listed objects and ledger bounds are upstream observations, not imported, '
         'verified, or contiguous ledger coverage.</p></section>'
         '<section aria-labelledby="selection-heading"><h2 id="selection-heading">Import selection</h2>'
+        '<p><a href="/admin/imports/batches">Select individual compressed source batches</a></p>'
         + range_selector(summary[1] if summary is not None else [])
         + '<p><a href="/admin/imports/time-range">Select candidates by approximate UTC time range</a></p>'
         + '<p>This dashboard does not modify the archive or start imports.</p></section>'

@@ -3,6 +3,8 @@ import base64
 import hashlib
 import re
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from test_admin_auth import DIGEST, TOKEN, admin_auth, request
@@ -11,9 +13,12 @@ import admin_imports
 
 class ImportRangeSelectionTests(unittest.TestCase):
     def page(self, summary, **overrides):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
         app = admin_auth.create_app({
             admin_auth.DIGEST_ENV: DIGEST,
             admin_auth.ACCOUNTS_ENV: "administrator",
+            admin_auth.AUDIT_ENV: Path(folder.name) / "audit.sqlite3",
             "TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE": "unused-test-path",
         })
         with patch.object(admin_imports, "inventory_summary", return_value=summary):

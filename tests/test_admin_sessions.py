@@ -133,15 +133,21 @@ class AdminSessionTests(unittest.TestCase):
     def test_real_authentication_authorization_and_session_composition(self):
         import hashlib
         from functools import partial
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools.admin_audit import AuditLog
         from tools.admin_auth import protect_admin, _admin_routes
         from tools.authorization import require_administrator
 
         origin = "https://admin.example"
         token = "ab" * 32
         digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        audit = AuditLog(Path(folder.name) / "audit.sqlite3")
         self.app = protect_sessions(
             _admin_routes,
-            partial(protect_admin, token_sha256=digest, trusted_origin=origin),
+            partial(protect_admin, token_sha256=digest, trusted_origin=origin, audit=audit),
             partial(require_administrator, configured_accounts="administrator"),
             origin, self.store,
         )

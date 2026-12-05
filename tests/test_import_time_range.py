@@ -17,6 +17,7 @@ class ImportTimeRangeTests(unittest.TestCase):
         root = Path(self.temp.name)
         self.db, self.metadata = root / "inventory.sqlite", root / "times.json"
         self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator",
+                         admin_auth.AUDIT_ENV: root / "audit.sqlite3",
                          "TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE": str(self.db),
                          "TESTNET_ARCHIVE_IMPORT_TIMESTAMPS": str(self.metadata)}
         self.query = "start=1970-01-01T00%3A03%3A20&end=1970-01-01T00%3A05%3A00"

@@ -8,6 +8,8 @@ An operator must generate a random 256-bit credential (64 lowercase hexadecimal 
 
 Set `ARCHIVE_ADMIN_ACCOUNTS` to `administrator` only if the operator explicitly authorizes the verified administrator principal. An absent or empty allowlist denies all administrative requests even with a valid token. See [account authorization](admin-authorization.md) for details.
 
+Set `TESTNET_ARCHIVE_ADMIN_AUDIT_DB` to an absolute path for a persistent SQLite database outside the repository and public web root. Use a private, administrator-service-owned directory and persistent storage; see [administrator audit logging](administrator-audit-log.md). A missing audit path prevents startup.
+
 Deploy the WSGI factory `admin_auth:create_app()` with an appropriate production WSGI server, for example an operator-managed Gunicorn installation:
 
 ```sh
@@ -18,7 +20,7 @@ Place the service behind a trusted HTTPS reverse proxy, isolated from direct ext
 
 ## Authentication contract
 
-Send `GET /admin/whoami` over HTTPS with `Authorization: Bearer <token>` using a client that obtains the token securely. A valid request from an explicitly allowed principal returns HTTP 200 and JSON `{"authenticated":true,"principal":"administrator"}`. Missing, malformed, or incorrect credentials return 401 with a Bearer challenge. Authenticated but unlisted principals and insecure requests return 403, and credentials in query strings are never accepted. Only the built-in UTC range preview accepts its two noncredential query parameters. All responses are non-cacheable. The server compares a fixed-length digest using a constant-time comparison and never returns the credential.
+Send `GET /admin/whoami` over HTTPS with `Authorization: Bearer <token>` using a client that obtains the token securely. A valid request from an explicitly allowed principal returns HTTP 200 and JSON `{"authenticated":true,"principal":"administrator"}`. Missing, malformed, or incorrect credentials return 401 with a Bearer challenge. Authenticated but unlisted principals and insecure requests return 403, and credentials in query strings are never accepted. Only the built-in UTC range preview and ledger range resolver accept their respective noncredential query parameters. All responses are non-cacheable. The server compares a fixed-length digest using a constant-time comparison and never returns the credential.
 
 Every request through `create_app()` passes through `protect_admin` and then `require_administrator` before routing. Future administrative handlers must remain inside both boundaries; they receive a verified `REMOTE_USER` and `AUTH_TYPE`, not the raw Authorization header. Do not use the unwrapped internal router as a deployment entry point. The public explorer does not receive a credential or gain administrative privileges.
 
