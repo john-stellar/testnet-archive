@@ -8,8 +8,10 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
+    from .import_history import history_parameters
     from .import_object_resolution import unique_fields
 else:
+    from import_history import history_parameters
     from import_object_resolution import unique_fields
 
 JOBS_ROUTE = "/admin/imports/jobs"
@@ -72,6 +74,28 @@ class JobStore:
         with self.connection() as db:
             return [self.public(row) for row in db.execute(
                 "SELECT * FROM import_jobs ORDER BY id DESC LIMIT 100")]
+
+    def history(self, query=""):
+        """Search all persisted queue jobs, including terminal ones, without duplicating state."""
+        statuses = {"queued", "running", "pausing", "paused", "canceling", "canceled", "completed", "failed"}
+        term, status, limit, before = history_parameters(query, statuses)
+        if not self.database.exists():
+            return {"jobs": [], "next_before": None}
+        clauses, args = ["id < ?"], [before]
+        if status is not None:
+            clauses.append("state = ?")
+            args.append(status)
+        if term:
+            clauses.append("""(instr(CAST(id AS TEXT), ?) > 0
+                OR instr(CAST(scan_id AS TEXT), ?) > 0
+                OR EXISTS (SELECT 1 FROM json_each(import_jobs.objects)
+                           WHERE instr(json_extract(value, '$.reset_date'), ?) > 0))""")
+            args.extend((term, term, term))
+        with self.connection() as db:
+            rows = db.execute("SELECT * FROM import_jobs WHERE " + " AND ".join(clauses)
+                              + " ORDER BY id DESC LIMIT ?", (*args, limit + 1)).fetchall()
+        return {"jobs": [self.public(row) for row in rows[:limit]],
+                "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
 
     def get(self, job_id):
         if not self.database.exists():
