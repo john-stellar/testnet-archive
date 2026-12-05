@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from test_admin_auth import DIGEST, TOKEN, admin_auth, request
 from test_bulk_download import bulk, Source, RESET, KEYS
-from import_history import HISTORY_ENV, HISTORY_ROUTE, ImportHistory, search_history
+from import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, ImportHistory, search_history
+from import_jobs import JobStore, JOBS_ENV, run_next
 
 
 class ImportHistoryTest(unittest.TestCase):
@@ -71,3 +72,34 @@ class ImportHistoryTest(unittest.TestCase):
         self.assertEqual(request(app, **auth, QUERY_STRING="q=%27%20OR%201%3D1")["status"], "200 OK")
         self.assertEqual(request(app, **auth, REQUEST_METHOD="POST")["status"], "405 Method Not Allowed")
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_queue_history_searches_original_persistent_jobs(self):
+        self.settings[JOBS_ENV] = self.root / "jobs.sqlite3"
+        store = JobStore(self.settings[JOBS_ENV])
+        plan = {"scan_id": 42, "objects": [{"reset_date": RESET, "object_key": "a"}]}
+        first = store.enqueue(plan)["id"]
+        second = store.enqueue(plan)["id"]
+        third = store.enqueue({"scan_id": 43, "objects": [{"reset_date": "2026-11-13"}]})["id"]
+        store.control(second, "cancel")
+        self.assertEqual(run_next(store, lambda obj: None)["state"], "completed")
+        store.control(third, "pause")
+        before = store.database.read_bytes()
+        app = admin_auth.create_app(self.settings)
+        auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN, "PATH_INFO": QUEUE_HISTORY_ROUTE}
+
+        def page(query=""):
+            response = request(app, **auth, QUERY_STRING=query)
+            self.assertEqual(response["status"], "200 OK")
+            return json.loads(response["body"])
+
+        self.assertEqual([row["id"] for row in page()["jobs"]], [third, second, first])
+        self.assertEqual([row["id"] for row in page("q=" + RESET)["jobs"]], [second, first])
+        self.assertEqual([row["id"] for row in page("status=canceled")["jobs"]], [second])
+        self.assertEqual([row["id"] for row in page("status=paused")["jobs"]], [third])
+        self.assertEqual([row["id"] for row in page("q=43")["jobs"]], [third])
+        cursor = page("limit=1")["next_before"]
+        self.assertEqual([row["id"] for row in page("before=" + str(cursor))["jobs"]], [second, first])
+        self.assertEqual(request(app, PATH_INFO=QUEUE_HISTORY_ROUTE)["status"], "401 Unauthorized")
+        self.assertEqual(request(app, **auth, QUERY_STRING="status=interrupted")["status"], "400 Bad Request")
+        self.assertEqual(request(app, **auth, REQUEST_METHOD="POST")["status"], "405 Method Not Allowed")
+        self.assertEqual(store.database.read_bytes(), before)

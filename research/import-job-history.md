@@ -6,4 +6,8 @@ The authenticated read-only GET endpoint `/admin/imports/history` returns jobs n
 
 Successful, partially failed, and interrupted attempts remain distinct, including repeat attempts that reuse verified backups. Counts are null when a collector did not return a final report; a process killed without cleanup leaves a running row whose outcome is unknown. No exception text, source credentials, or local archive path is stored. History begins with deployment; existing backups are not evidence of historical job attempts.
 
-This records actual bulk collection, not hypothetical preflight plans or the separate scheduled maintenance collector. A future queued import executor must connect its lifecycle to durable job history; this implementation does not invent a queue or start imports from the web dashboard.
+## Queued imports
+
+The separate authenticated GET endpoint `/admin/imports/history/queued` reads the persistent queue directly from `TESTNET_ARCHIVE_IMPORT_JOBS_DATABASE`, so every queued job is searchable even after cancellation, completion, failure, or pause. It uses the same cursor and limit, accepts every queue state as `status`, and matches literal job ID, source scan ID, or a selected reset date with `q`. Returned rows include the current persisted state and whole-object checkpoint counts; the queue does not yet store creation timestamps. No write or worker launch occurs during either search. The existing job controls and their responses are unchanged.
+
+The bulk history and queue history are separate because a bulk invocation and a queued selection have different identifiers and lifecycle semantics. Neither records hypothetical preflight plans or separate scheduled maintenance.

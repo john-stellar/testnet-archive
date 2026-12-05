@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 
 HISTORY_ENV = "TESTNET_ARCHIVE_IMPORT_HISTORY_DB"
 HISTORY_ROUTE = "/admin/imports/history"
+QUEUE_HISTORY_ROUTE = HISTORY_ROUTE + "/queued"
 STATUSES = {"running", "completed", "failed", "interrupted"}
 
 
@@ -108,8 +109,8 @@ def record_bulk_job(collector):
     return recorded
 
 
-def search_history(path, query=""):
-    """Search job identifiers, requested reset scopes, and UTC dates; page newest first."""
+def history_parameters(query, statuses):
+    """Validate the shared bounded literal search and keyset pagination parameters."""
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=4, errors="strict") if query else {}
     if any(key not in {"q", "status", "limit", "before"} or len(value) != 1
@@ -120,7 +121,7 @@ def search_history(path, query=""):
     if len(term) > 64 or any(ord(char) < 32 for char in term):
         raise ValueError("Invalid history search")
     status = values.get("status")
-    if status is not None and status not in STATUSES:
+    if status is not None and status not in statuses:
         raise ValueError("Invalid history status")
 
     def number(key, default, maximum):
@@ -131,6 +132,12 @@ def search_history(path, query=""):
 
     limit = number("limit", 100, 500)
     before = number("before", 2**63 - 1, 2**63 - 1)
+    return term, status, limit, before
+
+
+def search_history(path, query=""):
+    """Search job identifiers, requested reset scopes, and UTC dates; page newest first."""
+    term, status, limit, before = history_parameters(query, STATUSES)
     clauses, args = ["id < ?"], [before]
     if status is not None:
         clauses.append("status = ?")
