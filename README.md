@@ -4,7 +4,7 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 ## Browser interface
 
-Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated reset inventory and previously observed historical export references without requiring local files or an account. It does not yet host an independent mirror or a searchable ledger database. Use the Historical downloads page for original source links, and the Local tools page for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
+Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
 The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
 
@@ -14,7 +14,11 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
+### Archived reset count
+
+The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The initial catalog is empty because this deployment does not yet host imported history. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
 
 ### Search archived ledgers and transactions
 
@@ -171,7 +175,7 @@ The manifest digest binds its exact serialized bytes, including provenance metad
 ```sh
 python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
-node --test tests/web-manifest.test.mjs
+node --test tests/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.

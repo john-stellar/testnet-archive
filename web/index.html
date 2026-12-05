@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="archive-count.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -28,8 +29,13 @@
       <h1>Explore Testnet ledger history.</h1>
       <p>Discover historical reset periods and original ledger exports. Testnet ledger sequences can repeat across resets, so every archive reference identifies its reset as well as its ledger.</p>
     </section>
+    <section class="panel" aria-labelledby="archive-count-heading">
+      <h2 id="archive-count-heading">Archived Testnet resets</h2>
+      <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
+      <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
+    </section>
     <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
-    <section id="resets" class="panel">
+    <section id="resets" class="panel catalog">
       <div class="panel-title"><div><h2>Observed Testnet resets</h2><p>Public Galexie data lake · inventory observed December 5, 2026, 19:03 UTC</p></div></div>
       <div class="table-wrap">
         <table aria-label="Observed reset dates and historical export references">

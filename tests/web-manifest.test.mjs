@@ -245,7 +245,7 @@ test("all public pages share accessible archive navigation and a responsive shel
     assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
     assert.match(html, /<a class="brand" href="index.html">/);
     assert.match(html, /<footer class="site-footer">/);
-    assert.match(html, /connect-src 'none'/);
+    assert.match(html, route === "index.html" ? /connect-src 'self'/ : /connect-src 'none'/);
     const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, route);
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), routes);
@@ -267,8 +267,10 @@ test("archive homepage exposes source evidence and working reset-qualified sampl
   assert.match(home, /inventory observed December 5, 2026/);
   assert.match(home, /not an independently hosted ledger mirror/);
   assert.match(home, /Hosted search is not yet available/);
-  assert.doesNotMatch(home, /<input\b|<form\b|<script\b/);
-  assert.match(home, /connect-src 'none'/);
+  assert.doesNotMatch(home, /<input\b|<form\b/);
+  assert.match(home, /src="archive-count\.mjs"/);
+  assert.match(home, /id="archived-reset-count"/);
+  assert.match(home, /connect-src 'self'/);
   for (const page of ["downloads.html", "search.html", "local.html"]) {
     assert.ok(home.includes('href="' + page + '"'));
     assert.ok(readFileSync(new URL("../web/" + page, import.meta.url), "utf8"));
