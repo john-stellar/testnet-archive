@@ -35,6 +35,16 @@
       <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
     </section>
     <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
+    <section class="panel" aria-labelledby="availability-title">
+      <h2 id="availability-title">Data availability</h2>
+      <dl>
+        <dt>Archived</dt><dd>Imported into the published archive. A reset count establishes only reset-level presence, not coverage of every ledger.</dd>
+        <dt>Available upstream</dt><dd>An exact reset-qualified export was reachable when checked at the public data lake. It is not necessarily archived here.</dd>
+        <dt>Unavailable upstream</dt><dd>The source explicitly reported the exact export missing. This does not rule out an archived copy or another source.</dd>
+        <dt>Unknown / not checked</dt><dd>No conclusive observation. A historical reference, failed request, or gap in the local archive alone does not prove upstream absence.</dd>
+      </dl>
+      <p class="hint">Availability is separate from byte integrity and consensus authenticity. Check an individual export on its download page.</p>
+    </section>
     <section class="panel reset-history" aria-labelledby="reset-history-title">
       <h2 id="reset-history-title">Historical Testnet resets</h2>
       <p class="hint">Public Galexie reset prefixes observed on <time datetime="2026-12-05">December 5, 2026</time>. Oldest to newest; spacing is not proportional to elapsed time.</p>
@@ -50,10 +60,10 @@
       <div class="panel-title"><div><h2>Historical export references</h2><p>Public Galexie data lake · inventory observed December 5, 2026, 19:03 UTC</p></div></div>
       <div class="table-wrap">
         <table aria-label="Previously observed historical export references">
-          <thead><tr><th scope="col">Reset date</th><th scope="col">Example ledger reference</th><th scope="col">Archive coverage</th></tr></thead>
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Example ledger reference</th><th scope="col">Archive coverage</th><th scope="col">Upstream availability</th></tr></thead>
           <tbody>
-            <tr><th scope="row">2025-12-17</th><td><a href="downloads.html?reset=2025-12-17&amp;key=FFFFFFFF--0-63999%2FFFFFC5B1--14926.xdr.zst">Ledger 14926</a></td><td>Not established</td></tr>
-            <tr><th scope="row">2025-06-18</th><td><a href="downloads.html?reset=2025-06-18&amp;key=FFF159FF--960000-1023999%2FFFF0FE33--983500.xdr.zstd">Ledger 983500</a></td><td>Not established</td></tr>
+            <tr><th scope="row">2025-12-17</th><td><a href="downloads.html?reset=2025-12-17&amp;key=FFFFFFFF--0-63999%2FFFFFC5B1--14926.xdr.zst">Ledger 14926</a></td><td>Not established</td><td>Unknown / not checked</td></tr>
+            <tr><th scope="row">2025-06-18</th><td><a href="downloads.html?reset=2025-06-18&amp;key=FFF159FF--960000-1023999%2FFFF0FE33--983500.xdr.zstd">Ledger 983500</a></td><td>Not established</td><td>Unknown / not checked</td></tr>
           </tbody>
         </table>
       </div>

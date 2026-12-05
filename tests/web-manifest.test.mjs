@@ -183,7 +183,7 @@ test("historical download page is linked from the browser workspace", () => {
   const page = readFileSync(new URL("../web/downloads.html", import.meta.url), "utf8");
   assert.match(index, /href="downloads\.html"/);
   assert.match(page, /src="download-page\.mjs"/);
-  assert.match(page, /connect-src 'none'/);
+  assert.match(page, /connect-src https:\/\/aws-public-blockchain\.s3\.amazonaws\.com;/);
   assert.match(page, /Availability is not guaranteed/);
 });
 
@@ -245,7 +245,8 @@ test("all public pages share accessible archive navigation and a responsive shel
     assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
     assert.match(html, /<a class="brand" href="index.html">/);
     assert.match(html, /<footer class="site-footer">/);
-    assert.match(html, route === "index.html" ? /connect-src 'self'/ : /connect-src 'none'/);
+    assert.match(html, route === "index.html" ? /connect-src 'self'/ :
+      route === "downloads.html" ? /connect-src https:\/\/aws-public-blockchain\.s3\.amazonaws\.com;/ : /connect-src 'none'/);
     const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, route);
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), routes);
