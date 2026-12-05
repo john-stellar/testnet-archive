@@ -111,7 +111,7 @@ class ArchiveTest(unittest.TestCase):
                                 max_decoded_bytes=12)
 
     def test_historical_compression_metadata(self):
-        for value in ("zstd", "ZSTD", "zstandard", "Zstandard"):
+        for value in ("zst", "zstd", "ZSTD", "zstandard", "Zstandard"):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as root:
                 result = archive.collect(RESET, KEY, root, 1024,
                                          lambda url: Response(PAYLOAD, {"x-amz-meta-compression-type": value}))

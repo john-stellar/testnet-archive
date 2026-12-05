@@ -284,7 +284,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                                         ("compression-type", "zstd")):
                     actual = headers.get("x-amz-meta-" + field)
                     if actual is not None:
-                        matches = (actual.lower() in ("zstd", "zstandard")
+                        matches = (actual.lower() in ("zst", "zstd", "zstandard")
                                    if field == "compression-type" else actual == expected)
                         if not matches:
                             raise ValueError("source metadata mismatch: " + field + ": " + repr(actual))
