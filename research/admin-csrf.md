@@ -2,7 +2,7 @@
 
 The public explorer is static and anonymous. Its local file tools do not submit server-side mutations. The administrative WSGI application must enforce CSRF protection before any unsafe handler (including login, logout, configuration, and import actions) can read the body or change state.
 
-Use the guard in `tools/csrf.py` at the dedicated administrative boundary:
+The existing `admin_auth.protect_admin` boundary automatically applies the guard after verifying the bearer credential. Its `create_app` factory reads the trusted origin from runtime configuration. For a future cookie/session-authenticated application, mount the same guard without the bearer exemption, including around login routes:
 
 ```python
 from csrf import protect_csrf

@@ -23,3 +23,5 @@ Every request to the administrator application passes through `protect_admin` be
 This is one operator-controlled administrator identity with explicit per-request bearer authentication, not multi-user account management, MFA, or a browser login/session system. There is no public registration. To revoke or rotate a token, replace the configured digest and restart every administrator worker; the previous token is then rejected. Production deployment, credential provisioning, browser session management, and finer-grained authorization are separate operational or implementation tasks.
 
 The existing Python unittest CI matrix runs the network-free authentication tests using synthetic credentials and WSGI validation.
+
+Unsafe administrator requests additionally pass through the [CSRF guard](admin-csrf.md) after bearer authentication and before routing. Set `TESTNET_ARCHIVE_ADMIN_ORIGIN` to the exact trusted HTTPS browser origin if browser mutations are needed. The explicit non-browser bearer API remains usable without that setting; browser/session mutations fail closed by default.
