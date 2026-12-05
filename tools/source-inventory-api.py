@@ -28,7 +28,7 @@ def number(value, minimum, maximum):
 
 def parameters(query):
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
-                      max_num_fields=5, errors="strict")
+                      max_num_fields=5, errors="strict") if query else {}
     if any(key not in {"reset", "status", "limit", "offset", "scan_id"}
            or len(value) != 1 for key, value in values.items()):
         raise ValueError("unknown or repeated parameter")
