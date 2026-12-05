@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Contracts · Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -29,6 +30,15 @@
     </div>
   </header>
   <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Contracts</h1>
@@ -36,7 +46,7 @@
     </section>
     <section class="panel">
       <h2>Historical contracts index unavailable</h2>
-      <p>Contract identifiers, invocations, and events are not included in the current search index. This is an unavailable data source, not a zero-result search. No live Testnet data is substituted for historical records.</p>
+      <p>Hosted contract invocations and events are not available. Newly generated local indexes can find ledger references to contract addresses using the global search above. This is an unavailable data source, not a zero-result search. No live Testnet data is substituted for historical records.</p>
       <p>Find the originating <a href="ledgers.html">ledger</a> or <a href="transactions.html">transaction</a> if its identifier is known, and use <a href="downloads.html">historical downloads</a> to obtain the original reset-qualified export for offline analysis.</p>
     </section>
   </main>
