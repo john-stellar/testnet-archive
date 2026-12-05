@@ -1,0 +1,101 @@
+"""Exercise the public HTTP inventory contract against a real SQLite catalog."""
+import importlib.util
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import patch
+
+from test_inventory import RESET, OLDER, batch, listing
+from test_source_objects import catalog
+
+spec = importlib.util.spec_from_file_location(
+    "source_inventory_api", Path(__file__).resolve().parents[1] / "tools" / "source-inventory-api.py"
+)
+api = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(api)
+
+
+class InventoryAPITest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.database = Path(folder.name) / "catalog.sqlite3"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), api.handler(self.database))
+        self.port = server.server_port
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+
+    def scan(self, *pages):
+        responses = iter(pages)
+        return catalog.refresh(self.database, opener=lambda url: next(responses))
+
+    def request(self, query="", method="GET", route=api.ROUTE):
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            connection.request(method, route + query)
+            response = connection.getresponse()
+            body = response.read()
+            return response.status, json.loads(body) if body else None, dict(response.getheaders())
+        finally:
+            connection.close()
+
+    def test_missing_database_is_not_created_and_empty_scan_is_distinct(self):
+        self.assertEqual(self.request()[0], 503)
+        self.assertFalse(self.database.exists())
+        scan = self.scan(listing())
+        status, report, headers = self.request()
+        self.assertEqual(status, 200)
+        self.assertEqual(report["scan_id"], scan["scan_id"])
+        self.assertEqual(report["objects"], [])
+        self.assertIsNone(report["next_offset"])
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_pagination_filters_and_retained_observations(self):
+        key = batch(2, 3)
+        self.scan(listing(resets=[OLDER, RESET]),
+                  listing(objects=[(OLDER, key, 10)]),
+                  listing(objects=[(RESET, key, 20), (RESET, batch(4, 5), 30)]))
+        self.scan(listing(resets=[RESET]), listing(objects=[(RESET, key, 20)]))
+        with patch.object(api.archive, "inventory", side_effect=AssertionError("no upstream request")):
+            status, first, _ = self.request("?limit=1")
+            self.assertEqual(status, 200)
+            self.assertEqual(first["objects"][0]["reset_date"], OLDER)
+            self.assertFalse(first["objects"][0]["listed_in_latest_scan"])
+            self.assertEqual(first["objects"][0]["size_bytes"], 10)
+            self.assertEqual(first["objects"][0]["first_seen_at"], first["objects"][0]["last_seen_at"])
+            offset, scan = first["next_offset"], first["scan_id"]
+            status, second, _ = self.request(f"?limit=2&offset={offset}&scan_id={scan}")
+            self.assertEqual(status, 200)
+            self.assertEqual(len(second["objects"]), 2)
+            self.assertIsNone(second["next_offset"])
+            self.assertEqual(len(self.request("?status=missing")[1]["objects"]), 2)
+            self.assertEqual(len(self.request(f"?reset={RESET}&status=listed")[1]["objects"]), 1)
+        self.scan(listing())
+        self.assertEqual(self.request(f"?offset=1&scan_id={scan}")[0], 409)
+
+    def test_reject_invalid_queries_and_writes(self):
+        self.scan(listing())
+        before = self.database.read_bytes()
+        for query in ("?limit=0", "?limit=1001", "?offset=-1", "?offset=1",
+                      "?reset=2026-02-30", "?status=unknown", "?limit=1&limit=2",
+                      "?path=other", "?reset=%27%20OR%201%3D1", "?scan_id=0"):
+            with self.subTest(query=query):
+                self.assertEqual(self.request(query)[0], 400)
+        for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            status, _, headers = self.request(method=method)
+            self.assertEqual(status, 405)
+            self.assertEqual(headers["Allow"], "GET, HEAD")
+        self.assertEqual(self.request(route="/")[0], 404)
+        self.assertEqual(self.request(method="HEAD")[:2], (200, None))
+        self.assertEqual(self.database.read_bytes(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
