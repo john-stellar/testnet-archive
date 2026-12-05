@@ -10,6 +10,30 @@
 4. **Object checksums are not proof of canonical Stellar history.** SEP-54's data format does not itself prove that records were closed by consensus; a separate trusted validator checkpoint/hash, verified replay, or comparable consensus-rooted evidence is required for that stronger claim. [Data integrity section](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#data-integrity) · [Stellar Core history verification](https://github.com/stellar/stellar-core/blob/master/docs/quick-reference.md)
 5. If independently archiving, node operators must not have multiple nodes publish to the *same* writable history archive; each publisher needs its own archive, with backfilling and verification managed separately. [Publishing history archives](https://developers.stellar.org/docs/validators/admin-guide/publishing-history-archives)
 
+## Research handoff — 2026-12-05 (checklist-0037)
+
+Tracking issue: https://github.com/JFWooten4/agenda/issues/33
+
+The original request is “I need round 44 references for the impossibility of Cassandra contrar.” It does not specify a reset, contract ID, transaction hash, or the proposition to prove. The archive work establishes a method for recovering and checking surviving evidence; it does not resolve that proposition.
+
+### Findings and evidence
+
+- The [dated public inventory](galexie-reset-inventory.md) observed four reset prefixes (2025-06-18, 2025-08-14, 2025-12-17, and 2025-12-18). This is prefix discovery, not complete ledger coverage; use the [gap discovery procedure](historical-gaps.md) for a target range.
+- The [historical regression fixtures](../tests/live_historical_regression.py) pin two previously downloaded public single-ledger objects: reset 2025-06-18, ledger 983500, and reset 2025-12-17, ledger 14926. Their original capture is recorded in [Historical samples run 47557497420](https://github.com/john-stellar/testnet-archive/actions/runs/47557497420). The regression checks compressed digests, decoded records, and recomputed header hashes; these samples are not evidence of a Cassandra transaction or proof of coverage between them.
+- The [checkpoint source survey](historical-checkpoint-hashes.md) obtained no independently trusted historical checkpoint for the four listed resets. The [validator archive probe](validator-history-archives.md) recorded HTTP 403 on all three state documents and six checkpoint-63 ledger/SCP requests on December 5. This is inconclusive about retention, not proof of destruction. The [older-reset limitations](older-reset-verification-limitations.md) describe the distinction between byte integrity, chain consistency, and consensus authenticity.
+- SCF Round 44 is a plausible interpretation of “round 44,” not an established identification. Stellar Raven's Scout round-coverage lookup reported that the [SCF Round 44 award page](https://communityfund.stellar.org/awards/rec4FnYypcsKpBRB4) was ended, with 46 listed awards as of its December 3 source read. On December 5, Raven's Lumenloop funding searches for Cassandra (with and without the round-44 filter) returned no matching records; its project search returned only unverified semantic matches. Scout's Cassandra contract query returned no rows in its **mainnet** contract registry, which cannot rule out a historical Testnet contract. These are source-scoped negative results, not proof that Cassandra does not exist or that SCF is the intended round.
+
+### Outstanding limitations and next evidence
+
+| Question | Status | Evidence needed |
+| --- | --- | --- |
+| What is round 44? | SCF candidate only | Original round reference or submission identifier |
+| What is Cassandra contrar, and what is claimed impossible? | Unresolved | Exact contract/project reference and statement of the proposition |
+| Which historical records support the proposition? | No target transaction or contract identified | Reset identity, contract/account ID, transaction hash or ledger interval, and relevant invocation/state evidence |
+| Is the target history complete and authentic? | Unknown coverage; consensus unverified | Reset-specific object inventory, verified decoded records, independent checkpoint or sufficient historical quorum evidence, and relevant transaction/result/state commitments |
+
+Once the target identifiers are established, collect only the relevant reset-specific objects, preserve original bytes and manifests with independently retained digests, verify the record sequences and header linkage, and compare with a trusted same-reset anchor where available. Report missing ranges and failed checks separately from unverified evidence. Neither a negative index search nor a checksum match establishes impossibility. Keep the tracking issue open for the unresolved research question.
+
 ## Stable reference shape
 
 Store the reference next to (or separately from) the actual exported bytes, **outside this public issue-tracker repository**. Never commit secrets, private keys, or potentially sensitive transaction datasets here. A minimum backreference records:
