@@ -29,6 +29,7 @@ class BatchSelectionTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "inventory.sqlite"
         self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator",
+                         admin_auth.AUDIT_ENV: Path(folder.name) / "audit.sqlite3",
                          "TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE": str(self.db)}
         self.auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
         with sqlite3.connect(self.db) as conn:
