@@ -16,6 +16,18 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
+### Search archived ledgers and transactions
+
+Generate a portable index for each saved batch:
+
+```sh
+python3 tools/search-index.py batch.xdr.zst batch.xdr.zst.backref.json > batch.search.json
+```
+
+Open the browser workspace's search page and select the generated JSON indexes. Search by a decimal ledger sequence (2 through 4294967295) or the full 64-character hexadecimal transaction hash (case-insensitive). Results identify the reset date, ledger sequence, source, and artifact digest; the same sequence or hash can occur in different resets. Empty ledgers are searchable by sequence. Transaction hashes are taken from the decoded ledger's transaction result pairs (including failed transactions), not the compressed file's digest.
+
+The exporter checks the artifact against its manifest and decodes all records in sequence before emitting an index. The browser validates the index format, but does not independently authenticate its contents. A missing result means only that the loaded indexes do not contain a match. Indexes stay local, and no live RPC or network request is made. Select up to 100 indexes of 32 MiB each and 128 MiB total; split the selection for larger archives. Do not commit generated indexes or backups.
+
 ## Discover and collect public exports
 
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.

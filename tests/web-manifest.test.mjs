@@ -103,3 +103,38 @@ test("reset coverage handles the maximum ledger without enumerating sequences", 
   assert.equal(result[0].assessed_through, 4294967295);
   assert.deepEqual(result[0].missing_ranges, []);
 });
+
+import {parseQuery, validateIndex, searchIndexes, readIndex, MAX_INDEX_BYTES} from "../web/search.mjs";
+
+const txHash = "ab".repeat(32);
+const searchIndex = (reset, hashes = [txHash]) => ({
+  schema:"stellar-testnet-search-v1", reset_date:reset,
+  artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + reset,
+  ledgers:[{sequence:2, transaction_hashes:[]}, {sequence:3, transaction_hashes:hashes}]
+});
+
+test("searches exact ledger sequences and hashes across resets, including empty ledgers", () => {
+  const indexes = [searchIndex("2026-08-14"), searchIndex("2026-05-01")].map(validateIndex);
+  assert.deepEqual(searchIndexes(indexes, "2").map(row => [row.reset, row.sequence, row.transactions]),
+    [["2026-05-01", 2, 0], ["2026-08-14", 2, 0]]);
+  assert.deepEqual(searchIndexes(indexes, txHash.toUpperCase()).map(row => row.sequence), [3, 3]);
+  assert.equal(searchIndexes(indexes, "4").length, 0);
+  assert.equal(searchIndexes(indexes, "ff".repeat(32)).length, 0);
+  assert.equal(parseQuery("4294967295").sequence, 4294967295);
+  assert.equal(parseQuery("1".repeat(64)).hash, "1".repeat(64));
+  for (const query of ["1", "4294967296", "2e0", "ab", "-2", ""]) {
+    assert.throws(() => parseQuery(query), /Enter a ledger/);
+  }
+});
+
+test("invalid or incomplete index data cannot masquerade as searchable coverage", async () => {
+  assert.throws(() => validateIndex(searchIndex("2026-02-30")), /metadata/);
+  assert.throws(() => validateIndex(searchIndex("2026-08-14", ["short"])), /hash/);
+  const index = searchIndex("2026-08-14");
+  index.ledgers[1].sequence = 4;
+  assert.throws(() => validateIndex(index), /ledger/);
+  await assert.rejects(readIndex({size:MAX_INDEX_BYTES + 1}), /32 MiB/);
+  const good = searchIndex("2026-08-14");
+  assert.deepEqual(await readIndex(asFile(JSON.stringify(good))), good);
+  await assert.rejects(readIndex(asFile('{"schema":1,"schema":2}')), /Duplicate/);
+});

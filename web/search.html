@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Search Stellar Testnet archives</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="search-page.mjs"></script>
+</head>
+<body>
+  <main>
+    <section class="intro">
+      <p><a href="index.html">Return to archive workspace</a></p>
+      <h1>Search archived ledgers</h1>
+      <p>Search local batch indexes by ledger sequence or exact transaction hash across Testnet resets.</p>
+    </section>
+    <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
+    <section class="panel">
+      <form id="search">
+        <fieldset>
+          <label for="indexes">Search index JSON files</label>
+          <input id="indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
+          <label for="query">Ledger sequence or transaction hash</label>
+          <input id="query" type="text" autocomplete="off" spellcheck="false" required>
+          <button class="primary" type="submit">Search</button>
+        </fieldset>
+      </form>
+      <p id="search-status" class="status" role="status" aria-live="polite"></p>
+      <section id="search-output" class="result" hidden>
+        <h2>Matching ledger records</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching hash</th><th>Transaction count</th><th>Source</th><th>Artifact SHA-256</th></tr></thead>
+          <tbody id="search-rows"></tbody>
+        </table></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
