@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import mmap
 import os
 import random
 import re
@@ -144,7 +145,7 @@ def sync_directory(path):
             os.close(fd)
 
 
-def validate_payload(path, first, last, max_decoded_bytes):
+def validate_payload(path, first, last, max_decoded_bytes, *, decoded_sink=None):
     """Validate one complete Zstd frame and the three XDR batch header fields.
 
     This deliberately does not parse individual LedgerCloseMeta values.
@@ -172,6 +173,8 @@ def validate_payload(path, first, last, max_decoded_bytes):
                 if total > max_decoded_bytes:
                     raise ValueError("decoded data exceeds limit")
                 header.extend(decoded[:max(0, 12 - len(header))])
+                if decoded_sink is not None:
+                    decoded_sink.write(decoded)
                 if decoder.unused_data:
                     raise ValueError("unexpected trailing compressed data")
         if not decoder.eof:
@@ -187,6 +190,38 @@ def validate_payload(path, first, last, max_decoded_bytes):
         raise ValueError("implausible XDR batch size")
     return total
 
+
+def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
+    """Decode every ledger in a bounded batch and enforce its exact inclusive range."""
+    backref.validate_bounds(first, last)
+    try:
+        from stellar_sdk.xdr import LedgerCloseMeta
+        from xdrlib3 import Unpacker, Error as XdrError
+    except ImportError as exc:
+        raise ValueError("install verification dependencies: python -m pip install -r requirements.txt") from exc
+
+    # Keep the decoded batch on disk rather than accumulating it in Python memory.
+    # Only one LedgerCloseMeta is materialized at a time.
+    with tempfile.TemporaryFile() as decoded:
+        total = validate_payload(path, first, last, max_decoded_bytes, decoded_sink=decoded)
+        decoded.flush()
+        with mmap.mmap(decoded.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            unpacker = Unpacker(data)
+            unpacker.set_position(12)
+            for expected in range(first, last + 1):
+                try:
+                    meta = LedgerCloseMeta.unpack(unpacker)
+                    arm = getattr(meta, f"v{meta.v}")
+                    actual = arm.ledger_header.header.ledger_seq.uint32
+                except (XdrError, EOFError, ValueError, TypeError, AttributeError, struct.error, RecursionError) as exc:
+                    raise ValueError(f"invalid LedgerCloseMeta at expected ledger {expected}: {exc}") from exc
+                if actual != expected:
+                    raise ValueError(f"ledger sequence mismatch: expected {expected}, got {actual}")
+                del meta, arm
+            if unpacker.get_position() != total:
+                raise ValueError("unexpected trailing XDR batch data")
+            del unpacker
+    return total
 
 
 def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
@@ -343,7 +378,7 @@ def coverage(ranges):
     ], "recorded_ledger_count": sum(last - first + 1 for first, last in merged)}
 
 
-def audit(root):
+def audit(root, *, verify_ledger_sequences=False, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
     root = Path(root)
     if not root.is_dir():
         raise ValueError("archive directory does not exist")
@@ -369,8 +404,11 @@ def audit(root):
             verified = backref.verify(artifact, path)
             reset = verified["reset_date"]
             bounds = verified["ledger_range"]
+            if verify_ledger_sequences:
+                verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes)
             by_reset.setdefault(reset, []).append((bounds["first"], bounds["last"]))
-            row.update(status="byte-match", reset_date=reset, ledger_range=bounds,
+            row.update(status="sequence-match" if verify_ledger_sequences else "byte-match",
+                       reset_date=reset, ledger_range=bounds,
                        artifact_sha256=verified["artifact_sha256"])
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             row["error"] = str(exc)
@@ -381,7 +419,10 @@ def audit(root):
             if not expected.is_file():
                 results.append({"manifest": str(expected.relative_to(root)), "status": "failed",
                                 "error": "backup folder lacks its manifest"})
-    return {"scope": "Byte matches only; declared coverage is not independently pinned or decoded.",
+    scope = ("Byte and decoded sequence matches; consensus authenticity is not established."
+             if verify_ledger_sequences else
+             "Byte matches only; declared coverage is not independently pinned or decoded.")
+    return {"scope": scope,
             "results": results, "resets": {date: coverage(ranges) for date, ranges in sorted(by_reset.items())},
             "failed": sum(row["status"] == "failed" for row in results)}
 
@@ -406,6 +447,8 @@ def main():
     fetch.add_argument("--expected-sha256", help="Independently pinned compressed object hash")
     check = sub.add_parser("audit")
     check.add_argument("archive", type=Path)
+    check.add_argument("--verify-sequences", action="store_true", help="Decode every ledger and check its declared sequence")
+    check.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
     try:
         if args.command in ("resets", "list"):
@@ -415,7 +458,8 @@ def main():
                              attempts=args.attempts, max_decoded_bytes=args.max_decoded_bytes,
                              expected_sha256=args.expected_sha256)
         else:
-            report = audit(args.archive)
+            report = audit(args.archive, verify_ledger_sequences=args.verify_sequences,
+                           max_decoded_bytes=args.max_decoded_bytes)
         print(json.dumps(report, indent=2))
         return 1 if report.get("failed") else 0
     except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException) as exc:
