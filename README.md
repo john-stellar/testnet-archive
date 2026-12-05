@@ -29,7 +29,7 @@ python3 tools/testnet_archive.py timestamps ./backups > archive-timestamps.json.
   mv archive-timestamps.json.tmp web/archive-timestamps.json
 ```
 
-Deploy the resulting `archive-timestamps.json` alongside the homepage alongside the public archive catalog as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
+Deploy the resulting `archive-timestamps.json` alongside the homepage and public archive catalog as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
 
 ### Search archived ledgers and transactions
 
