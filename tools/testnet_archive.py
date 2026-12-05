@@ -244,6 +244,28 @@ def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT,
     return total
 
 
+LISTED_METADATA = {
+    "etag": "ETag",
+    "last_modified": "LastModified",
+    "storage_class": "StorageClass",
+}
+
+
+def listed_metadata(entry):
+    """Validate optional opaque listing observations, including saved snapshots."""
+    result = {}
+    for field in LISTED_METADATA:
+        if field not in entry:
+            continue
+        value = entry[field]
+        if (not isinstance(value, str) or not 1 <= len(value) <= 1024
+                or not value.isascii() or not value.isprintable()
+                or value.strip() != value):
+            raise ValueError(f"invalid listed object metadata: {field}")
+        result[field] = value
+    return result
+
+
 def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
     if not 1 <= limit <= 1000:
         raise ValueError("listing limit must be between 1 and 1000")
@@ -298,10 +320,18 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
                 raise ValueError("invalid listed object size")
             # Both supported Galexie suffixes denote Zstandard; the listing
             # describes the object, not the actual contents of its frame.
+            metadata = {}
+            for field, tag in LISTED_METADATA.items():
+                values = element.findall(NS + tag)
+                if len(values) > 1:
+                    raise ValueError(f"duplicate listed object metadata: {field}")
+                if values:
+                    metadata[field] = values[0].text
             entries.append({"key": relative, "source_key": source_key,
                             "first": first, "last": last, "size_bytes": int(size),
                             "compression": "zstd",
-                            "compression_suffix": Path(relative).suffix})
+                            "compression_suffix": Path(relative).suffix,
+                            **listed_metadata(metadata)})
     next_token = root.findtext(NS + "NextContinuationToken") or None
     truncated = root.findtext(NS + "IsTruncated")
     if truncated == "true" and not next_token:
