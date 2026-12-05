@@ -74,3 +74,71 @@ class StorageEstimateTest(unittest.TestCase):
                     return page([batch("invalid", size)] if reset else [{"reset_date": "2026-01-01"}])
                 with self.assertRaisesRegex(ValueError, "object size"):
                     estimate(reader)
+
+    def test_selected_reset_only_lists_its_batches(self):
+        reset = "2026-01-01"
+        calls = []
+        def reader(date, token, limit, *, attempts):
+            calls.append((date, token))
+            if date is None:
+                return page([{"reset_date": "2026-04-01"}], "r") if token is None else page([{"reset_date": reset}])
+            self.assertEqual(date, reset)
+            return page([batch("a", 123)])
+        report = estimate(reader, reset=reset)
+        self.assertEqual(report["resets"], [{"reset_date": reset, "object_count": 1, "compressed_bytes": 123}])
+        self.assertEqual(calls, [(None, None), (None, "r"), (reset, None)])
+
+    def test_selected_range_counts_full_objects_and_reports_gaps(self):
+        reset = "2026-01-01"
+        def obj(key, size, first, last):
+            return dict(batch(key, size), first=first, last=last)
+        def reader(date, token, limit, *, attempts):
+            if date is None:
+                return page([{"reset_date": reset}])
+            if token is None:
+                return page([obj("before", 99, 2, 9), obj("a.zst", 100, 10, 14),
+                             obj("b.zstd", 200, 12, 18)], "next")
+            return page([obj("c.zst", 300, 21, 25), obj("after", 99, 26, 30)])
+        report = estimate(reader, reset=reset, first=11, last=23)
+        self.assertEqual(report["total_objects"], 3)
+        self.assertEqual(report["total_compressed_bytes"], 600)
+        self.assertEqual(report["resets"][0]["requested_range"], {"first": 11, "last": 23})
+        self.assertEqual(report["resets"][0]["missing_ranges"], [[19, 20]])
+        self.assertEqual(report["resets"][0]["listed_ledger_count"], 11)
+        empty = estimate(reader, reset=reset, first=31, last=2**32-1)["resets"][0]
+        self.assertEqual(empty["compressed_bytes"], 0)
+        self.assertEqual(empty["missing_ranges"], [[31, 2**32-1]])
+        self.assertEqual(empty["listed_ledger_count"], 0)
+        boundary = estimate(reader, reset=reset, first=18, last=21)
+        self.assertEqual(boundary["total_compressed_bytes"], 500)
+
+    def test_invalid_selection_and_unknown_reset(self):
+        reset = "2026-01-01"
+        def reader(date, token, limit, *, attempts):
+            self.assertIsNone(date)
+            return page([{"reset_date": reset}])
+        for kwargs in ({"first": 2, "last": 5}, {"reset": reset, "first": 2},
+                       {"reset": reset, "first": 5, "last": 4},
+                       {"reset": reset, "first": True, "last": 10},
+                       {"reset": reset, "first": 1, "last": 2},
+                       {"reset": reset, "first": 2, "last": 2**32},
+                       {"reset": "20260101"}, {"reset": "2026-02-30"},
+                       {"reset": "2026-04-01"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                estimate(reader, **kwargs)
+
+    def test_range_scan_rejects_invalid_bounds_and_incomplete_pages(self):
+        reset = "2026-01-01"
+        for bad in ({"first": 1, "last": 5}, {"first": 9, "last": 2}, {"first": True, "last": 4}, {}):
+            def reader(date, token, limit, *, attempts):
+                return page([{"reset_date": reset}]) if date is None else page([dict(batch("bad", 7), **bad)])
+            with self.assertRaisesRegex(ValueError, "ledger bounds"):
+                estimate(reader, reset=reset, first=2, last=5)
+        def failed(date, token, limit, *, attempts):
+            if date is None:
+                return page([{"reset_date": reset}])
+            if token:
+                raise OSError("later page unavailable")
+            return page([dict(batch("first", 7), first=2, last=5)], "next")
+        with self.assertRaises(OSError):
+            estimate(failed, reset=reset, first=2, last=5)
