@@ -38,7 +38,8 @@ def request(app, **overrides):
 
 class AdminAuthenticationTest(unittest.TestCase):
     def setUp(self):
-        self.app = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST})
+        self.app = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+                                           admin_auth.ACCOUNTS_ENV: "administrator"})
 
     def test_config_missing_or_invalid_fails_closed(self):
         for value in (None, "", "wrong", "G" * 64, "A" * 64, 123, DIGEST + "\n"):
@@ -114,7 +115,8 @@ class AdminAuthenticationTest(unittest.TestCase):
     def test_rotation_rejects_old_token(self):
         new_token = "cd" * 32
         new_digest = hashlib.sha256(new_token.encode("ascii")).hexdigest()
-        app = admin_auth.create_app({admin_auth.DIGEST_ENV: new_digest})
+        app = admin_auth.create_app({admin_auth.DIGEST_ENV: new_digest,
+                                      admin_auth.ACCOUNTS_ENV: "administrator"})
         self.assertEqual(request(app, HTTP_AUTHORIZATION="Bearer " + TOKEN)["status"],
                          "401 Unauthorized")
         self.assertEqual(request(app, HTTP_AUTHORIZATION="Bearer " + new_token)["status"],

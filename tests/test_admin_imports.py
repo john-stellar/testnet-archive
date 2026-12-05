@@ -7,6 +7,7 @@ from pathlib import Path
 
 from test_admin_auth import DIGEST, TOKEN, admin_auth, request
 from admin_imports import SOURCE
+from testnet_archive import BUCKET, PREFIX
 
 
 class AdminImportsTest(unittest.TestCase):
@@ -15,7 +16,8 @@ class AdminImportsTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.database = Path(self.temp.name) / "inventory.sqlite"
         self.auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
-        self.settings = {admin_auth.DIGEST_ENV: DIGEST}
+        self.settings = {admin_auth.DIGEST_ENV: DIGEST,
+                         admin_auth.ACCOUNTS_ENV: "administrator"}
 
     def page(self, **overrides):
         app = admin_auth.create_app(self.settings)
@@ -58,7 +60,12 @@ class AdminImportsTest(unittest.TestCase):
         self.assertNotIn(TOKEN.encode(), response["body"])
         self.assertNotIn(DIGEST.encode(), response["body"])
 
+    def test_authenticated_but_unlisted_principal_is_denied(self):
+        self.settings[admin_auth.ACCOUNTS_ENV] = "other-account"
+        self.assertEqual(self.page()["status"], "403 Forbidden")
+
     def test_latest_scan_summary_is_reset_qualified_and_escaped(self):
+        self.assertEqual(SOURCE, BUCKET + "/" + PREFIX)
         self.populate()
         before = self.database.read_bytes()
         response = self.page()

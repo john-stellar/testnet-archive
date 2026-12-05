@@ -5,10 +5,9 @@ from html import escape
 from pathlib import Path
 import sqlite3
 
-from testnet_archive import BUCKET, PREFIX
-
-
-SOURCE = BUCKET + "/" + PREFIX
+# Same source identifier as persist-source-objects.py; keep the WSGI module
+# independent of the collector's script-only imports.
+SOURCE = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/"
 
 
 def inventory_summary(database):
