@@ -9,11 +9,13 @@ import re
 if __package__:
     from .admin_imports import imports_dashboard
     from .import_time_range import time_range_page, TIME_ROUTE
+    from .import_object_resolution import resolve_request, RESOLVE_ROUTE
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
     from admin_imports import imports_dashboard
     from import_time_range import time_range_page, TIME_ROUTE
+    from import_object_resolution import resolve_request, RESOLVE_ROUTE
     from authorization import require_administrator
     from csrf import ORIGIN_ENV, protect_csrf
 
@@ -53,7 +55,7 @@ def protect_admin(application, token_sha256, *, trusted_origin=None, allow_time_
             return _json_response(start_response, "403 Forbidden", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING") and not (
-            allow_time_query and environ.get("PATH_INFO") == TIME_ROUTE
+            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE}
             and environ.get("REQUEST_METHOD") == "GET"
         ):
             return _json_response(start_response, "400 Bad Request", {"error": "Query not supported"})
@@ -109,6 +111,13 @@ def create_app(environ=None, *, import_application=None):
             path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
         ):
             return import_application(request, start_response)
+        if path == RESOLVE_ROUTE:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            status, result = resolve_request(request.get("QUERY_STRING", ""),
+                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+            return _json_response(start_response, status, result)
         if path == TIME_ROUTE:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
