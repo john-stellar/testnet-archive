@@ -138,3 +138,51 @@ test("invalid or incomplete index data cannot masquerade as searchable coverage"
   assert.deepEqual(await readIndex(asFile(JSON.stringify(good))), good);
   await assert.rejects(readIndex(asFile('{"schema":1,"schema":2}')), /Duplicate/);
 });
+
+import {historicalDownload, shareDownload, readDownload} from "../web/downloads.mjs";
+import {readFileSync} from "node:fs";
+
+test("historical links preserve reset, exact key, and compression suffix", () => {
+  const key = "FFFFFFFF--0-127/FFFFFFFD--2-63.xdr.zstd";
+  const older = historicalDownload("2025-06-18", key);
+  const newer = historicalDownload("2025-08-14", key);
+  assert.equal(older.url, "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/2025-06-18/" + key);
+  assert.notEqual(older.url, newer.url);
+  assert.deepEqual([older.first, older.last], [2, 63]);
+  assert.equal(historicalDownload("2025-06-18", "fffffffd--2.xdr.zst").last, 2);
+  assert.equal(historicalDownload("2025-06-18", "00000000--4294967295.xdr.zst").first, 4294967295);
+});
+
+test("historical links reject arbitrary destinations, traversal, and inconsistent key ranges", () => {
+  for (const key of [
+    "https://evil.example/FFFFFFFD--2.xdr.zst", "../FFFFFFFD--2.xdr.zst",
+    "%2e%2e/FFFFFFFD--2.xdr.zst", "FFFFFFFD--2.xdr.zst?signature=secret",
+    "FFFFFFFD--2.xdr.zst#fragment", "FFFFFFFD--2.xdr.zst\n",
+    "FFFFFFFD--02.xdr.zst", "FFFFFFFD--2-1.xdr.zst", "FFFFFFFD--2-4294967296.xdr.zst",
+    "FFFFFFFE--2.xdr.zst", "FFFFFFFF--0-1/FFFFFFFD--2.xdr.zst",
+    "FFFFFFFE--0-63/FFFFFFFD--2.xdr.zst",
+  ]) assert.throws(() => historicalDownload("2025-06-18", key), Error, key);
+  assert.throws(() => historicalDownload("2025-02-30", "FFFFFFFD--2.xdr.zst"));
+  assert.throws(() => historicalDownload("2025-06-18/../", "FFFFFFFD--2.xdr.zst"));
+});
+
+test("permanent reference round trips on a subpath and rejects ambiguous parameters", () => {
+  const reset = "2025-06-18", key = "FFFFFFFF--0-127/FFFFFFFD--2-63.xdr.zst";
+  const link = new URL(shareDownload("https://example.test/archive/downloads.html?old=1#fragment", reset, key));
+  assert.equal(link.pathname, "/archive/downloads.html");
+  assert.equal(link.hash, "");
+  assert.deepEqual(readDownload(link.search), historicalDownload(reset, key));
+  assert.equal(readDownload(""), null);
+  for (const query of ["?reset=" + reset, link.search + "&reset=" + reset, link.search + "&url=https://evil.example"]) {
+    assert.throws(() => readDownload(query));
+  }
+});
+
+test("historical download page is linked from the browser workspace", () => {
+  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../web/downloads.html", import.meta.url), "utf8");
+  assert.match(index, /href="downloads\.html"/);
+  assert.match(page, /src="download-page\.mjs"/);
+  assert.match(page, /connect-src 'none'/);
+  assert.match(page, /Availability is not guaranteed/);
+});
