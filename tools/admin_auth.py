@@ -125,11 +125,22 @@ def _admin_routes(environ, start_response):
                           {"authenticated": True, "principal": environ["REMOTE_USER"]})
 
 
-def create_app(environ=None):
-    """Create the protected WSGI app, refusing to start without configuration."""
+IMPORT_ROUTE = "/admin/imports"
+
+
+def create_app(environ=None, *, import_application=None):
+    """Authenticate and authorize every administrator request before import dispatch."""
     settings = os.environ if environ is None else environ
-    digest = settings.get(DIGEST_ENV)
-    if not isinstance(digest, str) or not _HEX.fullmatch(digest):
-        raise ValueError("Administrator token digest must be 64 lowercase hex characters")
-    authorized_routes = require_administrator(_admin_routes, settings.get(ACCOUNTS_ENV))
-    return protect_admin(authorized_routes, digest, audit=AuditLog(settings.get(AUDIT_ENV)))
+    if import_application is not None and not callable(import_application):
+        raise TypeError("Import application must be callable")
+
+    def routes(request, start_response):
+        path = request.get("PATH_INFO", "")
+        if import_application is not None and (
+            path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
+        ):
+            return import_application(request, start_response)
+        return _admin_routes(request, start_response)
+
+    authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
+    return protect_admin(authorized_routes, settings.get(DIGEST_ENV), audit=AuditLog(settings.get(AUDIT_ENV)))

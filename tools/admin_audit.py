@@ -12,7 +12,7 @@ AUDIT_ENV = "TESTNET_ARCHIVE_ADMIN_AUDIT_DB"
 _METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
 # Only explicitly registered, static route names are retained. Unknown paths
 # may contain credentials or other personal data.
-_ROUTES = frozenset(("/admin/whoami",))
+_ROUTES = frozenset(("/admin/whoami", "/admin/imports"))
 
 
 class AuditLog:
@@ -53,6 +53,8 @@ class AuditLog:
     def request(self, environ):
         method = environ.get("REQUEST_METHOD")
         route = environ.get("PATH_INFO")
+        if isinstance(route, str) and (route == "/admin/imports" or route.startswith("/admin/imports/")):
+            route = "/admin/imports"
         return (uuid.uuid4().hex,
                 method if isinstance(method, str) and method in _METHODS else "OTHER",
                 route if isinstance(route, str) and route in _ROUTES else "unregistered")

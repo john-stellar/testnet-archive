@@ -45,6 +45,22 @@ class AdminAuditTest(unittest.TestCase):
         for value in (TOKEN, DIGEST, "spoofed"):
             self.assertNotIn(value, repr(rows))
 
+    def test_import_dispatch_is_logged_without_raw_path(self):
+        calls = []
+        def handler(environ, start_response):
+            calls.append(environ["PATH_INFO"])
+            start_response("202 Accepted", [("Content-Type", "text/plain")])
+            return [b"queued"]
+        app = admin_auth.create_app(self.settings, import_application=handler)
+        path = "/admin/imports/jobs/" + TOKEN
+        self.assertEqual(request(app, PATH_INFO=path, REQUEST_METHOD="POST", **self.auth)["status"], "202 Accepted")
+        self.assertEqual(calls, [path])
+        rows = self.rows()
+        self.assertEqual([(r["route"], r["event"], r["status"]) for r in rows], [
+            ("/admin/imports", "authenticated", None), ("/admin/imports", "response", 202),
+        ])
+        self.assertNotIn(TOKEN, repr(rows))
+
     def test_allowlist_denial_records_verified_principal(self):
         app = admin_auth.create_app({**self.settings, admin_auth.ACCOUNTS_ENV: "other"})
         self.assertEqual(request(app, **self.auth)["status"], "403 Forbidden")
