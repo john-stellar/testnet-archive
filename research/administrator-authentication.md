@@ -6,6 +6,8 @@ The public static explorer stays anonymous. A separate server-side WSGI applicat
 
 An operator must generate a random 256-bit credential (64 lowercase hexadecimal characters), for example with Python's `secrets.token_hex(32)` in a private environment. Compute SHA-256 of the ASCII token and inject the lowercase hexadecimal digest as `TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256` through the server's protected runtime configuration. Keep the raw token only in the administrator's credential manager. Never use a password, a committed token, a sample test credential, or a client-side environment variable. Missing or malformed configuration prevents application startup.
 
+Set `TESTNET_ARCHIVE_ADMIN_AUDIT_DB` to an absolute path for a persistent SQLite database outside the repository and public web root. Use a private, administrator-service-owned directory and persistent storage; see [administrator audit logging](administrator-audit-log.md). A missing audit path prevents startup.
+
 Deploy the WSGI factory `admin_auth:create_app()` with an appropriate production WSGI server, for example an operator-managed Gunicorn installation:
 
 ```sh

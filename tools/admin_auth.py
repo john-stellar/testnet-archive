@@ -5,6 +5,9 @@ import hmac
 import json
 import os
 import re
+import sqlite3
+
+from admin_audit import AUDIT_ENV, AuditLog
 
 
 DIGEST_ENV = "TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256"
@@ -24,7 +27,7 @@ def _json_response(start_response, status, payload, extra=()):
     return [body]
 
 
-def protect_admin(application, token_sha256):
+def protect_admin(application, token_sha256, *, audit):
     """Authenticate every request before calling an administrator-only app.
 
     Configuration is a lowercase SHA-256 digest of a randomly generated
@@ -36,17 +39,23 @@ def protect_admin(application, token_sha256):
     expected = bytes.fromhex(token_sha256)
 
     def authenticated(environ, start_response):
+        request = audit.request(environ)
+
+        def deny(status, reason, payload, extra=()):
+            audit.record(request, "denied", status=int(status[:3]), reason=reason)
+            return _json_response(start_response, status, payload, extra)
+
         if environ.get("wsgi.url_scheme") != "https":
-            return _json_response(start_response, "403 Forbidden", {"error": "HTTPS required"})
+            return deny("403 Forbidden", "https_required", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING"):
-            return _json_response(start_response, "400 Bad Request", {"error": "Query not supported"})
+            return deny("400 Bad Request", "query_not_supported", {"error": "Query not supported"})
         header = environ.get("HTTP_AUTHORIZATION", "")
         match = _BEARER.fullmatch(header) if isinstance(header, str) else None
         if match is None or not hmac.compare_digest(
             hashlib.sha256(match[1].encode("ascii")).digest(), expected
         ):
-            return _json_response(start_response, "401 Unauthorized",
+            return deny("401 Unauthorized", "authentication_failed",
                                   {"error": "Administrator authentication required"},
                                   [("WWW-Authenticate", 'Bearer realm="archive-admin"')])
 
@@ -56,14 +65,46 @@ def protect_admin(application, token_sha256):
         trusted.pop("HTTP_AUTHORIZATION", None)
         trusted["REMOTE_USER"] = "administrator"
         trusted["AUTH_TYPE"] = "Bearer"
+        principal = trusted["REMOTE_USER"]
+        # Commit the authorization observation before privileged dispatch.
+        # A failed audit write must not silently permit an administrative action.
+        audit.record(request, "authorized", principal=principal)
 
         def no_store(status, headers, exc_info=None):
             headers = [(name, value) for name, value in headers
                        if name.lower() != "cache-control"]
             headers.append(("Cache-Control", "no-store"))
+            audit.record(request, "response", principal=principal, status=int(status[:3]))
             return start_response(status, headers, exc_info)
 
-        return application(trusted, no_store)
+        def record_error():
+            try:
+                audit.record(request, "error", principal=principal, reason="handler_failed")
+            except (OSError, sqlite3.Error):
+                # The pre-dispatch event survives; preserve the original failure.
+                pass
+
+        try:
+            result = application(trusted, no_store)
+        except Exception:
+            record_error()
+            raise
+
+        def stream():
+            try:
+                yield from result
+            except Exception:
+                record_error()
+                raise
+            finally:
+                if hasattr(result, "close"):
+                    try:
+                        result.close()
+                    except Exception:
+                        record_error()
+                        raise
+
+        return stream()
 
     return authenticated
 
@@ -81,4 +122,7 @@ def _admin_routes(environ, start_response):
 def create_app(environ=None):
     """Create the protected WSGI app, refusing to start without configuration."""
     settings = os.environ if environ is None else environ
-    return protect_admin(_admin_routes, settings.get(DIGEST_ENV))
+    digest = settings.get(DIGEST_ENV)
+    if not isinstance(digest, str) or not _HEX.fullmatch(digest):
+        raise ValueError("Administrator token digest must be 64 lowercase hex characters")
+    return protect_admin(_admin_routes, digest, audit=AuditLog(settings.get(AUDIT_ENV)))
