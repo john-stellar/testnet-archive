@@ -613,6 +613,9 @@ def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
                 if include_timestamps and batch_times[0] is not None:
                     for value in batch_times:
                         extend_timestamp_bounds(timestamp_bounds, value)
+            if include_timestamps:
+                row.update(first_close_time=batch_times[0], last_close_time=batch_times[1],
+                           source_uri=verified["source_uri"], size_bytes=verified["artifact_size_bytes"])
             by_reset.setdefault(reset, []).append((bounds["first"], bounds["last"]))
             row.update(status=("header-chain-match" if verify_hash_chain else
                                "sequence-match" if verify_ledger_sequences else "byte-match"),
