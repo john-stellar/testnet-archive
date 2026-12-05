@@ -17,9 +17,15 @@
       <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
       <nav class="site-nav" aria-label="Primary">
         <a href="index.html" aria-current="page">Explore archive</a>
-        <a href="search.html">Search local indexes</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
         <a href="coverage.html">Ledger coverage</a>
         <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
         <a href="local.html">Local tools</a>
       </nav>
       <span class="local">Public Testnet history</span>
@@ -49,6 +55,13 @@
       <noscript>Enable JavaScript to load the published archive totals.</noscript>
     </section>
     <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
+    <section class="panel catalog" aria-labelledby="archive-purpose-title" id="archive-purpose">
+      <h2 id="archive-purpose-title">Why archive Testnet history?</h2>
+      <p>Stellar Testnet is a separate network for experimenting with applications and protocol features without using real funds. It is periodically reset to the genesis ledger to reduce accumulated state and make it easier for nodes to catch up. A reset clears accounts, balances, offers, contract state, transactions, and historical data from the standard Core, Horizon, and RPC services.</p>
+      <p>Ledger sequences can repeat in different reset periods. The public Galexie data lake separates exports by reset date, so a historical reference must identify both the reset and the ledger sequence.</p>
+      <p>The archive aims to preserve original ledger exports and their provenance across resets, allowing developers and researchers to inspect earlier activity, reproduce experiments, and investigate historical behavior. It does not restore deleted accounts or balances to the live network. Source availability and coverage may be incomplete; byte-integrity checks are not independent proof of consensus authenticity.</p>
+      <p class="hint">Read more: <a href="https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset">Stellar network reset documentation</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Public data lake format</a>.</p>
+    </section>
     <section class="panel reset-history" aria-labelledby="reset-history-title">
       <h2 id="reset-history-title">Historical Testnet resets</h2>
       <p class="hint">Public Galexie reset prefixes observed on <time datetime="2026-12-05">December 5, 2026</time>. Oldest to newest; spacing is not proportional to elapsed time.</p>
@@ -86,6 +99,18 @@
         <p><a href="search.html">Search local indexes</a></p>
       </section>
     </div>
+    <section class="panel catalog" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recently imported ledgers and transactions</h2>
+      <p class="hint">Most recent recorded archive captures first, not ledger close time. The publisher checks batch bytes and decoded sequences; consensus authenticity is not established.</p>
+      <p id="recent-status" role="status" aria-live="polite">Loading published import activity…</p>
+      <div id="recent-tables" hidden>
+        <h3>Recent ledgers</h3>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transactions</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-ledgers"></tbody></table></div>
+        <h3>Recent transactions</h3>
+        <p id="recent-no-transactions" hidden>No transactions in the published recent activity.</p>
+        <div id="recent-transaction-table" class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-transactions"></tbody></table></div>
+      </div>
+    </section>
     <section class="panel catalog">
       <h2>Preservation and verification tools</h2>
       <p>Already have ledger exports? Create provenance manifests, verify saved bytes, and inspect reset-specific coverage privately in your browser.</p>
@@ -98,5 +123,6 @@
       <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
     </div>
   </footer>
+  <script type="module" src="recent-imports.mjs"></script>
 </body>
 </html>

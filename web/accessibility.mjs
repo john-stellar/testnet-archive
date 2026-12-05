@@ -3,6 +3,8 @@ const tableNames = {
   "coverage-rows":"Recorded ledger coverage by reset",
   "catalog-rows":"Individual manifests",
   "search-rows":"Matching ledger records",
+  "recent-ledgers":"Recent ledgers",
+  "recent-transactions":"Recent transactions",
 };
 
 export function prepareResultTables(root = document) {

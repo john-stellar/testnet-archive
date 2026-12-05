@@ -2,6 +2,7 @@
 """Export a searchable index of one byte-checked, sequence-checked Galexie batch."""
 
 import argparse
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -32,20 +33,56 @@ def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
     return {
         "schema": SCHEMA,
         "reset_date": metadata["reset_date"],
+        "captured_at_utc": metadata["captured_at_utc"],
         "artifact_sha256": metadata["artifact_sha256"],
         "source_uri": metadata["source_uri"],
         "ledgers": ledgers,
     }
 
 
+def recent_feed(indexes):
+    """Select bounded public activity from byte- and sequence-checked indexes."""
+    def capture_time(index):
+        return dt.datetime.fromisoformat(index["captured_at_utc"].replace("Z", "+00:00"))
+
+    ledgers, transactions = [], []
+    seen = {}
+    for index in sorted(indexes, key=lambda item: (capture_time(item), item["reset_date"],
+                                                   item["ledgers"][-1]["sequence"]), reverse=True):
+        captured = capture_time(index).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        for ledger in reversed(index["ledgers"]):
+            key = (index["reset_date"], ledger["sequence"])
+            hashes = tuple(ledger["transaction_hashes"])
+            if key in seen:
+                if seen[key] != hashes:
+                    raise ValueError("conflicting transaction hashes for a reset-qualified ledger")
+                continue
+            seen[key] = hashes
+            row = {"reset_date": key[0], "sequence": key[1], "captured_at_utc": captured}
+            if len(ledgers) < 10:
+                ledgers.append({**row, "transaction_count": len(hashes)})
+            for digest in dict.fromkeys(hashes):
+                if len(transactions) < 10:
+                    transactions.append({**row, "hash": digest})
+    return {"schema": "stellar-testnet-recent-imports-v1",
+            "ledgers": ledgers, "transactions": transactions}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("additional", type=Path, nargs="*", help="Additional artifact/manifest pairs in recent mode")
+    parser.add_argument("--recent", action="store_true", help="Export bounded recent activity instead of one search index")
     parser.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
     try:
-        index = build_index(args.artifact, args.manifest, args.max_decoded_bytes)
+        if args.additional and (not args.recent or len(args.additional) % 2):
+            raise ValueError("additional paths must be artifact/manifest pairs in --recent mode")
+        paths = [args.artifact, args.manifest, *args.additional]
+        indexes = [build_index(artifact, manifest, args.max_decoded_bytes)
+                   for artifact, manifest in zip(paths[::2], paths[1::2])]
+        index = recent_feed(indexes) if args.recent else indexes[0]
     except (OSError, ValueError) as exc:
         parser.exit(1, f"error: {exc}\n")
     print(json.dumps(index, separators=(",", ":")))
