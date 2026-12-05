@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
   <title>Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
+  <script type="module" src="recent-imports.mjs"></script>
 </head>
 <body>
   <header class="top"><div class="brand"><span class="mark" aria-hidden="true">✳</span> Stellar <span> / Testnet Archive</span></div><span class="local"><i></i> Local processing</span></header>
@@ -17,6 +18,18 @@
       <p>Create a portable provenance manifest, or check a saved export against one. Files stay in your browser; no upload or account is required.</p>
     </section>
     <p><a href="search.html">Search archived ledgers by sequence or transaction hash</a></p>
+    <section class="panel catalog" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recently imported ledgers and transactions</h2>
+      <p class="hint">Most recent recorded archive captures first, not ledger close time. The publisher checks batch bytes and decoded sequences; consensus authenticity is not established.</p>
+      <p id="recent-status" role="status" aria-live="polite">Loading published import activity…</p>
+      <div id="recent-tables" hidden>
+        <h3>Recent ledgers</h3>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transactions</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-ledgers"></tbody></table></div>
+        <h3>Recent transactions</h3>
+        <p id="recent-no-transactions" hidden>No transactions in the published recent activity.</p>
+        <div id="recent-transaction-table" class="table-wrap"><table><thead><tr><th scope="col">Reset</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Captured (UTC)</th></tr></thead><tbody id="recent-transactions"></tbody></table></div>
+      </div>
+    </section>
     <aside class="notice"><strong>Know what you are verifying.</strong> A hash match establishes file integrity, not the accuracy of the recorded ledger range or consensus authenticity. Pin the manifest hash independently to detect changes to its metadata.</aside>
     <div class="workspace">
       <section class="panel">

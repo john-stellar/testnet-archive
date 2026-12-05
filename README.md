@@ -14,7 +14,33 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The homepage requests only the same-origin recent import feed. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
+### Recently imported ledgers and transactions
+
+On the archive publisher's host, generate a bounded recent-activity feed from
+the saved public batch artifacts and their corresponding manifests:
+
+```sh
+python3 tools/search-index.py --recent batch.xdr.zst batch.backref.json \
+  other.xdr.zst other.backref.json > recent-imports.json
+```
+
+Publish the successful output as `recent-imports.json` beside the deployed homepage
+(static `web/` root). Include the latest collected batches across resets, including
+late-arriving older-reset captures. Generate to a temporary file and replace the
+published feed only after successful completion; refresh it when new captures
+are published. Do not commit the generated data or any backup files. The repository
+does not provision a hosted archive or automatically publish the operator's local
+captures.
+
+The feed contains up to ten unique reset-qualified ledgers and ten transactions,
+ordered by recorded manifest capture time (not ledger close time), with later
+ledger sequences first within a batch. Transaction results include failed
+transactions. Byte and decoded sequence checks precede publication; this does not
+prove consensus authenticity or independently authenticate capture timestamps.
+The browser shows unavailable data separately from an empty published feed and
+does not fall back to invented examples or live RPC data.
 
 ### Search archived ledgers and transactions
 
