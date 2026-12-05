@@ -14,7 +14,11 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
+### Archived reset count
+
+The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The initial catalog is empty because this deployment does not yet host imported history. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
 
 ### Search archived ledgers and transactions
 
@@ -174,14 +178,14 @@ The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage
 python3 tools/publish-coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
 ```
 
-Publish the generated JSON alongside the static web assets using the deployment process for the archive host. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
+Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
 
 ## Development
 
 ```sh
 python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
-node --test tests/web-manifest.test.mjs
+node --test tests/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.
