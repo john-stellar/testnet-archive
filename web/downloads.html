@@ -10,8 +10,20 @@
   <script type="module" src="download-page.mjs"></script>
 </head>
 <body>
-  <main>
-    <p><a href="index.html">← Testnet Archive</a></p>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Workspace</a>
+        <a href="search.html">Search ledgers</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html" aria-current="page">Historical downloads</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Historical downloads</h1>
@@ -40,7 +52,12 @@
         <p class="hint">The reference identifies the exact reset and object key, not verified coverage or guaranteed retention. No network request occurs until you follow the download link.</p>
       </section>
     </section>
-    <footer><a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Public data lake documentation</a></footer>
   </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
 </body>
 </html>
