@@ -2,6 +2,7 @@
 """Discover, collect, and audit reset-specific public Stellar Testnet backups."""
 
 import argparse
+from email.utils import parsedate_to_datetime
 import hashlib
 import http.client
 import json
@@ -30,6 +31,8 @@ MAX_LIST_BYTES = 8 * 1024 * 1024
 MAX_MANIFEST_BYTES = 256 * 1024
 DEFAULT_DECODED_LIMIT = 4 * 1024**3
 RETRY_CODES = {408, 429, 500, 502, 503, 504}
+REQUEST_TIMEOUT = 60
+MAX_RETRY_DELAY = 60
 ZSTD_MAGIC = bytes.fromhex("28b52ffd")
 KEY_PATTERN = re.compile(
     r"(?:(?P<partition>[A-Fa-f0-9]{8}--\d+-\d+)/)?"
@@ -105,10 +108,28 @@ def request(url):
     # The public bucket is fixed; never follow redirects to another host.
     req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
                                                "User-Agent": "stellar-testnet-archive/1"})
-    return urllib.request.build_opener(NoRedirect()).open(req, timeout=60)
+    return urllib.request.build_opener(NoRedirect()).open(req, timeout=REQUEST_TIMEOUT)
 
 
-def retry(operation, attempts=3, sleep=time.sleep):
+def retry_after_seconds(value, now):
+    """Parse both HTTP Retry-After forms without shortening server delays."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if re.fullmatch(r"[0-9]+", value):
+        # Avoid converting an unbounded integer from an untrusted header.
+        digits = value.lstrip("0") or "0"
+        return int(digits) if len(digits) <= 2 else MAX_RETRY_DELAY + 1
+    try:
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is None:
+            return None
+        return max(0, when.timestamp() - now)
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def retry(operation, attempts=3, sleep=time.sleep, *, clock=time.time):
     if type(attempts) is not int or not 1 <= attempts <= 8:
         raise ValueError("attempts must be between 1 and 8")
     for attempt in range(attempts):
@@ -120,12 +141,17 @@ def retry(operation, attempts=3, sleep=time.sleep):
             exc.close()
             if not transient or attempt + 1 == attempts:
                 raise
-            delay = min(int(retry_after), 60) if retry_after.isascii() and retry_after.isdecimal() and len(retry_after) <= 4 else None
+            delay = retry_after_seconds(retry_after, clock())
+            # Fail visibly rather than hammering a rate-limited source or
+            # sleeping indefinitely when the server asks for a long delay.
+            if delay is not None and delay > MAX_RETRY_DELAY:
+                raise
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, ssl.SSLError) or attempt + 1 == attempts:
                 raise
             delay = None
-        except (TimeoutError, ConnectionError, http.client.IncompleteRead, InterruptedDownload):
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead,
+                http.client.RemoteDisconnected, InterruptedDownload):
             if attempt + 1 == attempts:
                 raise
             delay = None
@@ -260,7 +286,22 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
 
     def load():
         with opener(BUCKET + "/?" + urllib.parse.urlencode(params)) as response:
-            return response.read(MAX_LIST_BYTES + 1)
+            headers = getattr(response, "headers", {})
+            if getattr(response, "status", 200) != 200 or headers.get("Content-Range"):
+                raise ValueError("expected a complete HTTP 200 listing")
+            if headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("unexpected listing content encoding")
+            length = headers.get("Content-Length")
+            if length is not None:
+                if not re.fullmatch(r"[0-9]{1,20}", length) or not 0 < int(length) <= MAX_LIST_BYTES:
+                    raise ValueError("invalid listing Content-Length")
+                length = int(length)
+            body = response.read(MAX_LIST_BYTES + 1)
+            if length is not None and len(body) != length:
+                if len(body) < length:
+                    raise InterruptedDownload("incomplete listing response")
+                raise ValueError("listing exceeds declared Content-Length")
+            return body
 
     raw = retry(load, attempts, sleep)
     if len(raw) > MAX_LIST_BYTES:
