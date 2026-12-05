@@ -1,0 +1,88 @@
+"""Exercise the administrator import dashboard through the WSGI boundary."""
+
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_admin_auth import DIGEST, TOKEN, admin_auth, request
+from admin_imports import SOURCE
+
+
+class AdminImportsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.database = Path(self.temp.name) / "inventory.sqlite"
+        self.auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
+        self.settings = {admin_auth.DIGEST_ENV: DIGEST}
+
+    def page(self, **overrides):
+        app = admin_auth.create_app(self.settings)
+        return request(app, **{**self.auth, "PATH_INFO": "/admin/imports", **overrides})
+
+    def populate(self, *, empty=False):
+        with sqlite3.connect(self.database) as connection:
+            connection.executescript("""
+                CREATE TABLE source_scans (id INTEGER PRIMARY KEY, source TEXT, observed_at TEXT);
+                CREATE TABLE source_objects (source TEXT, reset_date TEXT, size_bytes INTEGER,
+                    first_ledger INTEGER, last_ledger INTEGER, last_seen_scan INTEGER);
+            """)
+            connection.executemany("INSERT INTO source_scans VALUES (?, ?, ?)", [
+                (1, SOURCE, "old"), (2, SOURCE, "2026-01-01T00:00:00Z"),
+                (3, "other", "other source"),
+            ])
+            if not empty:
+                connection.executemany("INSERT INTO source_objects VALUES (?, ?, ?, ?, ?, ?)", [
+                    (SOURCE, "2025-06-18", 1000, 2, 10, 2),
+                    (SOURCE, "2025-06-18", 2000, 20, 30, 2),
+                    (SOURCE, "<script>", 10, 2, 2, 2),
+                    (SOURCE, "2024-01-01", 5, 2, 2, 1),
+                    ("other", "2020-01-01", 5, 2, 2, 3),
+                ])
+        self.settings["TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"] = str(self.database)
+
+    def test_authentication_and_read_only_route(self):
+        self.assertEqual(self.page(HTTP_AUTHORIZATION="")["status"], "401 Unauthorized")
+        self.assertEqual(self.page(**{"wsgi.url_scheme": "http"})["status"], "403 Forbidden")
+        self.assertEqual(self.page(REQUEST_METHOD="POST")["status"], "405 Method Not Allowed")
+        self.assertEqual(self.page(QUERY_STRING="reset=2025-06-18")["status"], "400 Bad Request")
+        self.assertEqual(self.page(PATH_INFO="/admin/imports/extra")["status"], "404 Not Found")
+        response = self.page()
+        self.assertEqual(response["status"], "200 OK")
+        self.assertEqual(response["headers"]["Content-Type"], "text/html; charset=utf-8")
+        self.assertEqual(response["headers"]["Cache-Control"], "no-store")
+        self.assertIn("frame-ancestors 'none'", response["headers"]["Content-Security-Policy"])
+        self.assertIn(b"<h1>Import dashboard</h1>", response["body"])
+        self.assertIn(b"not configured", response["body"])
+        self.assertNotIn(TOKEN.encode(), response["body"])
+        self.assertNotIn(DIGEST.encode(), response["body"])
+
+    def test_latest_scan_summary_is_reset_qualified_and_escaped(self):
+        self.populate()
+        before = self.database.read_bytes()
+        response = self.page()
+        body = response["body"].decode()
+        self.assertEqual(response["status"], "200 OK")
+        self.assertIn("2026-01-01T00:00:00Z", body)
+        self.assertIn('<th scope="row">2025-06-18</th><td>2</td><td>3,000</td><td>2 – 30</td>', body)
+        self.assertIn("&lt;script&gt;", body)
+        self.assertNotIn("<script>", body)
+        self.assertNotIn("2024-01-01", body)
+        self.assertNotIn("2020-01-01", body)
+        self.assertIn("not imported", body)
+        self.assertEqual(self.database.read_bytes(), before)
+
+    def test_missing_database_does_not_create_file_or_leak_path(self):
+        self.settings["TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"] = str(self.database)
+        response = self.page()
+        self.assertEqual(response["status"], "503 Service Unavailable")
+        self.assertFalse(self.database.exists())
+        self.assertNotIn(str(self.database).encode(), response["body"])
+
+    def test_empty_scan_and_no_scan_are_distinct(self):
+        self.populate(empty=True)
+        self.assertIn(b"No source objects were listed", self.page()["body"])
+        with sqlite3.connect(self.database) as connection:
+            connection.execute("DELETE FROM source_scans")
+        self.assertIn(b"No completed source inventory scan", self.page()["body"])

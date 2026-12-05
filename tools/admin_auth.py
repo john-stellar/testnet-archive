@@ -1,10 +1,13 @@
 """Server-side authentication for the separate administrator WSGI application."""
 
+from functools import partial
 import hashlib
 import hmac
 import json
 import os
 import re
+
+from admin_imports import imports_dashboard
 
 
 DIGEST_ENV = "TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256"
@@ -68,12 +71,15 @@ def protect_admin(application, token_sha256):
     return authenticated
 
 
-def _admin_routes(environ, start_response):
-    if environ.get("PATH_INFO") != "/admin/whoami":
+def _admin_routes(environ, start_response, *, inventory_database=None):
+    path = environ.get("PATH_INFO")
+    if path not in {"/admin/whoami", "/admin/imports"}:
         return _json_response(start_response, "404 Not Found", {"error": "Not found"})
     if environ.get("REQUEST_METHOD") != "GET":
         return _json_response(start_response, "405 Method Not Allowed",
                               {"error": "Method not allowed"}, [("Allow", "GET")])
+    if path == "/admin/imports":
+        return imports_dashboard(start_response, inventory_database)
     return _json_response(start_response, "200 OK",
                           {"authenticated": True, "principal": environ["REMOTE_USER"]})
 
@@ -81,4 +87,5 @@ def _admin_routes(environ, start_response):
 def create_app(environ=None):
     """Create the protected WSGI app, refusing to start without configuration."""
     settings = os.environ if environ is None else environ
-    return protect_admin(_admin_routes, settings.get(DIGEST_ENV))
+    routes = partial(_admin_routes, inventory_database=settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+    return protect_admin(routes, settings.get(DIGEST_ENV))
