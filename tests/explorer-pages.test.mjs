@@ -5,11 +5,11 @@ import {readFileSync} from "node:fs";
 test("dedicated archive destinations are linked and retain offline restrictions", () => {
   const sections = ["ledgers", "transactions", "accounts", "assets", "contracts", "resets", "downloads"];
   const read = name => readFileSync(new URL("../web/" + name + ".html", import.meta.url), "utf8");
-  for (const name of ["index", "search", "local", ...sections]) {
+  for (const name of ["index", "search", "local", "coverage", ...sections]) {
     const html = read(name);
     assert.match(html, /<nav class="site-nav" aria-label="Primary">/);
     for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
-    assert.match(html, ["index", "resets"].includes(name) ? /connect-src 'self'/ : /connect-src 'none'/);
+    assert.match(html, ["index", "coverage", "resets"].includes(name) ? /connect-src 'self'/ : /connect-src 'none'/);
     assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
   }
   for (const [name, label, pattern] of [
