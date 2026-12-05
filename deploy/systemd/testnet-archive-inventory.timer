@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh public Stellar Testnet source inventory hourly
+
+[Timer]
+OnCalendar=*-*-* *:37:00 UTC
+Persistent=true
+Unit=testnet-archive-inventory.service
+
+[Install]
+WantedBy=timers.target
