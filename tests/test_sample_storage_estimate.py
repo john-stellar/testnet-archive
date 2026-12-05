@@ -126,7 +126,7 @@ class SampleStorageTest(unittest.TestCase):
         event = ints(0, 0, 1, 0, 0, 1)
         diagnostic = ints(1, 1) + event  # vector length, successful call
         # TransactionMeta v3: legacy Soroban events and diagnostic events.
-        v3 = ints(3, 0, 0, 0, 1, 0, 2) + event * 2 + ints(1) + diagnostic
+        v3 = ints(3, 0, 0, 0, 0, 1, 0, 2) + event * 2 + ints(1) + diagnostic
         # TransactionMeta v4: operation events and a transaction-level event.
         v4 = (ints(4, 0, 0, 1, 0, 0, 2) + event * 2
               + ints(0, 0, 1, 0) + event + diagnostic)
