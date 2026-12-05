@@ -86,18 +86,37 @@ def sample_estimate(reset, batches, sample_reader, count, attempts):
         for field in ("decoded_bytes", "database_bytes"):
             if type(observed[field]) is not int or observed[field] <= 0:
                 raise ValueError("invalid measured sample size: " + field)
+        for field in ("transaction_count", "event_count"):
+            if type(observed.get(field)) is not int or observed[field] < 0:
+                raise ValueError("invalid measured sample count: " + field)
         population = sum(row["size_bytes"] for row in group)
         samples.append({
             **observed, "key": batch["key"], "first": batch["first"], "last": batch["last"],
             "stratum_objects": len(group), "stratum_compressed_bytes": population,
             "estimated_decoded_bytes": scaled_bytes(population, observed["decoded_bytes"], compressed),
             "estimated_database_bytes": scaled_bytes(population, observed["database_bytes"], compressed),
+            "estimated_transaction_count": scaled_bytes(population, observed["transaction_count"], compressed),
+            "estimated_event_count": scaled_bytes(population, observed["event_count"], compressed),
         })
     return {
         "samples": samples,
         "estimated_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in samples),
         "estimated_database_bytes": sum(row["estimated_database_bytes"] for row in samples),
+        "estimated_transaction_count": sum(row["estimated_transaction_count"] for row in samples),
+        "estimated_event_count": sum(row["estimated_event_count"] for row in samples),
     }
+
+
+def count_events(meta):
+    """Count recorded non-diagnostic events across supported metadata versions."""
+    if meta.v in (0, 1, 2):
+        return 0
+    if meta.v == 3:
+        soroban = meta.v3.soroban_meta
+        return len(soroban.events) if soroban is not None else 0
+    if meta.v == 4:
+        return len(meta.v4.events) + sum(len(op.events) for op in meta.v4.operations)
+    raise ValueError("unsupported transaction metadata version")
 
 
 def measure_database(artifact, reset, first, last, max_decoded_bytes, database):
@@ -116,7 +135,10 @@ def measure_database(artifact, reset, first, last, max_decoded_bytes, database):
             CREATE INDEX transactions_hash ON transactions(hash);
         """)
 
+        event_count = 0
+
         def insert(record):
+            nonlocal event_count
             arm = {0: record.v0, 1: record.v1, 2: record.v2}[record.v]
             sequence = arm.ledger_header.header.ledger_seq.uint32
             connection.execute("INSERT INTO ledgers VALUES (?, ?, ?)",
@@ -124,6 +146,7 @@ def measure_database(artifact, reset, first, last, max_decoded_bytes, database):
             connection.executemany("INSERT INTO transactions VALUES (?, ?, ?)",
                                    ((tx.result.transaction_hash.hash, reset, sequence)
                                     for tx in arm.tx_processing))
+            event_count += sum(count_events(tx.tx_apply_processing) for tx in arm.tx_processing)
 
         decoded = verify_sequences(artifact, first, last, max_decoded_bytes, on_record=insert)
         connection.commit()
@@ -131,6 +154,7 @@ def measure_database(artifact, reset, first, last, max_decoded_bytes, database):
         page_size = connection.execute("PRAGMA page_size").fetchone()[0]
         return {"decoded_bytes": decoded, "database_bytes": pages * page_size,
                 "ledger_count": last - first + 1,
+                "event_count": event_count,
                 "transaction_count": connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]}
 
 
@@ -209,7 +233,10 @@ def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
         report.update({
             "estimated_total_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in resets),
             "estimated_total_database_bytes": sum(row["estimated_database_bytes"] for row in resets),
-            "sample_method": "Equal object-count chronological strata per reset; median compressed-size object per stratum; scale measured bytes by stratum compressed bytes.",
+            "estimated_total_transaction_count": sum(row["estimated_transaction_count"] for row in resets),
+            "estimated_total_event_count": sum(row["estimated_event_count"] for row in resets),
+            "count_scope": "Processed transactions (including failures) and recorded non-diagnostic events in transaction metadata. Full intersecting objects; overlaps counted again. No reconstruction of absent historical events.",
+            "sample_method": "Equal object-count chronological strata per reset; median compressed-size object per stratum; scale measured bytes and counts by stratum compressed bytes.",
             "database_model": "SQLite raw ledger XDR, reset-qualified ledger primary key, and indexed transaction hashes. Independent sample databases include page and schema overhead.",
             "sample_scope": "Estimates cover listed objects only, including overlaps; no missing history, additional indexes, staging, WAL, replicas, or growth. Not statistical confidence bounds.",
         })
@@ -225,7 +252,7 @@ def main():
     parser.add_argument("--reset", help="Only estimate this discovered reset (YYYY-MM-DD)")
     parser.add_argument("--first", type=int, help="First selected ledger (inclusive; requires --reset)")
     parser.add_argument("--last", type=int, help="Last selected ledger (inclusive; requires --reset)")
-    parser.add_argument("--sample", action="store_true", help="Measure representative decoded and SQLite storage")
+    parser.add_argument("--sample", action="store_true", help="Measure representative decoded and SQLite storage, transactions, and events")
     parser.add_argument("--samples-per-reset", type=int, choices=range(1, 101), default=3)
     parser.add_argument("--max-compressed-bytes", type=int, default=256 * 1024**2)
     parser.add_argument("--max-decoded-bytes", type=int, default=1024**3)
