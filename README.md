@@ -1,10 +1,10 @@
 # Stellar Testnet archive
 
-A Python utility and offline browser workspace for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. Backups are stored locally, not hosted by this repository.
+A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
 
 ## Browser interface
 
-Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. Files selected in the interface are processed locally in the browser, not uploaded to the hosting provider.
+Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated reset inventory and previously observed historical export references without requiring local files or an account. It does not yet host an independent mirror or a searchable ledger database. Use the Historical downloads page for original source links, and the Local tools page for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
 The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
 
@@ -14,7 +14,7 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
 ### Search archived ledgers and transactions
 

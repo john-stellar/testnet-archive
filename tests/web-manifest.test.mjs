@@ -224,11 +224,34 @@ test("search results never infer cryptographic verification from a recorded dige
 });
 
 test("browser presents verification scope in catalog and search tables", () => {
-  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
   const search = readFileSync(new URL("../web/search.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../web/app.mjs", import.meta.url), "utf8");
   assert.match(index, /id="catalog-artifacts"/);
   assert.match(index, /<th>Artifact byte integrity<\/th><th>Independent pins<\/th><th>Consensus authenticity<\/th>/);
   assert.match(app, /await inspectRecord\(file, artifacts\)/);
   assert.match(search, /<th>Cryptographic verification<\/th>/);
+});
+
+test("archive homepage exposes source evidence and working reset-qualified sample references without local files", () => {
+  const home = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const local = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
+  assert.match(home, /<h1>Explore Testnet ledger history\.<\/h1>/);
+  assert.match(home, /inventory observed December 5, 2026/);
+  assert.match(home, /not an independently hosted ledger mirror/);
+  assert.match(home, /Hosted search is not yet available/);
+  assert.doesNotMatch(home, /<input\b|<form\b|<script\b/);
+  assert.match(home, /connect-src 'none'/);
+  for (const page of ["downloads.html", "search.html", "local.html"]) {
+    assert.ok(home.includes('href="' + page + '"'));
+    assert.ok(readFileSync(new URL("../web/" + page, import.meta.url), "utf8"));
+  }
+  const samples = Array.from(home.matchAll(/href="downloads\.html\?([^"]+)"/g),
+    match => readDownload(match[1].replaceAll("&amp;", "&")));
+  assert.deepEqual(samples.map(({reset, first, last}) => [reset, first, last]), [
+    ["2025-12-17", 14926, 14926], ["2025-06-18", 983500, 983500]
+  ]);
+  assert.match(local, /href="index\.html"/);
+  for (const id of ["capture", "verify", "catalog"]) assert.ok(local.includes('id="' + id + '"'));
+  assert.match(local, /src="app\.mjs"/);
 });
