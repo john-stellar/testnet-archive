@@ -195,32 +195,17 @@ def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT)
     """Decode every ledger in a bounded batch and enforce its exact inclusive range."""
     backref.validate_bounds(first, last)
     try:
-        from stellar_sdk.xdr import LedgerCloseMeta
-        from xdrlib3 import Unpacker, Error as XdrError
+        from verify_ledger_records import verify_records
     except ImportError as exc:
         raise ValueError("install verification dependencies: python -m pip install -r requirements.txt") from exc
 
     # Keep the decoded batch on disk rather than accumulating it in Python memory.
-    # Only one LedgerCloseMeta is materialized at a time.
+    # Reuse the standalone verifier so both paths enforce the same XDR rules.
     with tempfile.TemporaryFile() as decoded:
         total = validate_payload(path, first, last, max_decoded_bytes, decoded_sink=decoded)
         decoded.flush()
         with mmap.mmap(decoded.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            unpacker = Unpacker(data)
-            unpacker.set_position(12)
-            for expected in range(first, last + 1):
-                try:
-                    meta = LedgerCloseMeta.unpack(unpacker)
-                    arm = getattr(meta, f"v{meta.v}")
-                    actual = arm.ledger_header.header.ledger_seq.uint32
-                except (XdrError, EOFError, ValueError, TypeError, AttributeError, struct.error, RecursionError) as exc:
-                    raise ValueError(f"invalid LedgerCloseMeta at expected ledger {expected}: {exc}") from exc
-                if actual != expected:
-                    raise ValueError(f"ledger sequence mismatch: expected {expected}, got {actual}")
-                del meta, arm
-            if unpacker.get_position() != total:
-                raise ValueError("unexpected trailing XDR batch data")
-            del unpacker
+            verify_records(data, first, last)
     return total
 
 
