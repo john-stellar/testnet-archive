@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect newly listed Stellar Testnet ledger exports hourly
+
+[Timer]
+OnCalendar=*-*-* *:15:00 UTC
+Persistent=true
+Unit=testnet-archive@collect.service
+
+[Install]
+WantedBy=timers.target

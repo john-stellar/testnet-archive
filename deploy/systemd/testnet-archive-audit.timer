@@ -1,0 +1,10 @@
+[Unit]
+Description=Audit stored Stellar Testnet ledger exports daily
+
+[Timer]
+OnCalendar=*-*-* 03:45:00 UTC
+Persistent=true
+Unit=testnet-archive@audit.service
+
+[Install]
+WantedBy=timers.target
