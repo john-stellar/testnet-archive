@@ -5,14 +5,17 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 
 if __package__:
+    from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from .import_time_range import time_range_page, TIME_ROUTE
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from import_time_range import time_range_page, TIME_ROUTE
@@ -38,7 +41,7 @@ def _json_response(start_response, status, payload, extra=()):
     return [body]
 
 
-def protect_admin(application, token_sha256, *, trusted_origin=None, allow_time_query=False):
+def protect_admin(application, token_sha256, *, audit, trusted_origin=None, allow_time_query=False):
     """Authenticate every request before calling an administrator-only app.
 
     Configuration is a lowercase SHA-256 digest of a randomly generated
@@ -51,20 +54,26 @@ def protect_admin(application, token_sha256, *, trusted_origin=None, allow_time_
     guarded = protect_csrf(application, trusted_origin, allow_verified_bearer=True)
 
     def authenticated(environ, start_response):
+        request = audit.request(environ)
+
+        def deny(status, reason, payload, extra=()):
+            audit.record(request, "denied", status=int(status[:3]), reason=reason)
+            return _json_response(start_response, status, payload, extra)
+
         if environ.get("wsgi.url_scheme") != "https":
-            return _json_response(start_response, "403 Forbidden", {"error": "HTTPS required"})
+            return deny("403 Forbidden", "https_required", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING") and not (
             allow_time_query and environ.get("PATH_INFO") == TIME_ROUTE
             and environ.get("REQUEST_METHOD") == "GET"
         ):
-            return _json_response(start_response, "400 Bad Request", {"error": "Query not supported"})
+            return deny("400 Bad Request", "query_not_supported", {"error": "Query not supported"})
         header = environ.get("HTTP_AUTHORIZATION", "")
         match = _BEARER.fullmatch(header) if isinstance(header, str) else None
         if match is None or not hmac.compare_digest(
             hashlib.sha256(match[1].encode("ascii")).digest(), expected
         ):
-            return _json_response(start_response, "401 Unauthorized",
+            return deny("401 Unauthorized", "authentication_failed",
                                   {"error": "Administrator authentication required"},
                                   [("WWW-Authenticate", 'Bearer realm="archive-admin"')])
 
@@ -74,14 +83,46 @@ def protect_admin(application, token_sha256, *, trusted_origin=None, allow_time_
         trusted.pop("HTTP_AUTHORIZATION", None)
         trusted["REMOTE_USER"] = "administrator"
         trusted["AUTH_TYPE"] = "Bearer"
+        principal = trusted["REMOTE_USER"]
+        # Commit the authorization observation before privileged dispatch.
+        # A failed audit write must not silently permit an administrative action.
+        audit.record(request, "authenticated", principal=principal)
 
         def no_store(status, headers, exc_info=None):
             headers = [(name, value) for name, value in headers
                        if name.lower() != "cache-control"]
             headers.append(("Cache-Control", "no-store"))
+            audit.record(request, "response", principal=principal, status=int(status[:3]))
             return start_response(status, headers, exc_info)
 
-        return guarded(trusted, no_store)
+        def record_error():
+            try:
+                audit.record(request, "error", principal=principal, reason="handler_failed")
+            except (OSError, sqlite3.Error):
+                # The pre-dispatch event survives; preserve the original failure.
+                pass
+
+        try:
+            result = guarded(trusted, no_store)
+        except Exception:
+            record_error()
+            raise
+
+        def stream():
+            try:
+                yield from result
+            except Exception:
+                record_error()
+                raise
+            finally:
+                if hasattr(result, "close"):
+                    try:
+                        result.close()
+                    except Exception:
+                        record_error()
+                        raise
+
+        return stream()
 
     return authenticated
 
@@ -129,6 +170,6 @@ def create_app(environ=None, *, import_application=None):
         return _admin_routes(request, start_response)
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
-    return protect_admin(authorized_routes, settings.get(DIGEST_ENV),
+    return protect_admin(authorized_routes, settings.get(DIGEST_ENV), audit=AuditLog(settings.get(AUDIT_ENV)),
                          trusted_origin=settings.get(ORIGIN_ENV),
                          allow_time_query=import_application is None)

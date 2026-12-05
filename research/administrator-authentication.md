@@ -8,6 +8,8 @@ An operator must generate a random 256-bit credential (64 lowercase hexadecimal 
 
 Set `ARCHIVE_ADMIN_ACCOUNTS` to `administrator` only if the operator explicitly authorizes the verified administrator principal. An absent or empty allowlist denies all administrative requests even with a valid token. See [account authorization](admin-authorization.md) for details.
 
+Set `TESTNET_ARCHIVE_ADMIN_AUDIT_DB` to an absolute path for a persistent SQLite database outside the repository and public web root. Use a private, administrator-service-owned directory and persistent storage; see [administrator audit logging](administrator-audit-log.md). A missing audit path prevents startup.
+
 Deploy the WSGI factory `admin_auth:create_app()` with an appropriate production WSGI server, for example an operator-managed Gunicorn installation:
 
 ```sh

@@ -17,7 +17,8 @@ class AdminImportsTest(unittest.TestCase):
         self.database = Path(self.temp.name) / "inventory.sqlite"
         self.auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
         self.settings = {admin_auth.DIGEST_ENV: DIGEST,
-                         admin_auth.ACCOUNTS_ENV: "administrator"}
+                         admin_auth.ACCOUNTS_ENV: "administrator",
+                         admin_auth.AUDIT_ENV: Path(self.temp.name) / "audit.sqlite3"}
 
     def page(self, **overrides):
         app = admin_auth.create_app(self.settings)
