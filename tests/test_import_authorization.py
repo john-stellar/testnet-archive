@@ -105,3 +105,20 @@ class ImportAuthorizationTests(unittest.TestCase):
             self.app("administrator,")
         with self.assertRaises(TypeError):
             create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}, import_application=1)
+
+    def test_browser_csrf_checks_precede_import_dispatch(self):
+        from tools.admin_auth import ORIGIN_ENV
+
+        origin = "https://admin.example.test"
+        app = create_app({DIGEST_ENV: DIGEST, ACCOUNTS_ENV: "administrator",
+                          ORIGIN_ENV: origin, AUDIT_ENV: self.audit_path}, import_application=self.handler)
+        for headers in ({"HTTP_ORIGIN": origin},
+                        {"HTTP_ORIGIN": "https://evil.test", "HTTP_X_CSRF_PROTECTION": "1"},
+                        {"HTTP_COOKIE": "session=synthetic"},
+                        {"HTTP_ORIGIN": origin, "HTTP_X_CSRF_PROTECTION": "1",
+                         "HTTP_SEC_FETCH_SITE": "cross-site"}):
+            self.assertEqual(self.request(app, **AUTH, **headers)["status"], "403 Forbidden")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.request(app, **AUTH, HTTP_ORIGIN=origin,
+                                      HTTP_X_CSRF_PROTECTION="1")["status"], "200 OK")
+        self.assertEqual(len(self.calls), 1)

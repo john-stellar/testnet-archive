@@ -44,6 +44,8 @@ class AdminSessionTests(unittest.TestCase):
                    REMOTE_USER="administrator", **{"wsgi.url_scheme": "https", "wsgi.input": io.BytesIO()})
         if cookie is not None:
             env["HTTP_COOKIE"] = cookie
+        if method not in ("GET", "HEAD"):
+            env["HTTP_X_CSRF_PROTECTION"] = "1"
         env.update(overrides)
         result = []
         list(self.app(env, lambda status, headers, exc_info=None: result.extend([status, dict(headers)])))
@@ -108,3 +110,46 @@ class AdminSessionTests(unittest.TestCase):
         self.now = 4
         self.login()
         self.assertEqual(len(self.store._sessions), 1)
+
+    def test_csrf_rejection_precedes_session_issue_revoke_and_dispatch(self):
+        login = "/admin/session/login"
+        logout = "/admin/session/logout"
+        for path in (login, logout, "/admin/change"):
+            self.assertEqual(self.request(path, "POST", HTTP_X_CSRF_PROTECTION="",
+                                          HTTP_AUTHORIZATION="Bearer synthetic")[0], "403 Forbidden")
+        self.assertFalse(self.store._sessions)
+        cookie = self.login()
+        for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            self.assertEqual(self.request("/admin/change", method, cookie,
+                                          HTTP_X_CSRF_PROTECTION="")[0], "403 Forbidden")
+        self.assertEqual(self.request(logout, "POST", cookie,
+                                      HTTP_X_CSRF_PROTECTION="")[0], "403 Forbidden")
+        self.assertEqual(self.request(logout, "POST", cookie,
+                                      HTTP_SEC_FETCH_SITE="cross-site")[0], "403 Forbidden")
+        self.assertEqual(self.request(cookie=cookie)[0], "200 OK")
+        self.assertEqual(self.request(logout, "POST", cookie)[0], "204 No Content")
+        self.assertEqual(self.request(cookie=cookie)[0], "401 Unauthorized")
+
+    def test_real_authentication_authorization_and_session_composition(self):
+        import hashlib
+        from functools import partial
+        from tools.admin_auth import protect_admin, _admin_routes
+        from tools.authorization import require_administrator
+
+        origin = "https://admin.example"
+        token = "ab" * 32
+        digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        self.app = protect_sessions(
+            _admin_routes,
+            partial(protect_admin, token_sha256=digest, trusted_origin=origin),
+            partial(require_administrator, configured_accounts="administrator"),
+            origin, self.store,
+        )
+        status, headers = self.request("/admin/session/login", "POST",
+                                       HTTP_AUTHORIZATION="Bearer " + token)
+        self.assertEqual(status, "204 No Content")
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        self.assertEqual(self.request(cookie=cookie)[0], "200 OK")
+        self.assertEqual(self.request("/admin/session/logout", "POST", cookie,
+                                      HTTP_X_CSRF_PROTECTION="")[0], "403 Forbidden")
+        self.assertEqual(self.request(cookie=cookie)[0], "200 OK")

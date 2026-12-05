@@ -61,6 +61,17 @@ class AdminAuditTest(unittest.TestCase):
         ])
         self.assertNotIn(TOKEN, repr(rows))
 
+    def test_csrf_denial_is_logged_without_dispatch(self):
+        handler = Mock()
+        app = admin_auth.create_app({**self.settings, admin_auth.ORIGIN_ENV: "https://admin.example.test"},
+                                    import_application=handler)
+        self.assertEqual(request(app, PATH_INFO="/admin/imports", REQUEST_METHOD="POST",
+                                 HTTP_ORIGIN="https://evil.test", **self.auth)["status"], "403 Forbidden")
+        handler.assert_not_called()
+        self.assertEqual([(r["event"], r["principal"], r["status"]) for r in self.rows()], [
+            ("authenticated", "administrator", None), ("response", "administrator", 403),
+        ])
+
     def test_allowlist_denial_records_verified_principal(self):
         app = admin_auth.create_app({**self.settings, admin_auth.ACCOUNTS_ENV: "other"})
         self.assertEqual(request(app, **self.auth)["status"], "403 Forbidden")
