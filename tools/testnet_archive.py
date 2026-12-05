@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import mmap
 import os
 import random
 import re
@@ -144,49 +145,76 @@ def sync_directory(path):
             os.close(fd)
 
 
-def validate_payload(path, first, last, max_decoded_bytes):
-    """Validate one complete Zstd frame and the three XDR batch header fields.
+def iter_ledger_close_meta(data, first, last):
+    """Yield fully decoded SDK records from a Galexie batch, in wire order.
 
-    This deliberately does not parse individual LedgerCloseMeta values.
+    Exhaust the iterator to validate the entire batch, including trailing bytes.
+    The buffer may be a read-only memory map to avoid loading a whole batch.
     """
-    try:
-        import zstandard
-    except ImportError as exc:
-        raise ValueError("install ingestion dependencies: python -m pip install -r requirements.txt") from exc
-    if type(max_decoded_bytes) is not int or max_decoded_bytes < 12:
-        raise ValueError("decoded byte limit must be at least 12")
-    header = bytearray()
-    total = 0
-    try:
-        decoder = zstandard.ZstdDecompressor(max_window_size=64 * 1024).decompressobj()
-        with path.open("rb") as source:
-            if source.read(4) != ZSTD_MAGIC:
-                raise ValueError("invalid Zstandard frame magic")
-            source.seek(0)
-            # Small input chunks bound temporary decoded allocations for RLE blocks.
-            for chunk in iter(lambda: source.read(1024), b""):
-                if decoder.eof:
-                    raise ValueError("unexpected trailing compressed data")
-                decoded = decoder.decompress(chunk)
-                total += len(decoded)
-                if total > max_decoded_bytes:
-                    raise ValueError("decoded data exceeds limit")
-                header.extend(decoded[:max(0, 12 - len(header))])
-                if decoder.unused_data:
-                    raise ValueError("unexpected trailing compressed data")
-        if not decoder.eof:
-            raise ValueError("truncated Zstandard frame")
-    except zstandard.ZstdError as exc:
-        raise ValueError("invalid Zstandard frame") from exc
-    if len(header) != 12:
-        raise ValueError("truncated XDR batch header")
-    if struct.unpack(">III", header) != (first, last, last - first + 1):
-        raise ValueError("XDR batch header does not match object key")
-    # Each declared element has at least a four-byte discriminant.
-    if total < 12 + 4 * (last - first + 1) or total % 4:
-        raise ValueError("implausible XDR batch size")
-    return total
+    from stellar_sdk.xdr import LedgerCloseMeta
+    from xdrlib3 import Unpacker
 
+    backref.validate_bounds(first, last)
+    if len(data) < 12:
+        raise ValueError("truncated XDR batch header")
+    if struct.unpack(">III", data[:12]) != (first, last, last - first + 1):
+        raise ValueError("XDR batch header does not match object key")
+    unpacker = Unpacker(data)
+    unpacker.set_position(12)
+    for sequence in range(first, last + 1):
+        offset = unpacker.get_position()
+        try:
+            record = LedgerCloseMeta.unpack(unpacker)
+            end = unpacker.get_position()
+            # Reject noncanonical encodings (including nonzero XDR padding).
+            if record.to_xdr_bytes() != data[offset:end]:
+                raise ValueError("noncanonical XDR encoding")
+        except (EOFError, ValueError, struct.error, OverflowError, RecursionError) as exc:
+            raise ValueError(f"invalid LedgerCloseMeta at ledger {sequence}, byte {offset}: {exc}") from exc
+        yield record
+    if unpacker.get_position() != len(data):
+        raise ValueError("unexpected trailing XDR data")
+
+
+def validate_payload(path, first, last, max_decoded_bytes):
+    """Validate one complete Zstd frame and decode every XDR ledger record."""
+    # Spool bounded output to disk instead of retaining the whole batch in RAM.
+    with tempfile.TemporaryFile() as spool:
+        try:
+            import zstandard
+        except ImportError as exc:
+            raise ValueError("install ingestion dependencies: python -m pip install -r requirements.txt") from exc
+        if type(max_decoded_bytes) is not int or max_decoded_bytes < 12:
+            raise ValueError("decoded byte limit must be at least 12")
+        total = 0
+        try:
+            decoder = zstandard.ZstdDecompressor(max_window_size=64 * 1024).decompressobj()
+            with path.open("rb") as source:
+                if source.read(4) != ZSTD_MAGIC:
+                    raise ValueError("invalid Zstandard frame magic")
+                source.seek(0)
+                # Small input chunks bound temporary decoded allocations for RLE blocks.
+                for chunk in iter(lambda: source.read(1024), b""):
+                    if decoder.eof:
+                        raise ValueError("unexpected trailing compressed data")
+                    decoded = decoder.decompress(chunk)
+                    total += len(decoded)
+                    if total > max_decoded_bytes:
+                        raise ValueError("decoded data exceeds limit")
+                    spool.write(decoded)
+                    if decoder.unused_data:
+                        raise ValueError("unexpected trailing compressed data")
+            if not decoder.eof:
+                raise ValueError("truncated Zstandard frame")
+        except zstandard.ZstdError as exc:
+            raise ValueError("invalid Zstandard frame") from exc
+        if total < 12:
+            raise ValueError("truncated XDR batch header")
+        spool.flush()
+        with mmap.mmap(spool.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            for record in iter_ledger_close_meta(data, first, last):
+                del record
+        return total
 
 
 def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
@@ -307,7 +335,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         if manifest["artifact_sha256"] != received_digest:
             raise ValueError("download changed after streaming")
         manifest["ingestion"] = {"source_headers": source, "decoded_size_bytes": decoded_size,
-                                 "validation": "complete Zstandard frame and XDR batch header only"}
+                                 "validation": "complete Zstandard frame and all LedgerCloseMeta XDR records"}
         raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_name = name + ".backref.json"
         with (stage / manifest_name).open("xb") as destination:
@@ -323,7 +351,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                 "artifact_sha256": received_digest,
                 "manifest_sha256": hashlib.sha256(raw).hexdigest(),
                 "decoded_size_bytes": decoded_size,
-                "scope": "Complete Zstandard frame and XDR batch header checked; individual ledgers and consensus not verified."}
+                "scope": "Complete Zstandard frame and all LedgerCloseMeta records decoded; ledger sequence, hashes, and consensus not verified."}
     finally:
         if stage is not None:
             shutil.rmtree(stage)

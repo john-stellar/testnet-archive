@@ -16,8 +16,31 @@ import testnet_archive as archive
 
 RESET = "2026-08-14"
 KEY = "FFFFFFFF--0-15/FFFFFFFD--2-3.xdr.zst"
-# Synthetic batch header + placeholder discriminants; NOT genuine ledger records.
-PAYLOAD = zstandard.ZstdCompressor().compress(struct.pack(">IIIII", 2, 3, 2, 0, 0))
+def ledger_record(sequence, version=0):
+    # Minimal wire-format records with empty transaction/metadata vectors.
+    # Synthetic XDR, not actual consensus history.
+    history = (
+        bytes(32)  # LedgerHeaderHistoryEntry.hash
+        + struct.pack(">I", 23)  # ledgerVersion
+        + bytes(32)  # previousLedgerHash
+        + bytes(32 + 8 + 4 + 4)  # StellarValue, empty upgrades, basic ext
+        + bytes(32 + 32)  # result and bucket hashes
+        + struct.pack(">I", sequence)
+        + bytes(8 + 8 + 4 + 8 + 4 + 4 + 4 + 4 * 32 + 4)  # header remainder
+        + bytes(4)  # history entry extension
+    )
+    if version == 0:
+        return struct.pack(">i", version) + history + bytes(32 + 4 + 3 * 4)
+    return (
+        struct.pack(">ii", version, 0) + history
+        + struct.pack(">i", 1) + bytes(32 + 4)  # generalized transaction set
+        + bytes(3 * 4 + 8 + 4)  # processing vectors, state size, evicted keys
+        + (bytes(4) if version == 1 else b"")
+    )
+
+
+BATCH = struct.pack(">III", 2, 3, 2) + ledger_record(2) + ledger_record(3, 2)
+PAYLOAD = zstandard.ZstdCompressor().compress(BATCH)
 
 
 class Response(io.BytesIO):
@@ -27,6 +50,33 @@ class Response(io.BytesIO):
 
 
 class ArchiveTest(unittest.TestCase):
+    def test_full_record_decoding(self):
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                raw = ledger_record(2, version)
+                records = list(archive.iter_ledger_close_meta(
+                    struct.pack(">III", 2, 2, 1) + raw, 2, 2))
+                self.assertEqual(len(records), 1)
+                record = records[0]
+                self.assertEqual(record.v, version)
+                self.assertEqual(getattr(record, f"v{version}").ledger_header.header.ledger_seq.uint32, 2)
+                self.assertEqual(record.to_xdr_bytes(), raw)
+
+    def test_rejects_invalid_individual_records(self):
+        invalid = (
+            struct.pack(">IIIII", 2, 3, 2, 0, 0),
+            BATCH[:-4],
+            BATCH + bytes(4),
+            struct.pack(">IIIi", 2, 3, 2, 99) + ledger_record(3),
+            struct.pack(">III", 2, 3, 2) + ledger_record(2),
+        )
+        for batch in invalid:
+            with self.subTest(size=len(batch)), tempfile.TemporaryDirectory() as root:
+                payload = zstandard.ZstdCompressor().compress(batch)
+                with self.assertRaises(ValueError):
+                    archive.collect(RESET, KEY, root, 1024, lambda url: Response(payload))
+                self.assertEqual(list(Path(root).rglob("*.backup")), [])
+
     def test_key_parsing(self):
         self.assertEqual(archive.object_key(RESET, KEY)[1:], (2, 3))
         self.assertEqual(archive.object_key(RESET, "FFFFFFFD--2.xdr.zstd")[1:], (2, 2))
@@ -48,6 +98,8 @@ class ArchiveTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             result = archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD))
             self.assertEqual(len(result["manifest_sha256"]), 64)
+            manifest = json.loads(Path(result["manifest"]).read_text())
+            self.assertIn("all LedgerCloseMeta", manifest["ingestion"]["validation"])
             self.assertEqual(archive.audit(root)["resets"][RESET]["ranges"], [[2, 3]])
             with self.assertRaises(FileExistsError):
                 archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD))
