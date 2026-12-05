@@ -9,6 +9,7 @@ import sqlite3
 
 if __package__:
     from .import_budget import ImportBudget
+    from .import_jobs import JOBS_ENV, JOBS_ROUTE, jobs_request
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -19,6 +20,7 @@ if __package__:
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
     from import_budget import ImportBudget
+    from import_jobs import JOBS_ENV, JOBS_ROUTE, jobs_request
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -154,21 +156,27 @@ def create_app(environ=None, *, import_application=None):
     import_limits = ImportLimits.from_settings(settings)
     budget = ImportBudget.from_settings(settings)
 
+    def resolve_selection(query):
+        status, result = resolve_request(query,
+            settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+            settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
+        return budget.apply(result) if status == "200 OK" else (status, result)
+
     def routes(request, start_response):
         path = request.get("PATH_INFO", "")
         if import_application is not None and (
             path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
         ):
             return import_application(request, start_response)
+        if settings.get(JOBS_ENV) and (path == JOBS_ROUTE or path.startswith(JOBS_ROUTE + "/")):
+            return jobs_request(request,
+                lambda status, payload, extra=(): _json_response(start_response, status, payload, extra),
+                settings[JOBS_ENV], resolve_selection)
         if path == RESOLVE_ROUTE:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
-            status, result = resolve_request(request.get("QUERY_STRING", ""),
-                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
-                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
-            if status == "200 OK":
-                status, result = budget.apply(result)
+            status, result = resolve_selection(request.get("QUERY_STRING", ""))
             return _json_response(start_response, status, result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
