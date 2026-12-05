@@ -23,7 +23,28 @@ at runtime, not stored in this adapter or passed through the portable protocol.
 Use least-privilege credentials for list, head/get, and put in the dedicated
 namespace; see [storage credential policies](storage-credentials.md) for
 separate reader and publisher identities. The adapter does not create buckets, delete objects, set ACLs, or
-configure object lock, encryption, or retention policies.
+configure bucket-wide object lock or retention policies.
+
+## Encryption
+
+The connection factory requires HTTPS and TLS certificate verification, ignores
+implicit SDK endpoint overrides, and accepts a provider endpoint only as an
+explicit HTTPS URL without embedded credentials. Injected SDK clients must also
+enable certificate verification. The adapter rejects non-HTTPS outgoing requests.
+
+Every conditional upload requests AES256 server-side encryption (SSE-S3) and
+requires the provider to confirm that encryption in the response. Providers
+that do not support or acknowledge this mode are not supported by this adapter.
+There is no fallback to an unencrypted upload. If the provider does not confirm
+encryption, the upload reports failure even if an object was created; investigate
+independently before retrying or accepting it.
+
+Configure the destination bucket to require TLS and encryption for all writers
+using its provider-specific policy, and verify that historical objects are
+encrypted before relying on them. Existing objects are not retroactively
+encrypted by this adapter. The temporary spool may contain plaintext;
+provision an encrypted local volume for the system temporary directory.
+No live bucket, key, or deployment policy is configured by this repository.
 
 Uploads are staged from the current stream position (8 MiB memory threshold,
 then temporary disk), and use one PutObject with ContentLength and
@@ -46,7 +67,7 @@ integrity. Continue independently verifying artifacts and manifests against
 retained pins. Cold-tier restores and multipart uploads are separate work.
 
 Offline SDK stub tests cover request parameters, conditional creation, streamed
-reads, truncated data, pagination, and error handling. No live bucket or
+reads, truncated data, pagination, encryption, HTTPS enforcement, and error handling. No live bucket or
 credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
 
