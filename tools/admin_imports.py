@@ -7,9 +7,11 @@ import sqlite3
 
 if __package__:
     from .import_range_selection import range_selector, SCRIPT_CSP
+    from .import_progress import progress_section
     from .import_selection_coverage import source_ranges, range_status, STYLE, STYLE_CSP
 else:
     from import_range_selection import range_selector, SCRIPT_CSP
+    from import_progress import progress_section
     from import_selection_coverage import source_ranges, range_status, STYLE, STYLE_CSP
 
 # Same source identifier as persist-source-objects.py; keep the WSGI module
@@ -45,7 +47,7 @@ def inventory_summary(database):
         return scan[1], rows, ranges
 
 
-def imports_dashboard(start_response, database, imported_coverage=None):
+def imports_dashboard(start_response, database, imported_coverage=None, progress=None):
     """Render an authenticated page without executing or scheduling imports."""
     status = "200 OK"
     summary = None
@@ -91,6 +93,7 @@ def imports_dashboard(start_response, database, imported_coverage=None):
         '<style>' + STYLE + '</style></head><body>'
         '<main><h1>Import dashboard</h1>'
         '<p>Administrator workspace for historical Testnet imports.</p>'
+        + progress_section(progress) +
         '<section aria-labelledby="inventory-heading"><h2 id="inventory-heading">Source inventory</h2>'
         f'<p role="status">{escape(message)}</p>{details}'
         '<p>Listed objects and ledger bounds are upstream observations, not imported, '

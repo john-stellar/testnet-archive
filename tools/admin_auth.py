@@ -185,6 +185,7 @@ def create_app(environ=None, *, import_application=None):
             return imports_dashboard(
                 start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
                 settings.get("TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT"),
+                settings.get("TESTNET_ARCHIVE_IMPORT_PROGRESS"),
             )
         return _admin_routes(request, start_response)
 

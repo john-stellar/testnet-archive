@@ -150,6 +150,35 @@ class BulkTest(unittest.TestCase):
             self.assertEqual((report["downloaded"], report["reused"]), (1, 1))
             self.assertEqual(source.requests, [(RESET, KEYS[1])])
 
+    def test_progress_reports_real_batch_outcomes_and_remaining_resets(self):
+        with tempfile.TemporaryDirectory() as root:
+            from import_progress import Progress, read_progress
+            source = Source()
+            source.fail = KEYS[1]
+            path = Path(root) / "progress.json"
+            progress = Progress(path)
+            snapshots = []
+            original = progress.publish
+
+            def capture(phase, **kwargs):
+                original(phase, **kwargs)
+                snapshots.append(read_progress(path))
+
+            with patch.object(progress, "publish", side_effect=capture):
+                report = self.run_bulk(root, source, reset=None, progress=progress)
+            self.assertEqual(snapshots[0]["phase"], "discovering")
+            self.assertEqual(snapshots[1]["unlisted_resets"], 2)
+            self.assertEqual(snapshots[2]["listed"], 2)
+            self.assertEqual(snapshots[2]["unlisted_resets"], 1)
+            last = snapshots[-1]
+            self.assertEqual(last["phase"], "finished")
+            self.assertEqual((last["listed"], last["downloaded"], last["failed"]), (4, 2, 2))
+            self.assertEqual(last["failed"], report["failed"])
+            source.fail = None
+            self.run_bulk(root, source, reset=None, progress=Progress(path))
+            last = read_progress(path)
+            self.assertEqual((last["downloaded"], last["reused"], last["failed"]), (2, 2, 0))
+
     def test_cli_exit_status(self):
         for failed in (0, 1):
             with patch.object(bulk, "collect_bulk", return_value={"failed": failed}), patch("builtins.print"):
