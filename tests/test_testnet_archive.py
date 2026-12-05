@@ -4,6 +4,7 @@ import io
 import json
 import struct
 import urllib.error
+import urllib.parse
 
 import zstandard
 import sys
@@ -43,6 +44,61 @@ class ArchiveTest(unittest.TestCase):
     def test_reset_listing(self):
         xml = f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><CommonPrefixes><Prefix>{archive.PREFIX}{RESET}/</Prefix></CommonPrefixes></ListBucketResult>'
         self.assertEqual(archive.list_page(opener=lambda url: Response(xml.encode()))["entries"], [{"reset_date": RESET}])
+
+    def test_all_resets_follows_pages_and_sorts_dates(self):
+        def page(dates, token=None):
+            prefixes = "".join(
+                f"<CommonPrefixes><Prefix>{archive.PREFIX}{date}/</Prefix></CommonPrefixes>"
+                for date in dates
+            )
+            continuation = f"<NextContinuationToken>{token}</NextContinuationToken>" if token else ""
+            return Response(
+                (f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                 f'<IsTruncated>{str(bool(token)).lower()}</IsTruncated>'
+                 f'{prefixes}{continuation}</ListBucketResult>').encode()
+            )
+
+        pages = iter([page(["2026-08-14", "not-a-date"], "a+b/="),
+                      page([], "second"), page(["2025-12-01"])])
+        calls = []
+
+        def opener(url):
+            calls.append(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+            return next(pages)
+
+        self.assertEqual(archive.list_resets(limit=2, opener=opener), {
+            "reset_date": None,
+            "entries": [{"reset_date": "2025-12-01"}, {"reset_date": "2026-08-14"}],
+            "next_token": None,
+        })
+        self.assertNotIn("continuation-token", calls[0])
+        self.assertEqual(calls[1]["continuation-token"], ["a+b/="])
+        self.assertEqual(calls[2]["continuation-token"], ["second"])
+        for params in calls:
+            self.assertEqual(params["prefix"], [archive.PREFIX])
+            self.assertEqual(params["delimiter"], ["/"])
+            self.assertEqual(params["max-keys"], ["2"])
+
+    def test_all_resets_rejects_incomplete_or_repeated_pages(self):
+        def page(date="", token=None, truncated=True):
+            prefix = (f"<CommonPrefixes><Prefix>{archive.PREFIX}{date}/</Prefix></CommonPrefixes>"
+                      if date else "")
+            continuation = f"<NextContinuationToken>{token}</NextContinuationToken>" if token else ""
+            return Response(
+                (f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                 f'<IsTruncated>{str(truncated).lower()}</IsTruncated>'
+                 f'{prefix}{continuation}</ListBucketResult>').encode()
+            )
+
+        for pages in (
+            [page(RESET, "a"), page(token="b"), page(token="a")],
+            [page(RESET, "a"), page(RESET, truncated=False)],
+            [page(RESET, "a"), page()],
+            [page(RESET, "a"), page(token="b", truncated=False)],
+        ):
+            with self.subTest(pages=pages), self.assertRaises(ValueError):
+                responses = iter(pages)
+                archive.list_resets(opener=lambda url: next(responses))
 
     def test_collection_and_audit(self):
         with tempfile.TemporaryDirectory() as root:

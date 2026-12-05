@@ -243,15 +243,42 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
                 raise ValueError("invalid listed object size")
             entries.append({"key": relative, "first": first, "last": last,
                             "size_bytes": int(size)})
-    next_token = root.findtext(NS + "NextContinuationToken")
-    if root.findtext(NS + "IsTruncated") == "true" and not next_token:
+    next_token = root.findtext(NS + "NextContinuationToken") or None
+    truncated = root.findtext(NS + "IsTruncated")
+    if truncated == "true" and not next_token:
         raise ValueError("truncated listing lacks continuation token")
+    if truncated not in (None, "true", "false") or (truncated == "false" and next_token):
+        raise ValueError("inconsistent listing pagination")
     if next_token and next_token == token:
         raise ValueError("listing repeated its continuation token")
     identities = [entry.get("key", entry.get("reset_date")) for entry in entries]
     if len(identities) != len(set(identities)):
         raise ValueError("listing contains duplicate entries")
     return {"reset_date": reset, "entries": entries, "next_token": next_token}
+
+
+def list_resets(limit=1000, opener=request, attempts=3, sleep=time.sleep):
+    """Enumerate all public reset prefixes, or fail without a partial report."""
+    dates = set()
+    seen_tokens = set()
+    token = None
+    while True:
+        page = list_page(token=token, limit=limit, opener=opener,
+                         attempts=attempts, sleep=sleep)
+        for entry in page["entries"]:
+            date = entry["reset_date"]
+            if date in dates:
+                raise ValueError("listing contains duplicate reset across pages")
+            dates.add(date)
+        token = page["next_token"]
+        if token is None:
+            break
+        if token in seen_tokens:
+            raise ValueError("listing repeated a continuation token")
+        seen_tokens.add(token)
+    return {"reset_date": None, "entries": [
+        {"reset_date": date} for date in sorted(dates)
+    ], "next_token": None}
 
 
 def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
@@ -394,7 +421,11 @@ def main():
         if name == "list":
             cmd.add_argument("reset")
         cmd.add_argument("--limit", type=int, default=100)
-        cmd.add_argument("--token", help="Continuation token from previous page")
+        pagination = cmd.add_mutually_exclusive_group()
+        pagination.add_argument("--token", help="Continuation token from previous page")
+        if name == "resets":
+            pagination.add_argument("--all", action="store_true",
+                                    help="Follow every page and return all reset dates")
         cmd.add_argument("--attempts", type=int, default=3)
     fetch = sub.add_parser("fetch")
     fetch.add_argument("reset")
@@ -408,7 +439,9 @@ def main():
     check.add_argument("archive", type=Path)
     args = parser.parse_args()
     try:
-        if args.command in ("resets", "list"):
+        if args.command == "resets" and args.all:
+            report = list_resets(limit=args.limit, attempts=args.attempts)
+        elif args.command in ("resets", "list"):
             report = list_page(getattr(args, "reset", None), args.token, args.limit, attempts=args.attempts)
         elif args.command == "fetch":
             report = collect(args.reset, args.key, args.archive, args.max_bytes,
