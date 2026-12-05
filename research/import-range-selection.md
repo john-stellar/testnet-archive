@@ -37,3 +37,13 @@ The browser clears a prior plan while resolving and discards superseded response
 It requires the same authenticated HTTPS access as the dashboard; the script never
 stores or constructs a bearer credential. No import is started. Revalidate the
 plan against the current source catalog at any future job submission boundary.
+
+## Batch-boundary expansion preview
+
+Each selected range links to a read-only batch-boundary expansion preview in a
+new tab, preserving the in-memory draft. The preview uses the latest completed
+source scan, selects intersecting compressed objects in that reset, and shows
+whole-batch coverage, additional ledgers outside the request, and uncovered
+requested intervals separately. It merges overlapping or adjacent intervals
+without double-counting ledgers. The preview is per range, not a combined import
+plan; inventory must be revalidated before any import. No import is started.

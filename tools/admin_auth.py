@@ -12,6 +12,7 @@ if __package__:
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from .import_time_range import time_range_page, TIME_ROUTE
+    from .import_boundary_preview import ROUTE as PREVIEW_ROUTE, boundary_preview_page
     from .import_object_resolution import resolve_request, RESOLVE_ROUTE
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
@@ -20,6 +21,7 @@ else:
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from import_time_range import time_range_page, TIME_ROUTE
+    from import_boundary_preview import ROUTE as PREVIEW_ROUTE, boundary_preview_page
     from import_object_resolution import resolve_request, RESOLVE_ROUTE
     from authorization import require_administrator
     from csrf import ORIGIN_ENV, protect_csrf
@@ -161,6 +163,9 @@ def create_app(environ=None, *, import_application=None):
             status, result = resolve_request(request.get("QUERY_STRING", ""),
                 settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
             return _json_response(start_response, status, result)
+        if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
+            return boundary_preview_page(request, start_response,
+                                         settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
         if path == TIME_ROUTE:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
