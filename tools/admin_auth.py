@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 if __package__:
+    from .import_history import HISTORY_ENV, HISTORY_ROUTE, search_history
     from .import_budget import ImportBudget
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
@@ -18,6 +19,7 @@ if __package__:
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from import_history import HISTORY_ENV, HISTORY_ROUTE, search_history
     from import_budget import ImportBudget
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
@@ -70,7 +72,7 @@ def protect_admin(application, token_sha256, *, audit, trusted_origin=None, allo
             return deny("403 Forbidden", "https_required", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING") and not (
-            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE}
+            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE, HISTORY_ROUTE}
             and environ.get("REQUEST_METHOD") == "GET"
         ):
             return deny("400 Bad Request", "query_not_supported", {"error": "Query not supported"})
@@ -170,6 +172,19 @@ def create_app(environ=None, *, import_application=None):
             if status == "200 OK":
                 status, result = budget.apply(result)
             return _json_response(start_response, status, result)
+        if path == HISTORY_ROUTE:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            try:
+                result = search_history(settings.get(HISTORY_ENV), request.get("QUERY_STRING", ""))
+            except (OSError, sqlite3.Error):
+                return _json_response(start_response, "503 Service Unavailable",
+                                      {"error": "Import history unavailable"})
+            except ValueError:
+                return _json_response(start_response, "400 Bad Request",
+                                      {"error": "Invalid history query or configuration"})
+            return _json_response(start_response, "200 OK", result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
                                          settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
