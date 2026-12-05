@@ -180,7 +180,10 @@ def create_app(environ=None, *, import_application=None):
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
-            return imports_dashboard(start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+            return imports_dashboard(
+                start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+                settings.get("TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT"),
+            )
         return _admin_routes(request, start_response)
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))

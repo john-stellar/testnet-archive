@@ -7,8 +7,10 @@ import sqlite3
 
 if __package__:
     from .import_range_selection import range_selector, SCRIPT_CSP
+    from .import_selection_coverage import source_ranges, range_status, STYLE, STYLE_CSP
 else:
     from import_range_selection import range_selector, SCRIPT_CSP
+    from import_selection_coverage import source_ranges, range_status, STYLE, STYLE_CSP
 
 # Same source identifier as persist-source-objects.py; keep the WSGI module
 # independent of the collector's script-only imports.
@@ -34,10 +36,16 @@ def inventory_summary(database):
                GROUP BY reset_date ORDER BY reset_date""",
             (SOURCE, scan[0]),
         ).fetchall()
-        return scan[1], rows
+        ranges = source_ranges(connection.execute(
+            """SELECT reset_date, first_ledger, last_ledger
+               FROM source_objects WHERE source = ? AND last_seen_scan = ?
+               ORDER BY reset_date, first_ledger, last_ledger""",
+            (SOURCE, scan[0]),
+        ))
+        return scan[1], rows, ranges
 
 
-def imports_dashboard(start_response, database):
+def imports_dashboard(start_response, database, imported_coverage=None):
     """Render an authenticated page without executing or scheduling imports."""
     status = "200 OK"
     summary = None
@@ -52,7 +60,7 @@ def imports_dashboard(start_response, database):
             message = "Source inventory is temporarily unavailable."
 
     if summary is not None:
-        observed, rows = summary
+        observed, rows, _ = summary
         message = f"Latest completed source scan: {observed}"
         if rows:
             table_rows = []
@@ -79,7 +87,8 @@ def imports_dashboard(start_response, database):
     body = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>Import dashboard · Stellar Testnet Archive</title></head><body>'
+        '<title>Import dashboard · Stellar Testnet Archive</title>'
+        '<style>' + STYLE + '</style></head><body>'
         '<main><h1>Import dashboard</h1>'
         '<p>Administrator workspace for historical Testnet imports.</p>'
         '<section aria-labelledby="inventory-heading"><h2 id="inventory-heading">Source inventory</h2>'
@@ -88,6 +97,7 @@ def imports_dashboard(start_response, database):
         'verified, or contiguous ledger coverage.</p></section>'
         '<section aria-labelledby="selection-heading"><h2 id="selection-heading">Import selection</h2>'
         '<p><a href="/admin/imports/batches">Select individual compressed source batches</a></p>'
+        + range_status(summary[2] if summary is not None else {}, imported_coverage)
         + range_selector(summary[1] if summary is not None else [])
         + '<p><a href="/admin/imports/time-range">Select candidates by approximate UTC time range</a></p>'
         + '<p>This dashboard does not modify the archive or start imports.</p></section>'
@@ -100,6 +110,6 @@ def imports_dashboard(start_response, database):
         ("Referrer-Policy", "no-referrer"),
         ("Content-Security-Policy",
          "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
-         "connect-src 'self'; script-src " + SCRIPT_CSP),
+         "connect-src 'self'; script-src " + SCRIPT_CSP + "; style-src " + STYLE_CSP),
     ])
     return [body]

@@ -33,7 +33,7 @@ class ImportRangeSelectionTests(unittest.TestCase):
             ("2025-06-18", 2, 1000, 2, 30),
             ("2025-12-18", 1, 2000, 10, 100),
             ("<script>", 1, 5, 2, 3),
-        ]))
+        ], {"2025-06-18": [(2, 30)], "2025-12-18": [(10, 100)]}))
         self.assertEqual(page["status"], "200 OK")
         body = page["body"].decode()
         self.assertIn('value="2025-06-18" data-first="2" data-last="30"', body)
@@ -49,8 +49,8 @@ class ImportRangeSelectionTests(unittest.TestCase):
         self.assertNotIn("unsafe-inline", csp)
 
     def test_no_selection_without_current_inventory_or_authorization(self):
-        for summary in (None, ("2026-01-01T00:00:00Z", [])):
+        for summary in (None, ("2026-01-01T00:00:00Z", [], {})):
             self.assertNotIn(b'id="range-add"', self.page(summary)["body"])
-        page = self.page(("2026-01-01T00:00:00Z", []), HTTP_AUTHORIZATION="")
+        page = self.page(("2026-01-01T00:00:00Z", [], {}), HTTP_AUTHORIZATION="")
         self.assertEqual(page["status"], "401 Unauthorized")
         self.assertNotIn(b'id="range-add"', page["body"])
