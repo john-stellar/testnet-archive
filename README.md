@@ -39,6 +39,17 @@ Use an actual reset date and exact relative key from the listing, including the 
 
 The browser also supports manifest-only collection inspection and downloadable verification and collection reports. The collection view groups valid selected manifests by reset date, merges adjacent or overlapping declared ledger ranges, counts unique ledgers from ledger 2 through the highest recorded ledger, and displays missing leading and internal ranges. Reset summaries are included in the downloadable collection report. Invalid manifests do not contribute. The terminal ledger and trailing gap remain unknown, and absent ranges may exist in other backups. The browser does not discover remote archives or check artifact bytes in this view; those reports are local metadata observations, not signed attestations.
 
+### Resumable bulk downloads
+
+```sh
+python3 tools/bulk-download.py --reset YYYY-MM-DD --archive ./backups
+python3 tools/bulk-download.py --all --archive ./backups
+```
+
+Run the same command again with the same archive directory to resume. Each reset's listing is fully paginated before collection, and its batches are processed in ascending ledger order. The `--all` option includes every currently listed reset, including the newest. Completed backup directories are the durable checkpoints: the downloader checks their exact reset/key location, listed compressed size, manifest and artifact digest, and decoded batch header before reusing them. Invalid or incomplete existing backups are reported as failures and never overwritten; inspect and repair them separately. A failed batch does not prevent other listed batches from being attempted. The JSON summary counts downloaded, reused, and failed batches by reset and includes per-key errors; any failure exits nonzero. A listing failure aborts the run, leaving already published backups available for the next invocation.
+
+Resume is at whole-object boundaries, not HTTP byte offsets. Interrupted individual downloads restart at byte zero using the existing collector's retry policy. After a hard kill, follow the collector's stale lock and staging cleanup guidance above before retrying the affected object. The downloader is sequential, uses the existing per-object compressed and decoded limits (`--max-bytes` and `--max-decoded-bytes`), and never fetches a valid completed object's payload again. Reuse checks local consistency and current listed size, not same-size remote replacements or independent consensus authenticity. Keep independent pins and run the appropriate audit separately.
+
 ### Persistent storage paths
 
 A collected object has one stable location relative to the chosen archive root:
