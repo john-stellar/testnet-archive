@@ -1,4 +1,5 @@
 """Regression tests for reset-aware incremental discovery."""
+import datetime as dt
 import importlib.util
 import io
 import json
@@ -18,9 +19,10 @@ discovery = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(discovery)
 
 
-def scan(*pages, previous=None):
+def scan(*pages, previous=None, day=1):
     responses = iter(pages)
-    result = discovery.discover(previous, opener=lambda url: next(responses), limit=2)
+    result = discovery.discover(previous, opener=lambda url: next(responses), limit=2,
+                                clock=lambda: dt.datetime(2026, 9, day, tzinfo=dt.timezone.utc))
     if next(responses, None) is not None:
         raise AssertionError("unconsumed listing page")
     return result
@@ -52,6 +54,62 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(later["changed_batches"][0]["current"]["size_bytes"], 11)
         self.assertEqual(later["changed_batches"][0]["changed_fields"], ["size_bytes"])
 
+    def test_observation_history_survives_absence_reappearance_and_reset(self):
+        key = batch(2, 3)
+        first = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 10)]))
+        second = scan(listing(resets=[RESET, OLDER]), listing(),
+                      listing(objects=[(RESET, key, 20)]), previous=first["snapshot"], day=2)
+        third = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 11)]),
+                     previous=second["snapshot"], day=3)
+        history = third["snapshot"]["observations"]
+        stamp = lambda day: f"2026-09-0{day}T00:00:00+00:00"
+        self.assertEqual(history[OLDER][key], {
+            "first_observed_at_utc": stamp(1), "last_observed_at_utc": stamp(3)})
+        self.assertEqual(history[RESET][key], {
+            "first_observed_at_utc": stamp(2), "last_observed_at_utc": stamp(2)})
+        self.assertEqual(second["snapshot"]["observations"][OLDER][key]["last_observed_at_utc"],
+                         stamp(1))
+        self.assertEqual([row["reset_date"] for row in third["new_batches"]], [OLDER])
+        self.assertEqual(third["snapshot"]["observed_at_utc"], stamp(3))
+        fourth = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 12)]),
+                      previous=third["snapshot"], day=4)
+        self.assertEqual(fourth["changed_batches"][0]["current"]["size_bytes"], 12)
+        self.assertEqual(fourth["snapshot"]["observations"][OLDER][key], {
+            "first_observed_at_utc": stamp(1), "last_observed_at_utc": stamp(4)})
+
+    def test_legacy_baseline_does_not_invent_observation_times(self):
+        key = batch(2, 3)
+        baseline = {"schema_version": 1, "source": discovery.SOURCE,
+                    "resets": {OLDER: [{"key": key, "first": 2, "last": 3, "size_bytes": 10}]}}
+        report = scan(listing(resets=[OLDER]), listing(), previous=baseline)
+        self.assertEqual(report["snapshot"]["observations"][OLDER][key], {
+            "first_observed_at_utc": None, "last_observed_at_utc": None})
+        later = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 10)]),
+                     previous=report["snapshot"], day=2)
+        stamp = "2026-09-02T00:00:00+00:00"
+        self.assertEqual(later["snapshot"]["observations"][OLDER][key], {
+            "first_observed_at_utc": stamp, "last_observed_at_utc": stamp})
+
+    def test_invalid_history_and_regressing_clock(self):
+        key = batch(2, 3)
+        snapshot = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 10)]),
+                        day=2)["snapshot"]
+        with self.assertRaisesRegex(ValueError, "precedes"):
+            scan(listing(resets=[OLDER]), listing(), previous=snapshot, day=1)
+        for invalid in (None, "2026-09-01T00:00:00+00:00", "2026-09-03T00:00:00+00:00",
+                        "2026-09-02T00:00:00", "2026-09-02T00:00:00+01:00"):
+            with self.subTest(invalid=invalid):
+                corrupt = json.loads(json.dumps(snapshot))
+                corrupt["observations"][OLDER][key]["last_observed_at_utc"] = invalid
+                with patch.object(discovery.archive, "inventory") as inventory:
+                    with self.assertRaises(ValueError):
+                        discovery.discover(corrupt)
+                    inventory.assert_not_called()
+        corrupt = json.loads(json.dumps(snapshot))
+        corrupt["observations"] = {}
+        with self.assertRaisesRegex(ValueError, "missing observation"):
+            discovery.discover(corrupt)
+
     def test_same_size_metadata_changes_and_reset_isolation(self):
         key = batch(2, 3)
 
@@ -81,7 +139,9 @@ class DiscoveryTest(unittest.TestCase):
 
     def test_legacy_snapshot_and_missing_metadata_are_not_changes(self):
         key = batch(2, 3)
-        legacy = scan(listing(resets=[RESET]), listing(objects=[(RESET, key, 10)]))
+        legacy = {"snapshot": {"schema_version": 1, "source": discovery.SOURCE,
+                               "resets": {RESET: [{"key": key, "first": 2, "last": 3,
+                                                  "size_bytes": 10}]}}}
         def observed(size):
             xml = listing(objects=[(RESET, key, size)]).getvalue()
             return io.BytesIO(xml.replace(b"</Contents>", b'<ETag>"abc"</ETag></Contents>'))

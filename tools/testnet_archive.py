@@ -376,6 +376,47 @@ def list_resets(limit=1000, opener=request, attempts=3, sleep=time.sleep):
     ), "next_token": None}
 
 
+def batch_overlaps(entries):
+    """Summarize duplicate declared coverage for distinct keys in one reset.
+
+    Sweep inclusive interval boundaries rather than individual ledger numbers.
+    Track the farthest-reaching earlier batch to identify every affected key
+    without enumerating potentially quadratic numbers of overlapping pairs.
+    """
+    events = {}
+    affected = set()
+    farthest = None
+    for entry in sorted(entries, key=lambda row: (row["first"], row["last"], row["key"])):
+        first, last, key = entry["first"], entry["last"], entry["key"]
+        backref.validate_bounds(first, last)
+        events[first] = events.get(first, 0) + 1
+        events[last + 1] = events.get(last + 1, 0) - 1
+        if farthest is not None and first <= farthest["last"]:
+            affected.update((key, farthest["key"]))
+        if farthest is None or last > farthest["last"]:
+            farthest = entry
+
+    depth = 0
+    previous = None
+    overlaps = []
+    for point, delta in sorted(events.items()):
+        if not delta:
+            continue
+        if depth >= 2:
+            overlaps.append({"first": previous, "last": point - 1, "batch_count": depth})
+        depth += delta
+        previous = point
+
+    return {
+        "overlapping_batch_keys": sorted(affected),
+        "overlapping_batch_count": len(affected),
+        "overlap_ranges": overlaps,
+        "duplicate_ledger_count": sum(row["last"] - row["first"] + 1 for row in overlaps),
+        "redundant_ledger_occurrences": sum(
+            (row["last"] - row["first"] + 1) * (row["batch_count"] - 1) for row in overlaps),
+    }
+
+
 def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
     """Inventory public batch keys, without downloading or decoding payloads."""
     options = dict(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
@@ -396,6 +437,7 @@ def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.
             "batch_count": len(entries),
             "size_bytes": sum(entry["size_bytes"] for entry in entries),
             **summary,
+            **batch_overlaps(entries),
             "first_available_ledger": first,
             "last_available_ledger": last,
             "leading_gap": [2, first - 1] if first is not None and first > 2 else None,

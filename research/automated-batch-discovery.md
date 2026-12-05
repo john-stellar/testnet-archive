@@ -33,10 +33,22 @@ StorageClass observations (`etag`, `last_modified`, and `storage_class`).
 Changes include both observations and the exact `changed_fields`. Use the
 existing fetch command for each accepted candidate.
 
+The version-2 snapshot additionally records `observed_at_utc`, the UTC time
+at completion of the full scan, and `observations`, a mapping from reset date
+to exact relative object key to `first_observed_at_utc` and
+`last_observed_at_utc`. The first recorded time is preserved across subsequent
+scans, including size changes and reappearance; the last time advances only
+when the object is listed again. Missing keys and reset prefixes retain their
+history without being included in the currently visible inventory. A version-1
+baseline can still be read: timestamps for objects not yet seen by a
+timestamped scan are null, and the first subsequent sighting establishes both
+timestamps. No earlier times are inferred. A failed scan or a clock moving
+backward does not produce a replacement snapshot.
+
 The comparison is against the previous successful observation, not a trusted
 publication timestamp. A previously absent object that reappears is new to that
 comparison. Same-size replacements can be flagged when listed metadata changes.
-Older schema-version-1 snapshots remain valid: metadata absent from either
+Existing version-1 and version-2 snapshots remain valid: metadata absent from either
 observation is unknown, not a confirmed change, and the next successful
 snapshot establishes the available baseline. ETags are opaque (not necessarily
 MD5 hashes); unchanged listing fields do not establish unchanged bytes.

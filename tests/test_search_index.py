@@ -41,8 +41,8 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()]},
+                {"sequence": 2, "transaction_hashes": [], "account_addresses": [], "contract_addresses": []},
+                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
@@ -68,3 +68,11 @@ class SearchIndexTest(unittest.TestCase):
         conflict = index("2026-08-14", "2026-10-04T12:00:00Z", 2, 1, False)
         with self.assertRaisesRegex(ValueError, "conflicting"):
             search_index.recent_feed([older, conflict])
+
+    def test_typed_address_extraction(self):
+        account = xdr.SCAddress.from_xdr_bytes(struct.pack(">II", 0, 0) + bytes(32))
+        contract = xdr.SCAddress.from_xdr_bytes(struct.pack(">I", 1) + bytes(32))
+        self.assertEqual(search_index.ledger_addresses([account, contract, account]), {
+            "account_addresses": ["GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"],
+            "contract_addresses": ["CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"],
+        })
