@@ -236,3 +236,13 @@ node --test tests/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.
+
+### Compare upstream and imported historical coverage
+
+The public [coverage explorer](web/coverage.html) compares the independently published archive coverage snapshot with a compact, dated source listing. Generate the latter without credentials or downloading payloads:
+
+```sh
+python3 tools/publish-source-coverage.py > source-coverage.tmp && mv source-coverage.tmp web/source-coverage.json
+```
+
+Publish this file beside the existing `archive-coverage.json` using the archive host's deployment process. Refresh it periodically; failed scans must leave the previous file intact. The source snapshot contains UTC scan completion time and merged inclusive ranges for every listed reset, including empty prefixes. Neither generated file is committed. The comparison reports source-listed, imported, available-but-not-imported, and leading/internal unlisted ranges. If an entire reset is absent from a source scan, its upstream bounds are unknown, not a confirmed gap. A missing or malformed snapshot is not an empty snapshot. Unknown terminal ranges are never classified as missing; the snapshots need not represent the same instant and neither proves consensus authenticity.
