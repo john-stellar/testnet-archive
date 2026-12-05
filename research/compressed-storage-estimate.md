@@ -43,3 +43,16 @@ Samples are bounded individually by `--max-compressed-bytes` (default 256 MiB) a
 The same `--sample` report includes measured `transaction_count` and `event_count` per verified batch, `estimated_transaction_count` and `estimated_event_count` per stratum and reset, and `estimated_total_transaction_count` and `estimated_total_event_count` across the selection. Counts use the same compressed-byte ratio and upward integer rounding as storage. Empty selections and observed zero counts remain zero; a zero sample is not proof that unsampled batches contain no events.
 
 Transactions are processing records, including failed transactions. Events are recorded non-diagnostic events: legacy Soroban metadata v3 events, and v4 operation and transaction-level events (including fee events when present). Metadata versions 0–2 have no event vectors. Diagnostic events are excluded, and absent historical events are not reconstructed. See [CAP-67](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0067.md). As with storage, complete intersecting batches and overlapping objects count in full; these are workload estimates, not unique imported record counts or statistical confidence bounds.
+
+## Incremental compressed storage
+
+For the intended retention destination, generate an audited object snapshot using its local archive copy:
+
+```sh
+python3 tools/publish-import-timestamps.py /path/to/destination-archive > retained.json
+python3 tools/estimate-storage.py --retained-catalog retained.json
+```
+
+The existing timestamp catalog format contains byte- and sequence-checked Galexie object identities, including reset, full key, bounds, and compressed size. Use a fresh snapshot of the specific destination, not an upstream discovery listing or an unrelated archive. When supplied, the estimator reports retained and incremental object counts and compressed bytes separately from gross totals; exact matching objects are excluded from incremental storage. Same-range alternate keys and changed sizes are counted in full. Missing or malformed configured catalogs fail instead of silently deducting bytes. An empty valid catalog deducts nothing. Without a catalog, the original gross-only report remains unchanged.
+
+A matching source identity and size is not proof of current upstream byte equality or continued destination retention. Refresh the audit snapshot before making decisions; do not use the estimate as authorization to skip verification during import. Coverage and sampled database, decoded, transaction, and event estimates remain gross because retained compressed objects may not yet be imported into a database. No additional destination copies, manifests, or staging are priced.

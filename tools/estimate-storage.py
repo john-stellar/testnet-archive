@@ -177,7 +177,7 @@ def measure_sample(reset, batch, *, attempts, max_compressed_bytes, max_decoded_
 
 
 def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
-             sample_reader=None, samples_per_reset=3):
+             sample_reader=None, samples_per_reset=3, retained=None):
     if type(samples_per_reset) is not int or not 1 <= samples_per_reset <= 100:
         raise ValueError("samples per reset must be between 1 and 100")
     validate_selection(reset, first, last)
@@ -188,7 +188,7 @@ def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
         raise ValueError("reset date was not found in the public listing")
     selected = dates if reset is None else [reset]
     for reset_date in selected:
-        count = total = 0
+        count = total = retained_count = retained_bytes = 0
         ranges = []
         batches = []
         for batch in entries(page_reader, reset_date, attempts=attempts):
@@ -205,10 +205,20 @@ def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
                 ranges.append((max(low, first), min(high, last)))
             total += size
             count += 1
+            if retained is not None and (reset_date, "v1.1/stellar/ledgers/testnet/"
+                    + reset_date + "/" + batch["key"], batch.get("first"),
+                    batch.get("last"), size) in retained:
+                retained_count += 1
+                retained_bytes += size
             if sample_reader is not None:
                 batches.append(batch)
         result = {"reset_date": reset_date, "object_count": count,
                   "compressed_bytes": total}
+        if retained is not None:
+            result.update(retained_object_count=retained_count,
+                          retained_compressed_bytes=retained_bytes,
+                          incremental_object_count=count - retained_count,
+                          incremental_compressed_bytes=total - retained_bytes)
         if first is not None:
             gaps = missing_ranges(first, last, ranges)
             result.update(requested_range={"first": first, "last": last},
@@ -229,6 +239,17 @@ def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
                  + (" Selected ranges count full intersecting objects, not prorated bytes."
                     if first is not None else ""),
     }
+    if retained is not None:
+        report.update({
+            "retention_status": "snapshot",
+            "retained_object_count": sum(row["retained_object_count"] for row in resets),
+            "retained_compressed_bytes": sum(row["retained_compressed_bytes"] for row in resets),
+            "incremental_object_count": sum(row["incremental_object_count"] for row in resets),
+            "incremental_compressed_bytes": sum(row["incremental_compressed_bytes"] for row in resets),
+            "incremental_scope": "Exact destination snapshot matches only; unmatched objects count in full. "
+                                 "Not a live destination or upstream digest check. Sampled database and "
+                                 "processing estimates remain gross; retention does not prove database import.",
+        })
     if sample_reader is not None:
         report.update({
             "estimated_total_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in resets),
@@ -246,12 +267,15 @@ def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
 
 def main():
     from testnet_archive import list_page
+    from import_time_range import read_metadata
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attempts", type=int, choices=range(1, 9), default=3)
     parser.add_argument("--reset", help="Only estimate this discovered reset (YYYY-MM-DD)")
     parser.add_argument("--first", type=int, help="First selected ledger (inclusive; requires --reset)")
     parser.add_argument("--last", type=int, help="Last selected ledger (inclusive; requires --reset)")
+    parser.add_argument("--retained-catalog", type=Path,
+                        help="Audited timestamp catalog for the intended retention destination")
     parser.add_argument("--sample", action="store_true", help="Measure representative decoded and SQLite storage, transactions, and events")
     parser.add_argument("--samples-per-reset", type=int, choices=range(1, 101), default=3)
     parser.add_argument("--max-compressed-bytes", type=int, default=256 * 1024**2)
@@ -268,8 +292,9 @@ def main():
     try:
         report = estimate(list_page, attempts=args.attempts, reset=args.reset,
                           first=args.first, last=args.last, sample_reader=sampler,
-                          samples_per_reset=args.samples_per_reset)
-    except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException, sqlite3.Error) as exc:
+                          samples_per_reset=args.samples_per_reset,
+                          retained=read_metadata(args.retained_catalog) if args.retained_catalog else None)
+    except (OSError, ValueError, TypeError, RecursionError, ET.ParseError, http.client.HTTPException, sqlite3.Error) as exc:
         parser.exit(1, f"error: {exc}\n")
     print(json.dumps(report, indent=2))
 

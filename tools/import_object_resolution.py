@@ -8,6 +8,11 @@ from pathlib import Path
 import sqlite3
 from urllib.parse import parse_qs
 
+if __package__:
+    from .import_time_range import read_metadata
+else:
+    from import_time_range import read_metadata
+
 RESOLVE_ROUTE = "/admin/imports/resolve"
 SOURCE = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/"
 MAX_LEDGER = 2**32 - 1
@@ -103,7 +108,7 @@ def parse_selection(query):
     return normalize_ranges(json.loads(params["ranges"][0], object_pairs_hook=unique_fields))
 
 
-def resolve_objects(database, ranges):
+def resolve_objects(database, ranges, retained=None):
     """Return all intersecting listed batches once and exact uncovered intervals."""
     uri = Path(database).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
@@ -144,8 +149,24 @@ def resolve_objects(database, ranges):
                 cursor = max(cursor, high + 1)
             if cursor <= last:
                 missing.append(range_row(reset, cursor, last))
+        objects = list(selected.values())
+        new = [row for row in objects if retained is None or (
+            row["reset_date"], row["object_key"], row["first_ledger"],
+            row["last_ledger"], row["size_bytes"]) not in retained]
+        gross_bytes = sum(row["size_bytes"] for row in objects)
+        new_bytes = sum(row["size_bytes"] for row in new)
         return {
-            "recurring_storage_cost": recurring_storage_cost(list(selected.values())),
+            "recurring_storage_cost": recurring_storage_cost(objects),
+            "incremental_storage": {
+                "retention_status": "unknown" if retained is None else "snapshot",
+                "retained_object_count": len(objects) - len(new),
+                "retained_compressed_bytes": gross_bytes - new_bytes,
+                "incremental_object_count": len(new),
+                "incremental_compressed_bytes": new_bytes,
+                "scope": "Exact destination snapshot matches only; unmatched objects count in full. "
+                         "Not a live destination or upstream digest check.",
+            },
+            "incremental_recurring_storage_cost": recurring_storage_cost(new),
             "scan_id": scan[0],
             "ranges": [range_row(*row) for row in ranges],
             "objects": sorted(selected.values(), key=lambda row: (
@@ -155,7 +176,7 @@ def resolve_objects(database, ranges):
         }
 
 
-def resolve_request(query, database):
+def resolve_request(query, database, retained_catalog=None):
     try:
         ranges = parse_selection(query)
     except (ValueError, TypeError, RecursionError):
@@ -163,11 +184,12 @@ def resolve_request(query, database):
     if not database:
         return "503 Service Unavailable", {"error": "Source inventory is not configured."}
     try:
-        plan = resolve_objects(database, ranges)
+        retained = read_metadata(retained_catalog) if retained_catalog else None
+        plan = resolve_objects(database, ranges, retained)
     except OverflowError as exc:
         return "413 Payload Too Large", {"error": str(exc)}
-    except (OSError, ValueError, sqlite3.Error):
-        return "503 Service Unavailable", {"error": "Source inventory is temporarily unavailable."}
+    except (OSError, ValueError, TypeError, RecursionError, sqlite3.Error):
+        return "503 Service Unavailable", {"error": "Source inventory or retention snapshot is temporarily unavailable."}
     if plan is None:
         return "503 Service Unavailable", {"error": "No completed source inventory scan."}
     return "200 OK", plan
