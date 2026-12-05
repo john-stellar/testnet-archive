@@ -4,7 +4,11 @@ A Python utility and offline browser workspace for discovering, collecting, and 
 
 ## Browser interface
 
-Run a local static server from the repository root:
+Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. Files selected in the interface are processed locally in the browser, not uploaded to the hosting provider.
+
+The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
+
+To use the interface without the public host, run a local static server from the repository root:
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
