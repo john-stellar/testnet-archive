@@ -14,7 +14,7 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only same-origin public archive snapshots, including the catalog, record totals, and recent import feed; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only same-origin public archive snapshots, including the catalog, record totals, ledger timestamp summary, and recent import feed; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
 ### Archived reset count
 
@@ -52,6 +52,17 @@ prove consensus authenticity or independently authenticate capture timestamps.
 The browser shows unavailable data separately from an empty published feed and
 does not fall back to invented examples or live RPC data.
 
+### Publish archived ledger timestamps
+
+Generate a small public JSON summary from the persistent archive's retained batches:
+
+```bash
+python3 tools/testnet_archive.py timestamps ./backups > archive-timestamps.json.tmp &&
+  mv archive-timestamps.json.tmp web/archive-timestamps.json
+```
+
+Deploy the resulting `archive-timestamps.json` alongside the homepage and other public archive snapshots as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
+
 ### Search archived ledgers and transactions
 
 Generate a portable index for each saved batch:
@@ -85,7 +96,7 @@ python3 tools/testnet_archive.py audit ./backups
 python3 tools/testnet_archive.py audit ./backups --verify-sequences
 ```
 
-The `inventory` command exhausts all S3 listing pages for every discovered reset (or one explicitly selected reset), without fetching batch payloads. It reports each valid batch key, declared ledger range, compressed size, total batch count and bytes, merged ranges, unique ledger count, internal gaps, and any gap from ledger 2 to the first available ledger. Coverage is the unique ledger count divided by the number of ledgers from 2 through the last available ledger, not the entire reset lifetime. Empty listings have null bounds and coverage; the true terminal ledger and any trailing gap are unknown. The listing is a point-in-time observation, not an atomic snapshot or proof that objects can be downloaded or decoded. A failed page or repeated token/key aborts the inventory rather than returning a misleading partial report. `--limit` sets the S3 page size, not an overall cap. Save reports locally; they can be large.
+The `inventory` command exhausts all S3 listing pages for every discovered reset (or one explicitly selected reset), without fetching batch payloads. It reports each valid batch key, declared ledger range, compressed size, total batch count and bytes, merged ranges, unique ledger count, internal gaps, and any gap from ledger 2 to the first available ledger. Both `list` and `inventory` expose `key` (reset-relative, for existing collector commands), `source_key` (the exact complete S3 object key, including the reset prefix), `first` and `last` (inclusive bounds), `size_bytes` (listed compressed object size), `compression` (`zstd`), and `compression_suffix` (`.zst` or legacy `.zstd`). Compression is inferred from the recognized filename, not verified against the payload; unsupported object names are not ledger batches in these reports. Coverage is the unique ledger count divided by the number of ledgers from 2 through the last available ledger, not the entire reset lifetime. Empty listings have null bounds and coverage; the true terminal ledger and any trailing gap are unknown. The listing is a point-in-time observation, not an atomic snapshot or proof that objects can be downloaded or decoded. A failed page or repeated token/key aborts the inventory rather than returning a misleading partial report. `--limit` sets the S3 page size, not an overall cap. Save reports locally; they can be large.
 
 The `resets --all` command follows every S3 continuation token and returns all valid reset-date prefixes in chronological order. It fails rather than printing a partial result if pagination fails or repeats a token or reset. This inventories prefixes currently exposed by the public bucket, not every reset in Testnet history or proof of complete ledger coverage within a prefix. Omit `--all` to inspect a single page. See the [dated reset inventory](research/galexie-reset-inventory.md) for the observed prefixes.
 
