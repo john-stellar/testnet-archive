@@ -41,7 +41,8 @@ def index(snapshot):
             if identity in result:
                 raise ValueError("duplicate snapshot batch")
             result[identity] = dict(reset_date=reset, key=key, first=first,
-                                    last=last, size_bytes=size)
+                                    last=last, size_bytes=size,
+                                    **archive.listed_metadata(entry))
     return result
 
 
@@ -89,6 +90,12 @@ def observation_history(previous, old):
     return history, scan_time
 
 
+def changed_fields(previous, current):
+    """Compare only fields observed on both sides; absent metadata is unknown."""
+    return [field for field in ("size_bytes", *archive.LISTED_METADATA)
+            if field in previous and field in current and previous[field] != current[field]]
+
+
 def discover(previous=None, *, clock=lambda: dt.datetime.now(dt.timezone.utc), **options):
     """Scan every reset and page; never infer publication from ledger numbers."""
     old = index(previous) if previous is not None else {}
@@ -115,15 +122,18 @@ def discover(previous=None, *, clock=lambda: dt.datetime.now(dt.timezone.utc), *
     snapshot["observations"] = {}
     for (reset, key), record in sorted(history.items()):
         snapshot["observations"].setdefault(reset, {})[key] = record
+    changes = []
+    for key in sorted(old.keys() & current.keys()):
+        fields = changed_fields(old[key], current[key])
+        if fields:
+            changes.append({"previous": old[key], "current": current[key],
+                            "changed_fields": fields})
     return {
         "scope": "Public listing observations only; not downloaded or verified.",
         "initial_scan": previous is None,
         "new_batches": [current[key] for key in sorted(current.keys() - old.keys())],
         "missing_batches": [old[key] for key in sorted(old.keys() - current.keys())],
-        "changed_batches": [
-            {"previous": old[key], "current": current[key]}
-            for key in sorted(old.keys() & current.keys()) if old[key] != current[key]
-        ],
+        "changed_batches": changes,
         "snapshot": snapshot,
     }
 
