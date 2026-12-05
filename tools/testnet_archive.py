@@ -191,7 +191,7 @@ def validate_payload(path, first, last, max_decoded_bytes, *, decoded_sink=None)
     return total
 
 
-def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
+def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT, *, on_record=None):
     """Decode every ledger in a bounded batch and enforce its exact inclusive range."""
     backref.validate_bounds(first, last)
     try:
@@ -205,7 +205,7 @@ def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT)
         total = validate_payload(path, first, last, max_decoded_bytes, decoded_sink=decoded)
         decoded.flush()
         with mmap.mmap(decoded.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            verify_records(data, first, last)
+            verify_records(data, first, last, on_record=on_record)
     return total
 
 
@@ -423,12 +423,16 @@ def coverage(ranges):
     ], "recorded_ledger_count": sum(last - first + 1 for first, last in merged)}
 
 
-def audit(root, *, verify_ledger_sequences=False, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
+def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
+          max_decoded_bytes=DEFAULT_DECODED_LIMIT):
     root = Path(root)
     if not root.is_dir():
         raise ValueError("archive directory does not exist")
     results = []
     by_reset = {}
+    chains = {}
+    if verify_hash_chain:
+        from ledger_chain import BatchChain, compare_batches
     for path in sorted(root.rglob("*.backref.json")):
         if any(".partial-" in part for part in path.relative_to(root).parts[:-1]):
             continue
@@ -449,10 +453,16 @@ def audit(root, *, verify_ledger_sequences=False, max_decoded_bytes=DEFAULT_DECO
             verified = backref.verify(artifact, path)
             reset = verified["reset_date"]
             bounds = verified["ledger_range"]
-            if verify_ledger_sequences:
+            if verify_hash_chain:
+                chain = BatchChain()
+                verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes,
+                                 on_record=chain.add)
+                chains.setdefault(reset, []).append(chain)
+            elif verify_ledger_sequences:
                 verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes)
             by_reset.setdefault(reset, []).append((bounds["first"], bounds["last"]))
-            row.update(status="sequence-match" if verify_ledger_sequences else "byte-match",
+            row.update(status=("header-chain-match" if verify_hash_chain else
+                               "sequence-match" if verify_ledger_sequences else "byte-match"),
                        reset_date=reset, ledger_range=bounds,
                        artifact_sha256=verified["artifact_sha256"])
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -467,9 +477,18 @@ def audit(root, *, verify_ledger_sequences=False, max_decoded_bytes=DEFAULT_DECO
     scope = ("Byte and decoded sequence matches; consensus authenticity is not established."
              if verify_ledger_sequences else
              "Byte matches only; declared coverage is not independently pinned or decoded.")
-    return {"scope": scope,
-            "results": results, "resets": {date: coverage(ranges) for date, ranges in sorted(by_reset.items())},
-            "failed": sum(row["status"] == "failed" for row in results)}
+    report = {"scope": scope,
+              "results": results, "resets": {date: coverage(ranges) for date, ranges in sorted(by_reset.items())},
+              "failed": sum(row["status"] == "failed" for row in results)}
+    if verify_hash_chain:
+        report["scope"] = ("Byte, sequence, header hash, and within-batch chain checks; "
+                           "cross-batch links reported separately. Gaps are unverified, "
+                           "and consensus authenticity is not established.")
+        report["hash_continuity"] = {date: compare_batches(batches)
+                                     for date, batches in sorted(chains.items())}
+        report["failed"] += sum(link["status"] in ("mismatch", "overlap")
+                                for links in report["hash_continuity"].values() for link in links)
+    return report
 
 
 def main():
@@ -497,6 +516,8 @@ def main():
     check = sub.add_parser("audit")
     check.add_argument("archive", type=Path)
     check.add_argument("--verify-sequences", action="store_true", help="Decode every ledger and check its declared sequence")
+    check.add_argument("--verify-hash-chain", action="store_true",
+                       help="Verify header hashes and previous-ledger links within and across batches per reset")
     check.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
     try:
@@ -510,6 +531,7 @@ def main():
                              expected_sha256=args.expected_sha256)
         else:
             report = audit(args.archive, verify_ledger_sequences=args.verify_sequences,
+                           verify_hash_chain=args.verify_hash_chain,
                            max_decoded_bytes=args.max_decoded_bytes)
         print(json.dumps(report, indent=2))
         return 1 if report.get("failed") else 0
