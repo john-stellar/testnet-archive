@@ -76,14 +76,20 @@ class DiscoveryServiceTest(unittest.TestCase):
                 list(service.iter_entries(RESET, page_loader=lambda *a, **kw: next(responses)))
 
     def test_reports_fail_on_later_page_error(self):
-        def reader(reset, token, limit, *, attempts):
-            if token:
-                raise OSError("second page failed")
-            return {"entries": [{"reset_date": RESET}], "next_token": "more"}
-        for operation in (lambda: service.discover_gaps(page_loader=reader),
-                          lambda: service.estimate(reader)):
-            with self.assertRaisesRegex(OSError, "second page failed"):
-                operation()
+        for failing_reset in (None, RESET):
+            def reader(reset, token, limit, *, attempts):
+                if token:
+                    raise OSError("second page failed")
+                entries = ([{"reset_date": RESET}] if reset is None else
+                           [{"key": KEY, "first": 2, "last": 3, "size_bytes": 10}])
+                return {"entries": entries,
+                        "next_token": "more" if reset == failing_reset else None}
+
+            for operation in (lambda: service.discover_gaps(page_loader=reader),
+                              lambda: service.estimate(reader)):
+                with self.subTest(failing_reset=failing_reset):
+                    with self.assertRaisesRegex(OSError, "second page failed"):
+                        operation()
 
     def test_importing_service_does_not_import_collector_or_run_cli(self):
         import subprocess
