@@ -1,4 +1,5 @@
-import {readIndex, searchIndexes, MAX_TOTAL_BYTES} from "./search.mjs";
+import {parseQuery, readIndex, searchIndexes, MAX_TOTAL_BYTES} from "./search.mjs";
+import {queryFromFragment} from "./global-search.mjs";
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -15,6 +16,15 @@ function clear() {
 }
 input.addEventListener("change", () => { indexes = null; clear(); });
 query.addEventListener("input", clear);
+try {
+  const value = queryFromFragment(location.hash);
+  if (value) {
+    query.value = value;
+    status.textContent = "Select search indexes to look up this identifier.";
+  }
+} catch (error) {
+  status.textContent = error.message;
+}
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
@@ -22,6 +32,7 @@ form.addEventListener("submit", async event => {
   const fieldset = form.querySelector("fieldset");
   fieldset.disabled = true;
   try {
+    const parsed = parseQuery(query.value);
     if (!indexes) {
       const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
@@ -40,7 +51,7 @@ form.addEventListener("submit", async event => {
     const fragment = document.createDocumentFragment();
     for (const match of matches) {
       const tr = document.createElement("tr");
-      for (const value of [match.reset, match.sequence, match.hash || "—",
+      for (const value of [match.reset, match.sequence, match.hash || match.address || "—",
         match.transactions, match.source, match.digest, match.verification]) {
         const td = document.createElement("td");
         td.textContent = value;
@@ -52,7 +63,11 @@ form.addEventListener("submit", async event => {
     output.hidden = !matches.length;
     status.textContent = matches.length
       ? matches.length + " match(es) in " + indexes.length + " loaded index(es)."
-      : "No matches in the loaded indexes. Other archived batches may contain this ledger or transaction.";
+      : "No matches in the loaded indexes. Other archived batches may contain this identifier.";
+    if (parsed.address && indexes.some(index => index.ledgers.some(ledger =>
+      !Object.hasOwn(ledger, parsed.address.startsWith("G") ? "account_addresses" : "contract_addresses")))) {
+      status.textContent += " Some loaded ledgers lack address metadata; regenerate those indexes for address searches.";
+    }
   } catch (error) {
     status.textContent = error.message || "Unable to search indexes.";
   } finally {

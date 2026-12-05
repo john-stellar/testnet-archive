@@ -232,3 +232,37 @@ test("browser presents verification scope in catalog and search tables", () => {
   assert.match(app, /await inspectRecord\(file, artifacts\)/);
   assert.match(search, /<th>Cryptographic verification<\/th>/);
 });
+
+import {searchTarget, queryFromFragment} from "../web/global-search.mjs";
+
+test("global search validates and round-trips all four identifier types", () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  for (const [input, expected] of [[" 2 ", "2"], [txHash.toUpperCase(), txHash], [account, account], [contract, contract]]) {
+    const target = searchTarget(input);
+    assert.ok(target.startsWith("search.html#q="));
+    assert.equal(queryFromFragment(target.split("#")[1]), expected);
+  }
+  for (const bad of [account.slice(0, -1) + "A", contract.toLowerCase(), "https://example.test", "S".repeat(56)]) {
+    assert.throws(() => searchTarget(bad), /Enter a ledger/);
+  }
+  const old = searchIndex("2026-05-01");
+  const current = searchIndex("2026-08-14");
+  current.ledgers[0].account_addresses = [account];
+  current.ledgers[1].contract_addresses = [contract];
+  const indexes = [old, current].map(validateIndex);
+  assert.deepEqual(searchIndexes(indexes, account).map(row => [row.reset, row.sequence, row.address]), [["2026-08-14", 2, account]]);
+  assert.deepEqual(searchIndexes(indexes, contract).map(row => [row.reset, row.sequence, row.address]), [["2026-08-14", 3, contract]]);
+  assert.equal(searchIndexes(indexes, txHash).length, 2);
+  current.ledgers[0].account_addresses = [contract];
+  assert.throws(() => validateIndex(current), /Invalid address/);
+});
+
+test("global search is available on every existing page", () => {
+  for (const page of ["index.html", "downloads.html", "search.html"]) {
+    const html = readFileSync(new URL("../web/" + page, import.meta.url), "utf8");
+    assert.match(html, /role="search"/);
+    assert.match(html, /type="search"/);
+    assert.match(html, /connect-src 'none'/);
+  }
+});

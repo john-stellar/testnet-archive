@@ -55,3 +55,8 @@ a { color:var(--accent); }
 table { border-collapse:collapse; width:100%; text-align:left; font-size:13px; }
 th, td { border-bottom:1px solid var(--line); padding:10px; vertical-align:top; overflow-wrap:anywhere; }
 th { color:var(--muted); font-weight:650; }
+
+.global-search { margin-bottom:24px; max-width:760px; }
+.search-controls { display:flex; align-items:center; gap:8px; }
+.search-controls input { flex:1; }
+.search-controls .primary { width:auto; margin:0; flex:none; }
