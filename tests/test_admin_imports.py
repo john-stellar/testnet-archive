@@ -1,5 +1,9 @@
 """Exercise the administrator import dashboard through the WSGI boundary."""
 
+import base64
+import hashlib
+import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -93,3 +97,53 @@ class AdminImportsTest(unittest.TestCase):
         with sqlite3.connect(self.database) as connection:
             connection.execute("DELETE FROM source_scans")
         self.assertIn(b"No completed source inventory scan", self.page()["body"])
+
+    def test_selection_range_status_uses_same_scan_and_imported_snapshot(self):
+        self.populate()
+        snapshot = Path(self.temp.name) / "coverage.json"
+        snapshot.write_text(json.dumps({
+            "schema": "stellar-testnet-archive-coverage-v1",
+            "resets": [
+                {"reset_date": "2025-06-18", "ranges": [[5, 8], [12, 15], [28, 35]]},
+                {"reset_date": "2024-01-01", "ranges": [[2, 100]]},
+            ],
+        }), encoding="utf-8")
+        self.settings["TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT"] = str(snapshot)
+        before = self.database.read_bytes(), snapshot.read_bytes()
+        response = self.page()
+        body = response["body"].decode()
+        self.assertEqual(response["status"], "200 OK")
+        self.assertIn('class="range-imported">5–8, 12–15, 28–30</td>', body)
+        self.assertIn('class="range-available">2–4, 9–10, 20–27</td>', body)
+        self.assertIn('class="range-unavailable">11, 16–19</td>', body)
+        self.assertNotIn("2024-01-01", body)
+        self.assertNotIn(str(snapshot), body)
+        self.assertIn("not a guarantee", body)
+        style = re.search(r"<style>(.*?)</style>", body, re.S)[1]
+        digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+        csp = response["headers"]["Content-Security-Policy"]
+        self.assertIn("style-src 'sha256-" + digest + "'", csp)
+        self.assertNotIn("unsafe-inline", csp)
+        self.assertEqual((self.database.read_bytes(), snapshot.read_bytes()), before)
+        self.assertNotIn(b"range-imported", self.page(HTTP_AUTHORIZATION="")["body"])
+
+    def test_missing_or_invalid_imported_snapshot_is_not_empty_coverage(self):
+        self.populate()
+        snapshot = Path(self.temp.name) / "coverage.json"
+        self.settings["TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT"] = str(snapshot)
+        for data in (None, '{"schema":"wrong"}'):
+            if data is not None:
+                snapshot.write_text(data, encoding="utf-8")
+            body = self.page()["body"].decode()
+            self.assertIn("Imported coverage is unknown", body)
+            self.assertIn("Listed upstream (import status unknown)", body)
+            self.assertIn("Unlisted upstream (import status unknown)", body)
+            self.assertIn('class="range-unknown">Unknown</td>', body)
+            self.assertNotIn('class="range-available">', body)
+            self.assertNotIn('class="range-unavailable">', body)
+        snapshot.write_text('{"schema":"stellar-testnet-archive-coverage-v1","resets":[]}',
+                            encoding="utf-8")
+        body = self.page()["body"].decode()
+        self.assertIn('class="range-imported">None</td>', body)
+        self.assertIn('class="range-available">2–10, 20–30</td>', body)
+        self.assertIn('class="range-unavailable">11–19</td>', body)
