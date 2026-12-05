@@ -233,16 +233,42 @@ test("browser presents verification scope in catalog and search tables", () => {
   assert.match(search, /<th>Cryptographic verification<\/th>/);
 });
 
+test("all public pages share accessible archive navigation and a responsive shell", () => {
+  const routes = ["index.html","search.html","ledgers.html","transactions.html","accounts.html","assets.html","contracts.html","resets.html","downloads.html"];
+  const styles = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
+  let sharedNav;
+  for (const route of routes) {
+    const html = readFileSync(new URL("../web/" + route, import.meta.url), "utf8");
+    assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
+    assert.match(html, /<link rel="stylesheet" href="style.css">/);
+    assert.match(html, /<a class="skip-link" href="#main-content">/);
+    assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
+    assert.match(html, /<a class="brand" href="index.html">/);
+    assert.match(html, /<footer class="site-footer">/);
+    assert.match(html, /connect-src 'none'/);
+    const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(nav, route);
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), routes);
+    assert.equal([...nav.matchAll(/aria-current="page"/g)].length, 1);
+    assert.ok(nav.includes('href="' + route + '" aria-current="page"'));
+    const normalized = nav.replace(' aria-current="page"', "");
+    sharedNav ??= normalized;
+    assert.equal(normalized, sharedNav);
+  }
+  assert.match(styles, /\.site-nav\s*\{[^}]*flex-wrap:wrap/);
+  assert.match(styles, /@media\(max-width:740px\)[\s\S]*?\.site-nav\s*\{[^}]*width:100%/);
+  assert.match(styles, /\.skip-link:focus\s*\{/);
+});
 
 test("dedicated archive destinations are linked and retain offline restrictions", () => {
   const sections = ["ledgers", "transactions", "accounts", "assets", "contracts", "resets", "downloads"];
   const read = name => readFileSync(new URL("../web/" + name + ".html", import.meta.url), "utf8");
   for (const name of ["index", "search", ...sections]) {
     const html = read(name);
-    assert.match(html, /<nav aria-label="Archive sections">/);
+    assert.match(html, /<nav class="site-nav" aria-label="Primary">/);
     for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
     assert.match(html, /connect-src 'none'/);
-    if (name !== "search") assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
+    assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
   }
   for (const [name, label, pattern] of [
     ["ledgers", "Ledger sequence", "[0-9]{1,10}"],
