@@ -83,6 +83,8 @@ These references do not expire or require signatures. Keep the page path and que
 
 ## Discover and collect public exports
 
+For a durable catalog of discovered reset prefixes and their last observed ledger bounds, see [persistent reset discovery](research/persistent-reset-catalog.md).
+
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
 
 ```sh
