@@ -21,7 +21,8 @@ compatible provider. Path-style addressing is the default; virtual or auto
 addressing may be selected. Credentials are supplied by the standard SDK chain
 at runtime, not stored in this adapter or passed through the portable protocol.
 Use least-privilege credentials for list, head/get, and put in the dedicated
-namespace. The adapter does not create buckets, delete objects, set ACLs, or
+namespace; see [storage credential policies](storage-credentials.md) for
+separate reader and publisher identities. The adapter does not create buckets, delete objects, set ACLs, or
 configure object lock, encryption, or retention policies.
 
 Uploads are staged from the current stream position (8 MiB memory threshold,
