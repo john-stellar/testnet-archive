@@ -142,3 +142,28 @@ class StorageEstimateTest(unittest.TestCase):
             return page([dict(batch("first", 7), first=2, last=5)], "next")
         with self.assertRaises(OSError):
             estimate(failed, reset=reset, first=2, last=5)
+
+    def test_incremental_storage_preserves_gross_and_coverage(self):
+        reset, other = "2026-01-01", "2026-04-01"
+        rows = [
+            {"key": "a", "first": 2, "last": 10, "size_bytes": 100},
+            {"key": "b", "first": 8, "last": 15, "size_bytes": 200},
+            {"key": "c", "first": 20, "last": 25, "size_bytes": 300},
+        ]
+        def reader(date, token, limit, *, attempts):
+            return page(rows if date else [{"reset_date": reset}, {"reset_date": other}])
+        def identity(date, key, first, last, size):
+            return (date, "v1.1/stellar/ledgers/testnet/" + date + "/" + key,
+                    first, last, size)
+        retained = {identity(reset, "a", 2, 10, 100), identity(reset, "b", 8, 15, 199),
+                    identity(other, "c", 20, 25, 300)}
+        report = estimate(reader, retained=retained)
+        self.assertEqual(report["total_compressed_bytes"], 1200)
+        self.assertEqual(report["retained_compressed_bytes"], 400)
+        self.assertEqual(report["incremental_compressed_bytes"], 800)
+        self.assertEqual(report["incremental_object_count"], 4)
+        clipped = estimate(reader, reset=reset, first=5, last=22, retained=retained)
+        self.assertEqual(clipped["resets"][0]["missing_ranges"], [[16, 19]])
+        self.assertEqual(clipped["incremental_compressed_bytes"], 500)
+        self.assertEqual(estimate(reader, retained={})["incremental_compressed_bytes"], 1200)
+        self.assertNotIn("incremental_compressed_bytes", estimate(reader))

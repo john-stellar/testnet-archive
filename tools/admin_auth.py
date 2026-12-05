@@ -164,7 +164,8 @@ def create_app(environ=None, *, import_application=None):
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
             status, result = resolve_request(request.get("QUERY_STRING", ""),
-                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"))
             if status == "200 OK":
                 status, result = budget.apply(result)
             return _json_response(start_response, status, result)
