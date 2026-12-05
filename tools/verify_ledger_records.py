@@ -14,7 +14,7 @@ DEFAULT_LIMIT = 128 * 1024**2
 ZSTD_MAGIC = bytes.fromhex("28b52ffd")
 
 
-def verify_records(data, first, last):
+def verify_records(data, first, last, *, on_record=None):
     """Reject incomplete, duplicated, malformed, or out-of-order records."""
     if not 2 <= first <= last <= 2**32 - 1:
         raise ValueError("invalid expected ledger bounds")
@@ -50,6 +50,8 @@ def verify_records(data, first, last):
             raise ValueError(f"duplicated ledger record: {seq}")
         if not first <= seq <= last:
             raise ValueError(f"ledger {seq} outside expected range {first}-{last}")
+        if on_record is not None:
+            on_record(record)
         seen.add(seq)
         out_of_order |= seq != first + index
     if unpacker.get_position() != len(data):
