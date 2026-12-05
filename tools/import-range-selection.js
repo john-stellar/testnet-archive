@@ -28,7 +28,7 @@ function attachLedgerRangeSelection(root) {
   const resolution = root.querySelector("#range-resolution");
   const resolutionStatus = root.querySelector("#range-resolution-status");
   const refreshResolution = resolution && resolutionStatus
-    ? attachObjectResolution(resolution, resolutionStatus) : () => {};
+    ? attachObjectResolution(resolution, resolutionStatus, fetch, root.querySelector("#range-estimates")) : () => {};
   function option() { return reset.options[reset.selectedIndex]; }
   function updateBounds() {
     const current = option();
@@ -79,16 +79,36 @@ function attachLedgerRangeSelection(root) {
   render();
 }
 
-function attachObjectResolution(output, status, fetchPlan = fetch) {
+function describeImportEstimates(plan) {
+  const cost = plan.recurring_storage_cost;
+  const source = "Listed source quantities are observations, not verified imports. " +
+    "Full intersecting batches are counted once per reset and object key. " +
+    "Uncovered intervals are excluded; missing history is not a zero-cost estimate.";
+  if (!cost) return source + " Recurring storage cost estimate unavailable.";
+  const scenarios = cost.scenarios.map(row =>
+    row.provider + ": estimated USD " + row.monthly_usd + "/month, USD " +
+    row.annual_usd + "/year (USD " + row.usd_per_unit_month + " per " +
+    row.billing_unit_bytes + " bytes/month)").join("; ");
+  return source + " Listed compressed bytes: " + cost.compressed_bytes +
+    "; listed objects: " + cost.object_count + ". Estimated recurring object-storage costs " +
+    "(rates as of " + cost.rates_as_of + "): " + scenarios + ". Assumptions: " + cost.scope +
+    " A displayed zero may reflect rounding rather than a free storage tier. " +
+    "Decoded size, database size, and transaction/event counts require separate verified samples; " +
+    "they are not measured by this listing-only plan.";
+}
+
+function attachObjectResolution(output, status, fetchPlan = fetch, estimates = null) {
   let revision = 0;
   return async function refresh(ranges) {
     const current = ++revision;
     output.value = "";
+    if (estimates) estimates.textContent = "No current estimate.";
     if (!ranges.length) {
       status.textContent = "Add a range to resolve source objects.";
       return;
     }
     status.textContent = "Resolving against the latest completed source scan…";
+    if (estimates) estimates.textContent = "Estimates pending source resolution.";
     try {
       const query = new URLSearchParams({ranges: JSON.stringify(ranges)});
       const response = await fetchPlan("/admin/imports/resolve?" + query, {
@@ -98,12 +118,15 @@ function attachObjectResolution(output, status, fetchPlan = fetch) {
       const plan = await response.json();
       if (current !== revision) return;
       if (!response.ok) throw new Error(plan.error || "Resolution failed.");
+      const explanation = estimates ? describeImportEstimates(plan) : "";
       output.value = JSON.stringify(plan, null, 2);
+      if (estimates) estimates.textContent = explanation;
       status.textContent = plan.objects.length + " source object(s); " +
         plan.missing_ranges.length + " uncovered interval(s). No import has started.";
     } catch (error) {
       if (current !== revision) return;
       status.textContent = "Source object resolution unavailable: " + error.message;
+      if (estimates) estimates.textContent = "Estimates unavailable; no current resolved plan.";
     }
   };
 }

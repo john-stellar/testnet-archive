@@ -44,6 +44,8 @@ def range_selector(rows):
         '<textarea id="range-draft" readonly rows="4" cols="40">[]</textarea></p>'
         '<h3>Resolved source objects</h3>'
         '<p id="range-resolution-status" role="status">Add a range to resolve source objects.</p>'
+        '<h3>Estimates and assumptions</h3>'
+        '<p id="range-estimates" role="status">No current estimate.</p>'
         '<p><label for="range-resolution">Source object plan (JSON)</label> '
         '<textarea id="range-resolution" readonly rows="8" cols="60"></textarea></p>'
         '<noscript>JavaScript is required to edit this local draft.</noscript>'
