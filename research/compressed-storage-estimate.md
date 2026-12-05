@@ -22,3 +22,18 @@ This is a census of listed objects, not an extrapolation from a sample. It estim
 No live total was recorded during implementation because the public bucket was not reachable from the development environment. Run the command with network access and retain its dated output before provisioning storage. Do not commit collected backups.
 
 Source: [Stellar Galexie data lake format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format).
+
+## Decoded and database sizing
+
+Install the pinned dependencies, then enable representative sampling:
+
+```sh
+python3 -m pip install -r requirements.txt
+python3 tools/estimate-storage.py --sample --samples-per-reset 3 > sampled-storage-estimate.json
+```
+
+For each nonempty reset the estimator divides its complete ledger-ordered object inventory into up to three equally populated chronological strata and selects the median compressed-size object in each. The number of strata is configurable. It downloads each selected object into temporary storage, verifies its complete compressed frame and individual XDR ledger sequences, and measures the decoded batch bytes and the committed SQLite database's allocated pages. The sample report retains the object key, ledger bounds, digest, measured sizes, ledger and transaction counts, and the stratum population. The projected byte count for each stratum is its listed compressed bytes multiplied by the corresponding measured-to-compressed ratio, rounded upward; totals sum the strata and resets. Empty resets or selections contribute zero. The existing reset and inclusive range flags also apply: estimates count the full intersecting objects, not only the selected ledger bytes.
+
+The database model stores each full canonical ledger XDR as a BLOB, with a reset-qualified ledger primary key and an indexed transaction hash lookup table. This is a concrete planning proxy, not a measurement of a future production schema. Independent sample databases include repeated schema/page overhead; overlapping objects count again. The result excludes extra account, asset, contract, and operation indexes, WAL, staging space, replication, backups, and future growth. The deterministic samples cover time and typical object size but do not establish statistical confidence intervals; unusual compression ratios and transaction workloads can materially change actual storage. Increase the sample count and compare reports before provisioning.
+
+Samples are bounded individually by `--max-compressed-bytes` (default 256 MiB) and `--max-decoded-bytes` (default 1 GiB). A selected object exceeding these limits or a failed download, size mismatch, or verification failure aborts the estimate instead of silently substituting smaller objects or omitting a reset. Temporary sample files are removed automatically. No live measurements are committed; run against the public data lake with network access.

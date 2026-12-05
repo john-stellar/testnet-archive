@@ -52,6 +52,7 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual([row["key"] for row in later["missing_batches"]], [b])
         self.assertEqual(later["changed_batches"][0]["previous"]["size_bytes"], 10)
         self.assertEqual(later["changed_batches"][0]["current"]["size_bytes"], 11)
+        self.assertEqual(later["changed_batches"][0]["changed_fields"], ["size_bytes"])
 
     def test_observation_history_survives_absence_reappearance_and_reset(self):
         key = batch(2, 3)
@@ -108,6 +109,65 @@ class DiscoveryTest(unittest.TestCase):
         corrupt["observations"] = {}
         with self.assertRaisesRegex(ValueError, "missing observation"):
             discovery.discover(corrupt)
+
+    def test_same_size_metadata_changes_and_reset_isolation(self):
+        key = batch(2, 3)
+
+        def page(reset, etag, modified, storage):
+            xml = listing(objects=[(reset, key, 10)]).getvalue()
+            metadata = (f'<ETag>"{etag}"</ETag><LastModified>{modified}</LastModified>'
+                        f'<StorageClass>{storage}</StorageClass>').encode()
+            return io.BytesIO(xml.replace(b"</Contents>", metadata + b"</Contents>"))
+
+        first = scan(listing(resets=[OLDER, RESET]),
+                     page(OLDER, "abc-2", "2026-08-01T00:00:00.000Z", "STANDARD"),
+                     page(RESET, "abc-2", "2026-08-01T00:00:00.000Z", "STANDARD"))
+        self.assertEqual(first["snapshot"]["resets"][OLDER][0]["etag"], '"abc-2"')
+        second = scan(listing(resets=[OLDER, RESET]),
+                      page(OLDER, "def-2", "2026-08-02T00:00:00.000Z", "STANDARD_IA"),
+                      page(RESET, "abc-2", "2026-08-01T00:00:00.000Z", "STANDARD"),
+                      previous=first["snapshot"])
+        self.assertEqual(len(second["changed_batches"]), 1)
+        change = second["changed_batches"][0]
+        self.assertEqual(change["current"]["reset_date"], OLDER)
+        self.assertEqual(change["changed_fields"], ["etag", "last_modified", "storage_class"])
+        self.assertEqual(change["current"]["size_bytes"], change["previous"]["size_bytes"])
+        self.assertEqual(change["previous"]["etag"], '"abc-2"')
+        self.assertEqual(change["current"]["etag"], '"def-2"')
+        self.assertEqual(second["new_batches"], [])
+        self.assertEqual(second["missing_batches"], [])
+
+    def test_legacy_snapshot_and_missing_metadata_are_not_changes(self):
+        key = batch(2, 3)
+        legacy = {"snapshot": {"schema_version": 1, "source": discovery.SOURCE,
+                               "resets": {RESET: [{"key": key, "first": 2, "last": 3,
+                                                  "size_bytes": 10}]}}}
+        def observed(size):
+            xml = listing(objects=[(RESET, key, size)]).getvalue()
+            return io.BytesIO(xml.replace(b"</Contents>", b'<ETag>"abc"</ETag></Contents>'))
+
+        enriched = scan(listing(resets=[RESET]), observed(10), previous=legacy["snapshot"])
+        self.assertEqual(enriched["changed_batches"], [])
+        self.assertEqual(enriched["snapshot"]["resets"][RESET][0]["etag"], '"abc"')
+        changed = scan(listing(resets=[RESET]), observed(11), previous=legacy["snapshot"])
+        self.assertEqual(changed["changed_batches"][0]["changed_fields"], ["size_bytes"])
+        missing = scan(listing(resets=[RESET]), listing(objects=[(RESET, key, 10)]),
+                       previous=enriched["snapshot"])
+        self.assertEqual(missing["changed_batches"], [])
+
+    def test_malformed_metadata_rejected_in_listing_and_baseline(self):
+        key = batch(2, 3)
+        xml = listing(objects=[(RESET, key, 10)]).getvalue()
+        for metadata in (b"<ETag/>", b"<ETag>a</ETag><ETag>b</ETag>"):
+            with self.subTest(metadata=metadata), self.assertRaisesRegex(ValueError, "metadata"):
+                scan(listing(resets=[RESET]),
+                     io.BytesIO(xml.replace(b"</Contents>", metadata + b"</Contents>")))
+        baseline = scan(listing(resets=[RESET]), listing(objects=[(RESET, key, 10)]))
+        baseline["snapshot"]["resets"][RESET][0]["etag"] = 123
+        with patch.object(discovery.archive, "inventory") as inventory:
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                discovery.discover(baseline["snapshot"])
+            inventory.assert_not_called()
 
     def test_empty_and_unchanged_scans(self):
         first = scan(listing(resets=[EMPTY]), listing())
