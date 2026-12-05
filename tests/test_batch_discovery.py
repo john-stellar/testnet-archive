@@ -1,0 +1,98 @@
+"""Regression tests for reset-aware incremental discovery."""
+import importlib.util
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout, redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
+
+from test_inventory import RESET, OLDER, EMPTY, batch, listing
+
+spec = importlib.util.spec_from_file_location(
+    "discover_batches", Path(__file__).resolve().parents[1] / "tools" / "discover-batches.py"
+)
+discovery = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(discovery)
+
+
+def scan(*pages, previous=None):
+    responses = iter(pages)
+    result = discovery.discover(previous, opener=lambda url: next(responses), limit=2)
+    if next(responses, None) is not None:
+        raise AssertionError("unconsumed listing page")
+    return result
+
+
+class DiscoveryTest(unittest.TestCase):
+    def test_incremental_reset_late_arrival_size_change_and_disappearance(self):
+        a, b, c = batch(2, 3), batch(4, 5), batch(6, 7)
+        first = scan(
+            listing(resets=[OLDER]),
+            listing(objects=[(OLDER, a, 10), (OLDER, c, 30)], token="older"),
+            listing(objects=[(OLDER, b, 20)]),
+        )
+        self.assertTrue(first["initial_scan"])
+        self.assertEqual(len(first["new_batches"]), 3)
+        later = scan(
+            listing(resets=[RESET], token="reset"),
+            listing(resets=[OLDER]),
+            listing(objects=[(OLDER, a, 11), (OLDER, c, 30)], token="more"),
+            listing(objects=[(OLDER, batch(8, 9), 40)]),
+            listing(objects=[(RESET, a, 10)]),
+            previous=first["snapshot"],
+        )
+        self.assertFalse(later["initial_scan"])
+        self.assertEqual([(row["reset_date"], row["key"]) for row in later["new_batches"]],
+                         [(OLDER, batch(8, 9)), (RESET, a)])
+        self.assertEqual([row["key"] for row in later["missing_batches"]], [b])
+        self.assertEqual(later["changed_batches"][0]["previous"]["size_bytes"], 10)
+        self.assertEqual(later["changed_batches"][0]["current"]["size_bytes"], 11)
+
+    def test_empty_and_unchanged_scans(self):
+        first = scan(listing(resets=[EMPTY]), listing())
+        self.assertEqual(first["snapshot"]["resets"], {EMPTY: []})
+        second = scan(listing(resets=[EMPTY]), listing(), previous=first["snapshot"])
+        for field in ("new_batches", "changed_batches", "missing_batches"):
+            self.assertEqual(second[field], [])
+
+    def test_later_page_failure_and_duplicate_fail(self):
+        for page in (io.BytesIO(b"invalid XML"),
+                     listing(objects=[(RESET, batch(2, 3), 1)])):
+            with self.subTest(page=page), self.assertRaises(
+                    (ValueError, discovery.ET.ParseError)):
+                scan(listing(resets=[RESET]),
+                     listing(objects=[(RESET, batch(2, 3), 1)], token="next"), page)
+
+    def test_invalid_baseline_rejected_before_network(self):
+        baseline = {"schema_version": 1, "source": discovery.SOURCE,
+                    "resets": {RESET: [{"key": batch(2, 3), "first": 2,
+                                       "last": 4, "size_bytes": 10}]}}
+        with patch.object(discovery.archive, "inventory") as inventory:
+            with self.assertRaises(ValueError):
+                discovery.discover(baseline)
+            inventory.assert_not_called()
+
+    def test_cli_round_trip_and_no_partial_report(self):
+        first = scan(listing(resets=[RESET]), listing())
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "previous.json"
+            path.write_text(json.dumps(first), encoding="utf-8")
+            with patch.object(sys, "argv", ["discover-batches.py", "--previous", str(path)]):
+                output = io.StringIO()
+                with patch.object(discovery.archive, "inventory",
+                                  return_value={"resets": {RESET: {"batches": []}}}), redirect_stdout(output):
+                    self.assertEqual(discovery.main(), 0)
+                self.assertFalse(json.loads(output.getvalue())["initial_scan"])
+                output = io.StringIO()
+                with patch.object(discovery.archive, "inventory", side_effect=OSError("network")), \
+                        redirect_stdout(output), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    discovery.main()
+                self.assertEqual(output.getvalue(), "")
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")), first)
+
+
+if __name__ == "__main__":
+    unittest.main()
