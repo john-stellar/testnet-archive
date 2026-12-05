@@ -16,6 +16,20 @@ else:
 # conditional multipart implementation. Never silently use an overwrite upload.
 MAX_PUT_BYTES = 5_000_000_000
 SPOOL_BYTES = 8 * 1024 * 1024
+SERVER_SIDE_ENCRYPTION = "AES256"
+
+
+def _require_https(endpoint, *, request=False):
+    parsed = urlsplit(endpoint)
+    if (parsed.scheme != "https" or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None
+            or parsed.fragment or (parsed.query and not request)):
+        raise ValueError("S3 endpoint must use HTTPS without embedded credentials")
+
+
+def _require_encrypted_transport(request, **kwargs):
+    # Validate the final SDK URL, including endpoint resolution and retries.
+    _require_https(request.url, request=True)
 
 
 class _ReadStream(io.RawIOBase):
@@ -52,7 +66,8 @@ class S3ObjectStorage:
     """ObjectStorage implementation for a trusted, dedicated bucket namespace.
 
     Accept a configured S3 client, keeping SDK configuration and credentials
-    outside the portable interface. The endpoint must honor If-None-Match.
+    outside the portable interface. Injected clients must verify certificates.
+    The endpoint must honor If-None-Match and AES256 encryption.
     """
 
     def __init__(self, client, bucket, *, prefix="", max_put_bytes=MAX_PUT_BYTES):
@@ -61,6 +76,13 @@ class S3ObjectStorage:
             raise ValueError("Invalid storage bucket")
         if type(max_put_bytes) is not int or not 0 <= max_put_bytes <= MAX_PUT_BYTES:
             raise ValueError("Invalid single-PUT size limit")
+        _require_https(client.meta.endpoint_url)
+        # Botocore's pinned HTTP transport exposes the effective verification
+        # setting here, including for explicitly injected clients.
+        if not client._endpoint.http_session._verify:
+            raise ValueError("S3 TLS certificate verification is required")
+        client.meta.events.register("before-send.s3", _require_encrypted_transport,
+                                    unique_id="archive-require-https")
         self.client = client
         self.bucket = bucket
         self.prefix = validate_prefix(prefix)
@@ -76,16 +98,13 @@ class S3ObjectStorage:
         from botocore.config import Config
 
         if endpoint_url is not None:
-            parsed = urlsplit(endpoint_url)
-            if (parsed.scheme != "https" or not parsed.hostname
-                    or parsed.username is not None or parsed.password is not None
-                    or parsed.query or parsed.fragment):
-                raise ValueError("S3 endpoint must be an HTTPS URL without credentials")
+            _require_https(endpoint_url)
         if addressing_style not in ("auto", "path", "virtual"):
             raise ValueError("Invalid S3 addressing style")
         client = boto3.client(
-            "s3", endpoint_url=endpoint_url, region_name=region_name,
+            "s3", endpoint_url=endpoint_url, region_name=region_name, verify=True,
             config=Config(s3={"addressing_style": addressing_style},
+                          ignore_configured_endpoint_urls=True,
                           request_checksum_calculation="when_required",
                           response_checksum_validation="when_required"),
         )
@@ -141,8 +160,13 @@ class S3ObjectStorage:
                 stage.write(chunk)
             stage.seek(0)
             try:
-                self.client.put_object(Bucket=self.bucket, Key=remote_key,
-                                       Body=stage, ContentLength=size, IfNoneMatch="*")
+                result = self.client.put_object(
+                    Bucket=self.bucket, Key=remote_key, Body=stage,
+                    ContentLength=size, IfNoneMatch="*",
+                    ServerSideEncryption=SERVER_SIDE_ENCRYPTION,
+                )
+                if result.get("ServerSideEncryption") != SERVER_SIDE_ENCRYPTION:
+                    raise ValueError("S3 did not confirm requested server-side encryption")
             except ClientError as exc:
                 code = exc.response.get("Error", {}).get("Code")
                 if code in ("PreconditionFailed", "412"):

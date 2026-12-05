@@ -41,9 +41,10 @@ class StorageEnvironmentTest(unittest.TestCase):
                 self.env[self.selector] = deployment
                 bucket = "archive-" + deployment
                 remote_key = deployment + "/" + key
-                stub.add_response("put_object", {}, {
+                stub.add_response("put_object", {"ServerSideEncryption": "AES256"}, {
                     "Bucket": bucket, "Key": remote_key, "Body": ANY,
                     "ContentLength": 1, "IfNoneMatch": "*",
+                    "ServerSideEncryption": "AES256",
                 })
                 stub.add_response("list_objects_v2", {
                     "IsTruncated": False, "Contents": [{"Key": remote_key, "Size": 1}],
@@ -86,7 +87,11 @@ class StorageEnvironmentTest(unittest.TestCase):
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_ENDPOINT": "https://prod.example.test",
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_REGION": "us-west-2",
         }
-        with patch("boto3.client") as factory:
+        client = boto3.client("s3", region_name="us-east-1",
+                              aws_access_key_id="synthetic",
+                              aws_secret_access_key="synthetic")
+        self.addCleanup(client.close)
+        with patch("boto3.client", return_value=client) as factory:
             connect_storage(env)
             self.assertIsNone(factory.call_args.kwargs["endpoint_url"])
             self.assertEqual(factory.call_args.kwargs["region_name"], "us-east-1")

@@ -10,11 +10,12 @@ from unittest.mock import patch
 import boto3
 from botocore.exceptions import ClientError, IncompleteReadError
 from botocore.response import StreamingBody
+from botocore.awsrequest import AWSRequest
 from botocore.stub import ANY, Stubber
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from object_storage import LocalObjectStorage, ObjectInfo, copy_objects
-from s3_object_storage import S3ObjectStorage
+from s3_object_storage import S3ObjectStorage, _require_encrypted_transport
 
 
 class S3ObjectStorageTest(unittest.TestCase):
@@ -64,9 +65,9 @@ class S3ObjectStorageTest(unittest.TestCase):
         source = NonSeekable()
         # Inspect the actual staged body at the SDK boundary, not only its length.
         real_put = self.client.put_object
-        self.stub.add_response("put_object", {"ETag": '"not-a-digest"'},
+        self.stub.add_response("put_object", {"ETag": '"not-a-digest"', "ServerSideEncryption": "AES256"},
                                {**self.params, "Body": ANY, "ContentLength": 7,
-                                "IfNoneMatch": "*"})
+                                "IfNoneMatch": "*", "ServerSideEncryption": "AES256"})
 
         def inspect(**kwargs):
             self.assertEqual(kwargs["Body"].read(), b"payload")
@@ -76,13 +77,13 @@ class S3ObjectStorageTest(unittest.TestCase):
         with patch.object(self.client, "put_object", side_effect=inspect):
             self.assertEqual(self.store.put(self.key, source), ObjectInfo(self.key, 7))
         self.assertFalse(source.data.closed)
-        self.stub.add_response("put_object", {},
+        self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"},
                                {**self.params, "Body": ANY, "ContentLength": 0,
-                                "IfNoneMatch": "*"})
+                                "IfNoneMatch": "*", "ServerSideEncryption": "AES256"})
         self.assertEqual(self.store.put(self.key, io.BytesIO()), ObjectInfo(self.key, 0))
 
     def test_conditional_conflict_and_provider_errors(self):
-        params = {**self.params, "Body": ANY, "ContentLength": 1, "IfNoneMatch": "*"}
+        params = {**self.params, "Body": ANY, "ContentLength": 1, "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
         self.stub.add_client_error("put_object", "PreconditionFailed", http_status_code=412,
                                    expected_params=params)
         with self.assertRaises(FileExistsError):
@@ -93,6 +94,32 @@ class S3ObjectStorageTest(unittest.TestCase):
                                        expected_params=params)
             with self.assertRaises(ClientError):
                 self.store.put(self.key, io.BytesIO(b"x"))
+
+    def test_missing_encryption_confirmation_fails_closed(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 1,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        for response in ({}, {"ServerSideEncryption": "aws:kms"}):
+            self.stub.add_response("put_object", response, params)
+            with self.assertRaisesRegex(ValueError, "did not confirm"):
+                self.store.put(self.key, io.BytesIO(b"x"))
+
+    def test_transport_validation(self):
+        for endpoint, verify, error in (
+                ("http://s3.example.test", True, "HTTPS"),
+                ("https://s3.example.test", False, "certificate")):
+            insecure = boto3.client("s3", region_name="us-east-1",
+                                    endpoint_url=endpoint, verify=verify,
+                                    aws_access_key_id="synthetic",
+                                    aws_secret_access_key="synthetic")
+            self.addCleanup(insecure.close)
+            with self.assertRaisesRegex(ValueError, error):
+                S3ObjectStorage(insecure, "test-bucket")
+        _require_encrypted_transport(AWSRequest(url="https://s3.example.test/?list-type=2"))
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            self.client.meta.events.emit(
+                "before-send.s3.ListObjectsV2",
+                request=AWSRequest(url="http://s3.example.test/?list-type=2"),
+            )
 
     def test_missing_and_denied_are_distinct(self):
         for name, method, missing in (("head_object", self.store.head, "404"),
@@ -159,6 +186,8 @@ class S3ObjectStorageTest(unittest.TestCase):
             self.assertEqual(kwargs["config"].s3["addressing_style"], "path")
             self.assertEqual(kwargs["config"].request_checksum_calculation, "when_required")
             self.assertNotIn("aws_access_key_id", kwargs)
+            self.assertIs(kwargs["verify"], True)
+            self.assertTrue(kwargs["config"].ignore_configured_endpoint_urls)
         for endpoint in ("http://example.test", "https://user:pass@example.test",
                          "https://example.test?token=x"):
             with self.assertRaises(ValueError):
