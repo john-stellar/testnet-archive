@@ -40,7 +40,7 @@ class AuditLog:
                     principal TEXT,
                     method TEXT NOT NULL,
                     route TEXT NOT NULL,
-                    event TEXT NOT NULL CHECK(event IN ('denied', 'authorized', 'response', 'error')),
+                    event TEXT NOT NULL CHECK(event IN ('denied', 'authenticated', 'response', 'error')),
                     status INTEGER,
                     reason TEXT
                 )

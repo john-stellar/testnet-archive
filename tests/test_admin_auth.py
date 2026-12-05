@@ -42,7 +42,7 @@ class AdminAuthenticationTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.audit_path = Path(folder.name) / "audit.sqlite3"
-        self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.AUDIT_ENV: self.audit_path}
+        self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator", admin_auth.AUDIT_ENV: self.audit_path}
         self.app = admin_auth.create_app(self.settings)
 
     def test_config_missing_or_invalid_fails_closed(self):

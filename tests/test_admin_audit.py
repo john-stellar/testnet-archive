@@ -13,7 +13,7 @@ class AdminAuditTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "audit.sqlite3"
-        self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.AUDIT_ENV: self.path}
+        self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator", admin_auth.AUDIT_ENV: self.path}
         self.app = admin_auth.create_app(self.settings)
         self.auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}
 
@@ -32,9 +32,9 @@ class AdminAuditTest(unittest.TestCase):
                                  **self.auth)["status"], "404 Not Found")
         rows = self.rows()
         self.assertEqual([(r["event"], r["principal"], r["status"]) for r in rows], [
-            ("authorized", "administrator", None), ("response", "administrator", 200),
+            ("authenticated", "administrator", None), ("response", "administrator", 200),
             ("denied", None, 401), ("denied", None, 400), ("denied", None, 403),
-            ("authorized", "administrator", None), ("response", "administrator", 404),
+            ("authenticated", "administrator", None), ("response", "administrator", 404),
         ])
         self.assertEqual(rows[0]["request_id"], rows[1]["request_id"])
         self.assertEqual(rows[5]["request_id"], rows[6]["request_id"])
@@ -44,6 +44,13 @@ class AdminAuditTest(unittest.TestCase):
         self.assertTrue(all(r["observed_at_utc"].endswith("+00:00") for r in rows))
         for value in (TOKEN, DIGEST, "spoofed"):
             self.assertNotIn(value, repr(rows))
+
+    def test_allowlist_denial_records_verified_principal(self):
+        app = admin_auth.create_app({**self.settings, admin_auth.ACCOUNTS_ENV: "other"})
+        self.assertEqual(request(app, **self.auth)["status"], "403 Forbidden")
+        self.assertEqual([(r["event"], r["principal"], r["status"]) for r in self.rows()], [
+            ("authenticated", "administrator", None), ("response", "administrator", 403),
+        ])
 
     def test_audit_failure_blocks_dispatch(self):
         handler = Mock()
@@ -61,7 +68,7 @@ class AdminAuditTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             request(app, **self.auth)
         rows = self.rows()
-        self.assertEqual([r["event"] for r in rows], ["authorized", "error"])
+        self.assertEqual([r["event"] for r in rows], ["authenticated", "error"])
         self.assertEqual(rows[1]["reason"], "handler_failed")
         self.assertEqual(rows[0]["request_id"], rows[1]["request_id"])
         self.assertNotIn(TOKEN, repr(rows))

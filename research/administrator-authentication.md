@@ -6,6 +6,8 @@ The public static explorer stays anonymous. A separate server-side WSGI applicat
 
 An operator must generate a random 256-bit credential (64 lowercase hexadecimal characters), for example with Python's `secrets.token_hex(32)` in a private environment. Compute SHA-256 of the ASCII token and inject the lowercase hexadecimal digest as `TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256` through the server's protected runtime configuration. Keep the raw token only in the administrator's credential manager. Never use a password, a committed token, a sample test credential, or a client-side environment variable. Missing or malformed configuration prevents application startup.
 
+Set `ARCHIVE_ADMIN_ACCOUNTS` to `administrator` only if the operator explicitly authorizes the verified administrator principal. An absent or empty allowlist denies all administrative requests even with a valid token. See [account authorization](admin-authorization.md) for details.
+
 Set `TESTNET_ARCHIVE_ADMIN_AUDIT_DB` to an absolute path for a persistent SQLite database outside the repository and public web root. Use a private, administrator-service-owned directory and persistent storage; see [administrator audit logging](administrator-audit-log.md). A missing audit path prevents startup.
 
 Deploy the WSGI factory `admin_auth:create_app()` with an appropriate production WSGI server, for example an operator-managed Gunicorn installation:
@@ -18,9 +20,9 @@ Place the service behind a trusted HTTPS reverse proxy, isolated from direct ext
 
 ## Authentication contract
 
-Send `GET /admin/whoami` over HTTPS with `Authorization: Bearer <token>` using a client that obtains the token securely. A valid request returns HTTP 200 and JSON `{"authenticated":true,"principal":"administrator"}`. Missing, malformed, or incorrect credentials return 401 with a Bearer challenge. Insecure requests return 403, and query strings are not accepted. All responses are non-cacheable. The server compares a fixed-length digest using a constant-time comparison and never returns the credential.
+Send `GET /admin/whoami` over HTTPS with `Authorization: Bearer <token>` using a client that obtains the token securely. A valid request from an explicitly allowed principal returns HTTP 200 and JSON `{"authenticated":true,"principal":"administrator"}`. Missing, malformed, or incorrect credentials return 401 with a Bearer challenge. Authenticated but unlisted principals and insecure requests return 403, and query strings are not accepted. All responses are non-cacheable. The server compares a fixed-length digest using a constant-time comparison and never returns the credential.
 
-Every request to the administrator application passes through `protect_admin` before routing. Future administrative handlers must remain inside that boundary; they receive a verified `REMOTE_USER` and `AUTH_TYPE`, not the raw Authorization header. Do not use the unwrapped internal router as a deployment entry point. The public explorer does not receive a credential or gain administrative privileges.
+Every request through `create_app()` passes through `protect_admin` and then `require_administrator` before routing. Future administrative handlers must remain inside both boundaries; they receive a verified `REMOTE_USER` and `AUTH_TYPE`, not the raw Authorization header. Do not use the unwrapped internal router as a deployment entry point. The public explorer does not receive a credential or gain administrative privileges.
 
 This is one operator-controlled administrator identity with explicit per-request bearer authentication, not multi-user account management, MFA, or a browser login/session system. There is no public registration. To revoke or rotate a token, replace the configured digest and restart every administrator worker; the previous token is then rejected. Production deployment, credential provisioning, browser session management, and finer-grained authorization are separate operational or implementation tasks.
 

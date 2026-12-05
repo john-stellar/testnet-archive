@@ -7,10 +7,16 @@ import os
 import re
 import sqlite3
 
-from admin_audit import AUDIT_ENV, AuditLog
+if __package__:
+    from .admin_audit import AUDIT_ENV, AuditLog
+    from .authorization import require_administrator
+else:
+    from admin_audit import AUDIT_ENV, AuditLog
+    from authorization import require_administrator
 
 
 DIGEST_ENV = "TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256"
+ACCOUNTS_ENV = "ARCHIVE_ADMIN_ACCOUNTS"
 _HEX = re.compile(r"[0-9a-f]{64}")
 _BEARER = re.compile(r"(?i:Bearer) ([0-9a-f]{64})")
 
@@ -68,7 +74,7 @@ def protect_admin(application, token_sha256, *, audit):
         principal = trusted["REMOTE_USER"]
         # Commit the authorization observation before privileged dispatch.
         # A failed audit write must not silently permit an administrative action.
-        audit.record(request, "authorized", principal=principal)
+        audit.record(request, "authenticated", principal=principal)
 
         def no_store(status, headers, exc_info=None):
             headers = [(name, value) for name, value in headers
@@ -125,4 +131,5 @@ def create_app(environ=None):
     digest = settings.get(DIGEST_ENV)
     if not isinstance(digest, str) or not _HEX.fullmatch(digest):
         raise ValueError("Administrator token digest must be 64 lowercase hex characters")
-    return protect_admin(_admin_routes, digest, audit=AuditLog(settings.get(AUDIT_ENV)))
+    authorized_routes = require_administrator(_admin_routes, settings.get(ACCOUNTS_ENV))
+    return protect_admin(authorized_routes, digest, audit=AuditLog(settings.get(AUDIT_ENV)))
