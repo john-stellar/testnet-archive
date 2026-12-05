@@ -14,20 +14,43 @@ test("counts distinct imported reset dates, including an empty archive", () => {
   }
 });
 
-test("landing metric distinguishes an empty catalog from unavailable data", async () => {
-  const target = {textContent:"Loading…"};
-  await showArchivedResetCount(target, async url => {
+test("landing metric renders loading, ready, empty, unavailable, and error states", async () => {
+  const target = {textContent:"old value", dataset:{}};
+  let resolve;
+  const pending = showArchivedResetCount(target, (url, options) => {
     assert.equal(url.pathname.endsWith("/web/archive-catalog.json"), true);
-    return {ok:true, json:async () => catalog(["2025-06-18", "2025-08-14"])};
+    assert.ok(options.signal instanceof AbortSignal);
+    return new Promise(done => { resolve = done; });
   });
+  assert.equal(target.dataset.archiveState, "loading");
+  assert.match(target.textContent, /Loading/);
+  resolve({ok:true, json:async () => catalog(["2025-06-18", "2025-08-14"])});
+  await pending;
+  assert.equal(target.dataset.archiveState, "ready");
   assert.equal(target.textContent, "2");
+
   await showArchivedResetCount(target, async () => ({ok:true, json:async () => catalog([])}));
-  assert.equal(target.textContent, "0");
-  for (const load of [async () => ({ok:false}), async () => { throw new Error("offline"); },
-    async () => ({ok:true, json:async () => ({})})]) {
+  assert.equal(target.dataset.archiveState, "empty");
+  assert.match(target.textContent, /^0 — No archived resets/);
+
+  for (const load of [async () => ({ok:false, status:404}),
+    async () => ({ok:false, status:503}), async () => { throw new Error("offline"); },
+    async () => ({ok:true, json:async () => { throw new DOMException("timed out", "TimeoutError"); }})]) {
     await showArchivedResetCount(target, load);
-    assert.equal(target.textContent, "Unavailable");
+    assert.equal(target.dataset.archiveState, "unavailable");
+    assert.match(target.textContent, /^Unavailable.*Reload to retry/);
   }
+
+  for (const load of [async () => ({ok:false, status:500}),
+    async () => ({ok:true, json:async () => ({})}),
+    async () => ({ok:true, json:async () => { throw new SyntaxError("bad JSON"); }})]) {
+    await showArchivedResetCount(target, load);
+    assert.equal(target.dataset.archiveState, "error");
+    assert.match(target.textContent, /^Error.*Reload to retry/);
+  }
+  await showArchivedResetCount(target, async () => ({ok:true, json:async () => catalog(["2025-06-18"])}));
+  assert.equal(target.dataset.archiveState, "ready");
+  assert.equal(target.textContent, "1");
 });
 
 test("public catalog is valid and the landing page exposes its count", () => {
