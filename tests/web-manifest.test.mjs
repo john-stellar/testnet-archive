@@ -232,3 +232,32 @@ test("browser presents verification scope in catalog and search tables", () => {
   assert.match(app, /await inspectRecord\(file, artifacts\)/);
   assert.match(search, /<th>Cryptographic verification<\/th>/);
 });
+
+
+test("dedicated archive destinations are linked and retain offline restrictions", () => {
+  const sections = ["ledgers", "transactions", "accounts", "assets", "contracts", "resets", "downloads"];
+  const read = name => readFileSync(new URL("../web/" + name + ".html", import.meta.url), "utf8");
+  for (const name of ["index", "search", ...sections]) {
+    const html = read(name);
+    assert.match(html, /<nav aria-label="Archive sections">/);
+    for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
+    assert.match(html, /connect-src 'none'/);
+    if (name !== "search") assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
+  }
+  for (const [name, label, pattern] of [
+    ["ledgers", "Ledger sequence", "[0-9]{1,10}"],
+    ["transactions", "Transaction hash", "[A-Fa-f0-9]{64}"],
+  ]) {
+    const html = read(name);
+    assert.match(html, /src="search-page\.mjs"/);
+    assert.ok(html.includes('<label for="query">' + label + '</label>'));
+    assert.ok(html.includes('pattern="' + pattern + '"'));
+    assert.match(html, /id="search-rows"/);
+  }
+  for (const name of ["accounts", "assets", "contracts"]) {
+    assert.match(read(name), /index unavailable/);
+    assert.match(read(name), /not a zero-result search/);
+  }
+  assert.match(read("resets"), /not imported resets or proof of complete coverage/);
+  assert.match(read("downloads"), /src="download-page\.mjs"/);
+});
