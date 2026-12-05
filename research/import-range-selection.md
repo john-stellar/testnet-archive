@@ -11,11 +11,29 @@ The controls use the latest completed source scan already displayed by the
 dashboard. A selection must be within that reset's observed outer bounds and
 the Stellar sequence domain (2–4294967295). These bounds can include gaps;
 selection does not imply that all selected ledgers are listed or retrievable.
-No inventory scan, network request, import job, or archive modification is
-triggered. The JSON draft stays in memory and is lost on reload. Future
+No new inventory scan, import job, or archive modification is triggered. The JSON draft stays in memory and is lost on reload. Future
 submission must revalidate every range against the server's current inventory,
 deduplicate overlaps for planning, and enforce administrator authorization;
 the draft is not an authorization or availability guarantee.
 
 The dashboard permits only the exact locally shipped script using a CSP hash.
 The static public explorer and its deployment are unchanged.
+
+## Automatic source object resolution
+
+Adding or removing a ledger range automatically requests a read-only plan from
+`GET /admin/imports/resolve?ranges=<URL-encoded JSON draft>`. The authenticated
+endpoint reads one completed inventory snapshot, merges overlapping and adjacent
+ranges within each reset, includes each intersecting source object once, and
+reports exact uncovered intervals. Whole compressed objects are listed even if
+only one ledger overlaps. Overlapping source batches are included conservatively;
+this is not a minimum-size download optimization. Stale objects and other resets
+are excluded. The plan includes the scan ID, normalized ranges, object keys,
+ledger bounds, and compressed byte sizes. Empty or unavailable inventory is not
+silently treated as a complete plan. Requests are limited to 100 ranges and 2,000
+objects; narrow larger selections rather than using a partial plan.
+
+The browser clears a prior plan while resolving and discards superseded responses.
+It requires the same authenticated HTTPS access as the dashboard; the script never
+stores or constructs a bearer credential. No import is started. Revalidate the
+plan against the current source catalog at any future job submission boundary.
