@@ -1,7 +1,6 @@
 :root { color-scheme: light dark; --bg:#f3f5f8; --surface:#fff; --ink:#142438; --muted:#566579; --line:#d9e1eb; --accent:#174d83; --accent-text:#fff; --notice:#eef3fa; --good:#176344; --bad:#a22c35; --shadow:0 12px 36px #16324f0b; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 @media (prefers-color-scheme:dark) { :root { --bg:#101923; --surface:#172431; --ink:#e5eef8; --muted:#a4b5c9; --line:#344659; --accent:#9cc9f8; --accent-text:#11263e; --notice:#1d3043; --good:#83d6aa; --bad:#ffadb5; --shadow:none; } }
 * { box-sizing:border-box; }
-
 .global-search { margin-bottom:24px; max-width:760px; }
 .search-controls { display:flex; align-items:center; gap:8px; }
 .search-controls input { flex:1; }
@@ -78,6 +77,12 @@ a { color:var(--accent); }
 }
 
 .catalog { margin-top:20px; }
+/* Related records reuse the current index selection and stay within the page. */
+.record-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#related-record-heading, #search-output button { overflow-wrap:anywhere; max-width:100%; }
+#search-output td button, #search-output li button { text-align:left; color:var(--accent); }
+#search-output li { margin-block:6px; }
+
 .table-wrap { overflow-x:auto; margin:12px 0; }
 table { border-collapse:collapse; width:100%; text-align:left; font-size:13px; }
 th, td { border-bottom:1px solid var(--line); padding:10px; vertical-align:top; overflow-wrap:anywhere; }

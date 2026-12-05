@@ -1,3 +1,4 @@
+import "./web-record-navigation.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {File} from "node:buffer";
