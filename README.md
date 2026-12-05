@@ -32,6 +32,16 @@ Use an actual reset date and exact relative key from the listing, including the 
 
 The browser also supports manifest-only collection inspection and downloadable verification and collection reports. Those reports are local observations, not signed attestations.
 
+## Validate representative historical exports
+
+Run the live smoke check against the public data lake:
+
+```sh
+python3 tools/testnet_samples.py --archive ./backups
+```
+
+It enumerates reset prefixes, excludes the newest listed reset, and selects a small export from each of the oldest and most recent remaining resets. It checks at most ten listing pages per sampled reset, caps downloads at 64 MiB and decoded output at 256 MiB per object, and fails rather than silently substituting another reset. Use a fresh archive directory for each run. The JSON report records exact source keys, declared ledger ranges, byte sizes, observed headers, capture times, and both SHA-256 digests. The hashes are computed during the same run, not independently trusted pins. This is a reproducible smoke check, not exhaustive coverage or full XDR/consensus validation. The Historical samples CI workflow performs the same live check and preserves the report in its job log without committing downloaded exports.
+
 ## Record and verify an export
 
 Use Python 3.10 or newer. First obtain an export from a verified reset-specific source. Stellar's [public Galexie data lake](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake) separates Testnet history by reset date.

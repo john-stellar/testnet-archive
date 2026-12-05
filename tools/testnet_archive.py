@@ -340,8 +340,11 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                                         ("network-passphrase", backref.PASSPHRASE),
                                         ("compression-type", "zstd")):
                     actual = headers.get("x-amz-meta-" + field)
-                    if actual is not None and actual != expected:
-                        raise ValueError("source metadata mismatch: " + field)
+                    if actual is not None:
+                        matches = (actual.lower() in ("zst", "zstd", "zstandard")
+                                   if field == "compression-type" else actual == expected)
+                        if not matches:
+                            raise ValueError("source metadata mismatch: " + field + ": " + repr(actual))
                 total = 0
                 for chunk in iter(lambda: response.read(1024 * 1024), b""):
                     total += len(chunk)
@@ -352,7 +355,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                 if total != length:
                     raise InterruptedDownload("incomplete download")
                 sync_file(destination)
-                source = {field: headers[field] for field in ("ETag", "Last-Modified", "x-amz-version-id")
+                source = {field: headers[field] for field in ("ETag", "Last-Modified", "x-amz-version-id", "x-amz-meta-compression-type")
                           if headers.get(field) is not None}
             return digest.hexdigest(), source
 
