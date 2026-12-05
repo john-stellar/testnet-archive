@@ -58,6 +58,9 @@ test("dashboard controls add and remove independent reset-qualified ranges witho
   add.fire("click");
   assert.equal(JSON.parse(output.value).length, 2);
   assert.equal(list.children.length, 2);
+  assert.equal(list.children[0].children[1].href, "/admin/imports/boundary-preview/2025-06-18/10/20");
+  assert.equal(list.children[1].children[1].href, "/admin/imports/boundary-preview/2024-12-18/10/20");
+  assert.equal(list.children[0].children[1].target, "_blank");
   list.children[0].children[0].fire("click");
   assert.equal(JSON.parse(output.value)[0].reset_date, "2024-12-18");
 });

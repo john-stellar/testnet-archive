@@ -19,3 +19,11 @@ the draft is not an authorization or availability guarantee.
 
 The dashboard permits only the exact locally shipped script using a CSP hash.
 The static public explorer and its deployment are unchanged.
+
+Each selected range links to a read-only batch-boundary expansion preview in a
+new tab, preserving the in-memory draft. The preview uses the latest completed
+source scan, selects intersecting compressed objects in that reset, and shows
+whole-batch coverage, additional ledgers outside the request, and uncovered
+requested intervals separately. It merges overlapping or adjacent intervals
+without double-counting ledgers. The preview is per range, not a combined import
+plan; inventory must be revalidated before any import. No import is started.

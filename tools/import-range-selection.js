@@ -51,6 +51,12 @@ function attachLedgerRangeSelection(root) {
       });
       item.textContent = `${label} `;
       item.append(remove);
+      const preview = root.ownerDocument.createElement("a");
+      preview.href = `/admin/imports/boundary-preview/${encodeURIComponent(range.reset_date)}/${range.first_ledger}/${range.last_ledger}`;
+      preview.target = "_blank";
+      preview.rel = "noopener";
+      preview.textContent = ` Preview whole-batch expansion for ${label} (opens in new tab)`;
+      item.append(preview);
       list.append(item);
     }
     output.value = JSON.stringify(ranges);
