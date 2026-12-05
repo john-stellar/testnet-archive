@@ -34,6 +34,17 @@
       <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
       <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
     </section>
+    <section class="panel reset-history" aria-labelledby="reset-history-title">
+      <h2 id="reset-history-title">Historical Testnet resets</h2>
+      <p class="hint">Public Galexie reset prefixes observed on <time datetime="2026-12-05">December 5, 2026</time>. Oldest to newest; spacing is not proportional to elapsed time.</p>
+      <ol class="reset-timeline" role="list">
+        <li><time datetime="2025-06-18">Jun 18, 2025</time></li>
+        <li><time datetime="2025-08-14">Aug 14, 2025</time></li>
+        <li><time datetime="2025-12-17">Dec 17, 2025</time></li>
+        <li><time datetime="2025-12-18">Dec 18, 2025</time></li>
+      </ol>
+      <p class="hint">These are observed source prefixes, not confirmed imports or a complete history of network resets. Ledger availability, coverage, and consensus authenticity are not established by this timeline. <a href="https://github.com/john-stellar/testnet-archive/blob/main/research/galexie-reset-inventory.md">View the dated source inventory</a>.</p>
+    </section>
     <aside class="notice"><strong>Know what you are verifying.</strong> A hash match establishes file integrity, not the accuracy of the recorded ledger range or consensus authenticity. Pin the manifest hash independently to detect changes to its metadata.</aside>
     <div class="workspace">
       <section class="panel">
