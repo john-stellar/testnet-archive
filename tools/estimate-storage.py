@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Estimate compressed Testnet archive storage from public object listings."""
+"""Estimate Testnet archive storage from listings and optional verified samples."""
 
 import argparse
+from contextlib import closing
 from datetime import datetime, timezone
 import http.client
 import json
+from pathlib import Path
+import sqlite3
+import tempfile
 import sys
 import xml.etree.ElementTree as ET
 
@@ -31,21 +35,119 @@ def entries(page_reader, reset=None, *, attempts=3):
         seen_tokens.add(token)
 
 
-def estimate(page_reader, *, attempts=3):
+def sample_strata(batches, count):
+    """Partition by ledger order, then choose the median compressed size in each."""
+    ordered = sorted(batches, key=lambda row: (row["first"], row["last"], row["key"]))
+    count = min(count, len(ordered))
+    for index in range(count):
+        group = ordered[index * len(ordered) // count:(index + 1) * len(ordered) // count]
+        by_size = sorted(group, key=lambda row: (row["size_bytes"], row["key"]))
+        yield group, by_size[len(by_size) // 2]
+
+
+def scaled_bytes(total, measured, sampled):
+    # Integer ceiling preserves precision even for very large archives.
+    return (total * measured + sampled - 1) // sampled
+
+
+def sample_estimate(reset, batches, sample_reader, count, attempts):
+    samples = []
+    for group, batch in sample_strata(batches, count):
+        observed = sample_reader(reset, batch, attempts=attempts)
+        compressed = batch["size_bytes"]
+        if observed["compressed_bytes"] != compressed:
+            raise ValueError("sample compressed size differs from listing")
+        for field in ("decoded_bytes", "database_bytes"):
+            if type(observed[field]) is not int or observed[field] <= 0:
+                raise ValueError("invalid measured sample size: " + field)
+        population = sum(row["size_bytes"] for row in group)
+        samples.append({
+            **observed, "key": batch["key"], "first": batch["first"], "last": batch["last"],
+            "stratum_objects": len(group), "stratum_compressed_bytes": population,
+            "estimated_decoded_bytes": scaled_bytes(population, observed["decoded_bytes"], compressed),
+            "estimated_database_bytes": scaled_bytes(population, observed["database_bytes"], compressed),
+        })
+    return {
+        "samples": samples,
+        "estimated_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in samples),
+        "estimated_database_bytes": sum(row["estimated_database_bytes"] for row in samples),
+    }
+
+
+def measure_database(artifact, reset, first, last, max_decoded_bytes, database):
+    """Measure a concrete SQLite ledger-XDR and transaction-hash lookup model."""
+    from testnet_archive import verify_sequences
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript("""
+            CREATE TABLE ledgers (
+                reset_date TEXT NOT NULL, sequence INTEGER NOT NULL, xdr BLOB NOT NULL,
+                PRIMARY KEY (reset_date, sequence)
+            );
+            CREATE TABLE transactions (
+                hash BLOB NOT NULL, reset_date TEXT NOT NULL, sequence INTEGER NOT NULL
+            );
+            CREATE INDEX transactions_hash ON transactions(hash);
+        """)
+
+        def insert(record):
+            arm = {0: record.v0, 1: record.v1, 2: record.v2}[record.v]
+            sequence = arm.ledger_header.header.ledger_seq.uint32
+            connection.execute("INSERT INTO ledgers VALUES (?, ?, ?)",
+                               (reset, sequence, record.to_xdr_bytes()))
+            connection.executemany("INSERT INTO transactions VALUES (?, ?, ?)",
+                                   ((tx.result.transaction_hash.hash, reset, sequence)
+                                    for tx in arm.tx_processing))
+
+        decoded = verify_sequences(artifact, first, last, max_decoded_bytes, on_record=insert)
+        connection.commit()
+        pages = connection.execute("PRAGMA page_count").fetchone()[0]
+        page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+        return {"decoded_bytes": decoded, "database_bytes": pages * page_size,
+                "ledger_count": last - first + 1,
+                "transaction_count": connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]}
+
+
+def measure_sample(reset, batch, *, attempts, max_compressed_bytes, max_decoded_bytes):
+    from testnet_archive import collect
+
+    if batch["size_bytes"] > max_compressed_bytes:
+        raise ValueError(f"representative sample exceeds compressed limit: {reset}/{batch['key']}")
+    with tempfile.TemporaryDirectory(prefix="archive-storage-") as folder:
+        root = Path(folder)
+        collected = collect(reset, batch["key"], root / "archive", batch["size_bytes"],
+                            attempts=attempts, max_decoded_bytes=max_decoded_bytes)
+        artifact = Path(collected["artifact"])
+        measured = measure_database(artifact, reset, batch["first"], batch["last"],
+                                    max_decoded_bytes, root / "sample.sqlite")
+        if measured["decoded_bytes"] != collected["decoded_size_bytes"]:
+            raise ValueError("sample decoded size changed during verification")
+        return {**measured, "compressed_bytes": artifact.stat().st_size,
+                "artifact_sha256": collected["artifact_sha256"]}
+
+
+def estimate(page_reader, *, attempts=3, sample_reader=None, samples_per_reset=3):
+    if type(samples_per_reset) is not int or not 1 <= samples_per_reset <= 100:
+        raise ValueError("samples per reset must be between 1 and 100")
     started = datetime.now(timezone.utc).isoformat()
     resets = []
     for row in entries(page_reader, attempts=attempts):
         reset = row["reset_date"]
         count = total = 0
+        batches = []
         for batch in entries(page_reader, reset, attempts=attempts):
             size = batch["size_bytes"]
             if type(size) is not int or size <= 0:
                 raise ValueError("invalid listed object size")
             total += size
             count += 1
-        resets.append({"reset_date": reset, "object_count": count,
-                       "compressed_bytes": total})
-    return {
+            if sample_reader is not None:
+                batches.append(batch)
+        summary = {"reset_date": reset, "object_count": count, "compressed_bytes": total}
+        if sample_reader is not None:
+            summary.update(sample_estimate(reset, batches, sample_reader, samples_per_reset, attempts))
+        resets.append(summary)
+    report = {
         "started_at_utc": started,
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
         "resets": sorted(resets, key=lambda row: row["reset_date"]),
@@ -54,6 +156,15 @@ def estimate(page_reader, *, attempts=3):
         "scope": "Listed compressed Galexie batch objects only; excludes missing history, "
                  "manifests, filesystem overhead, and decoded data. Not an atomic snapshot.",
     }
+    if sample_reader is not None:
+        report.update({
+            "estimated_total_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in resets),
+            "estimated_total_database_bytes": sum(row["estimated_database_bytes"] for row in resets),
+            "sample_method": "Equal object-count chronological strata per reset; median compressed-size object per stratum; scale measured bytes by stratum compressed bytes.",
+            "database_model": "SQLite raw ledger XDR, reset-qualified ledger primary key, and indexed transaction hashes. Independent sample databases include page and schema overhead.",
+            "sample_scope": "Estimates cover listed objects only, including overlaps; no missing history, additional indexes, staging, WAL, replicas, or growth. Not statistical confidence bounds.",
+        })
+    return report
 
 
 def main():
@@ -61,10 +172,23 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attempts", type=int, choices=range(1, 9), default=3)
+    parser.add_argument("--sample", action="store_true", help="Measure representative decoded and SQLite storage")
+    parser.add_argument("--samples-per-reset", type=int, choices=range(1, 101), default=3)
+    parser.add_argument("--max-compressed-bytes", type=int, default=256 * 1024**2)
+    parser.add_argument("--max-decoded-bytes", type=int, default=1024**3)
     args = parser.parse_args()
+    if args.max_compressed_bytes <= 0 or args.max_decoded_bytes < 12:
+        parser.error("invalid sample byte limits")
+    sampler = None
+    if args.sample:
+        def sampler(reset, batch, *, attempts):
+            return measure_sample(reset, batch, attempts=attempts,
+                                  max_compressed_bytes=args.max_compressed_bytes,
+                                  max_decoded_bytes=args.max_decoded_bytes)
     try:
-        report = estimate(list_page, attempts=args.attempts)
-    except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException) as exc:
+        report = estimate(list_page, attempts=args.attempts, sample_reader=sampler,
+                          samples_per_reset=args.samples_per_reset)
+    except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException, sqlite3.Error) as exc:
         parser.exit(1, f"error: {exc}\n")
     print(json.dumps(report, indent=2))
 
