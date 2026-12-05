@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Contracts · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html" aria-current="page">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
+    <section class="intro">
+      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
+      <h1>Contracts</h1>
+      <p>Explore Soroban contract history within individual Testnet resets.</p>
+    </section>
+    <section class="panel">
+      <h2>Historical contracts index unavailable</h2>
+      <p>Hosted contract invocations and events are not available. Newly generated local indexes can find ledger references to contract addresses using the global search above. This is an unavailable data source, not a zero-result search. No live Testnet data is substituted for historical records.</p>
+      <p>Find the originating <a href="ledgers.html">ledger</a> or <a href="transactions.html">transaction</a> if its identifier is known, and use <a href="downloads.html">historical downloads</a> to obtain the original reset-qualified export for offline analysis.</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>

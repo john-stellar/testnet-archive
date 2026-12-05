@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Resets · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
+  <script type="module" src="reset-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html" aria-current="page">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
+    <section class="intro">
+      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
+      <h1>Resets</h1>
+      <p>Explore Testnet history by reset date; ledger sequences can repeat across resets.</p>
+    </section>
+    <section class="panel">
+      <h2>Imported resets</h2>
+      <p id="imported-reset-status" role="status">Loading archive catalog…</p>
+      <ul id="imported-reset-list"></ul>
+    </section>
+    <section class="panel catalog">
+      <h2>Observed public source prefixes</h2>
+      <p>Documented on December 5, 2026. These are observed public Galexie prefixes, not imported resets or proof of complete coverage.</p>
+      <ul>
+        <li><time datetime="2025-06-18">2025-06-18</time></li>
+        <li><time datetime="2025-08-14">2025-08-14</time></li>
+        <li><time datetime="2025-12-17">2025-12-17</time></li>
+        <li><time datetime="2025-12-18">2025-12-18</time></li>
+      </ul>
+      <p><a href="https://github.com/john-stellar/testnet-archive/blob/main/research/galexie-reset-inventory.md">Dated source inventory and refresh instructions</a></p>
+      <p><a href="coverage.html">View imported ledger coverage</a> · <a href="local.html#catalog">Inspect coverage in local manifests</a> or <a href="downloads.html">find reset-qualified downloads</a>.</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>
