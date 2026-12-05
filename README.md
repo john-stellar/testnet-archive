@@ -35,6 +35,20 @@ Use an actual reset date and exact relative key from the listing, including the 
 
 The browser also supports manifest-only collection inspection and downloadable verification and collection reports. Those reports are local observations, not signed attestations.
 
+### Persistent storage paths
+
+A collected object has one stable location relative to the chosen archive root:
+
+```text
+<reset-date>/<partition-if-present>/<batch-filename>.backup/
+    <batch-filename>
+    <batch-filename>.backref.json
+```
+
+Retain the exact source partition, filename, and compression suffix. A different reset has a separate directory even when its ledger numbers and object key are identical. Never reuse a published backup directory for a new download; the collector refuses existing destinations before requesting the object. The audit checks collected manifests against their reset directory, exact public source key, filename, and declared key range, and excludes misplaced or relabelled backups from coverage. Loose manually captured manifests from other sources remain supported by the byte audit.
+
+This is a local append-only publication convention, not filesystem-enforced write-once storage or remote object locking. Keep the archive under your control and retain independent digest pins; moving, modifying, or deleting files outside the collector is still possible.
+
 ## Validate representative historical exports
 
 Run the live smoke check against the public data lake:
