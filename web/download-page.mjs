@@ -6,6 +6,7 @@ function clear() {
   el("source-download").removeAttribute("href");
   el("share-download").removeAttribute("href");
   el("share-url").value = "";
+  el("download-status").className = "status";
   el("download-status").textContent = "";
 }
 function show(record) {
@@ -16,11 +17,16 @@ function show(record) {
   el("share-download").href = shareDownload(location.href, record.reset, record.key);
   el("share-url").value = el("share-download").href;
   el("download-result").hidden = false;
+  el("download-status").className = "status success";
+  el("download-status").textContent = "Download links ready.";
 }
 function attempt(action) {
   clear();
   try { const record = action(); if (record) show(record); }
-  catch (error) { el("download-status").textContent = error.message; }
+  catch (error) {
+    el("download-status").className = "status error";
+    el("download-status").textContent = error.message;
+  }
 }
 el("download-form").addEventListener("input", clear);
 el("download-form").addEventListener("submit", event => {
