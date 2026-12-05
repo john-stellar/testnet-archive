@@ -10,10 +10,12 @@ if __package__:
     from .admin_imports import imports_dashboard
     from .import_time_range import time_range_page, TIME_ROUTE
     from .authorization import require_administrator
+    from .csrf import ORIGIN_ENV, protect_csrf
 else:
     from admin_imports import imports_dashboard
     from import_time_range import time_range_page, TIME_ROUTE
     from authorization import require_administrator
+    from csrf import ORIGIN_ENV, protect_csrf
 
 
 DIGEST_ENV = "TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256"
@@ -34,7 +36,7 @@ def _json_response(start_response, status, payload, extra=()):
     return [body]
 
 
-def protect_admin(application, token_sha256, *, allow_time_query=False):
+def protect_admin(application, token_sha256, *, trusted_origin=None, allow_time_query=False):
     """Authenticate every request before calling an administrator-only app.
 
     Configuration is a lowercase SHA-256 digest of a randomly generated
@@ -44,6 +46,7 @@ def protect_admin(application, token_sha256, *, allow_time_query=False):
     if not isinstance(token_sha256, str) or not _HEX.fullmatch(token_sha256):
         raise ValueError("Administrator token digest must be 64 lowercase hex characters")
     expected = bytes.fromhex(token_sha256)
+    guarded = protect_csrf(application, trusted_origin, allow_verified_bearer=True)
 
     def authenticated(environ, start_response):
         if environ.get("wsgi.url_scheme") != "https":
@@ -76,7 +79,7 @@ def protect_admin(application, token_sha256, *, allow_time_query=False):
             headers.append(("Cache-Control", "no-store"))
             return start_response(status, headers, exc_info)
 
-        return application(trusted, no_store)
+        return guarded(trusted, no_store)
 
     return authenticated
 
@@ -122,4 +125,5 @@ def create_app(environ=None, *, import_application=None):
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
     return protect_admin(authorized_routes, settings.get(DIGEST_ENV),
+                         trusted_origin=settings.get(ORIGIN_ENV),
                          allow_time_query=import_application is None)

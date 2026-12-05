@@ -121,3 +121,43 @@ class AdminAuthenticationTest(unittest.TestCase):
                          "401 Unauthorized")
         self.assertEqual(request(app, HTTP_AUTHORIZATION="Bearer " + new_token)["status"],
                          "200 OK")
+
+    def test_csrf_is_enforced_inside_authentication_boundary(self):
+        origin = "https://admin.example.test"
+        calls = []
+
+        def handler(environ, start_response):
+            calls.append(environ["REMOTE_USER"])
+            start_response("200 OK", [("Content-Type", "text/plain")])
+            return [b"ok"]
+
+        app = admin_auth.protect_admin(handler, DIGEST, trusted_origin=origin)
+        auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN, "REQUEST_METHOD": "POST"}
+        self.assertEqual(request(app, REQUEST_METHOD="POST", REMOTE_USER="administrator",
+                                 AUTH_TYPE="Bearer")["status"], "401 Unauthorized")
+        self.assertEqual(request(app, **auth, HTTP_ORIGIN="https://evil.test",
+                                 HTTP_X_CSRF_PROTECTION="1")["status"], "403 Forbidden")
+        self.assertEqual(request(app, **auth, HTTP_COOKIE="session=synthetic")["status"],
+                         "403 Forbidden")
+        self.assertEqual(request(app, **auth, HTTP_ORIGIN=origin)["status"], "403 Forbidden")
+        self.assertEqual(calls, [])
+        self.assertEqual(request(app, **auth, HTTP_ORIGIN=origin,
+                                 HTTP_X_CSRF_PROTECTION="1")["status"], "200 OK")
+        self.assertEqual(request(app, **auth)["status"], "200 OK")
+        self.assertEqual(calls, ["administrator", "administrator"])
+
+        configured = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+                                            admin_auth.ACCOUNTS_ENV: "administrator",
+                                            admin_auth.ORIGIN_ENV: origin})
+        self.assertEqual(request(configured, **auth, HTTP_ORIGIN=origin)["status"],
+                         "403 Forbidden")
+        self.assertEqual(request(configured, **auth, HTTP_ORIGIN=origin,
+                                 HTTP_X_CSRF_PROTECTION="1")["status"], "405 Method Not Allowed")
+        denied = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+                                        admin_auth.ACCOUNTS_ENV: "other-account",
+                                        admin_auth.ORIGIN_ENV: origin})
+        self.assertEqual(request(denied, **auth, HTTP_ORIGIN=origin,
+                                 HTTP_X_CSRF_PROTECTION="1")["status"], "403 Forbidden")
+        with self.assertRaises(ValueError):
+            admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+                                   admin_auth.ORIGIN_ENV: "*"})
