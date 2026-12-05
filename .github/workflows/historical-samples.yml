@@ -7,6 +7,10 @@ on:
       - 'tools/testnet_backref.py'
       - 'tools/testnet_samples.py'
       - 'tests/test_testnet_samples.py'
+      - 'tests/live_historical_regression.py'
+      - 'tools/verify_ledger_records.py'
+      - 'tools/ledger_header_hash.py'
+      - 'tools/ledger_chain.py'
       - 'requirements.txt'
       - '.github/workflows/historical-samples.yml'
   workflow_dispatch:
@@ -26,3 +30,5 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Download and validate historical exports
         run: python tools/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
+      - name: Run pinned historical ledger regressions
+        run: python tests/live_historical_regression.py -v
