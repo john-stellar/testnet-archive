@@ -72,6 +72,12 @@ a { color:var(--accent); }
 }
 
 .catalog { margin-top:20px; }
+/* Related records reuse the current index selection and stay within the page. */
+.record-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#related-record-heading, #search-output button { overflow-wrap:anywhere; max-width:100%; }
+#search-output td button, #search-output li button { text-align:left; color:var(--accent); }
+#search-output li { margin-block:6px; }
+
 .table-wrap { overflow-x:auto; margin:12px 0; }
 table { border-collapse:collapse; width:100%; text-align:left; font-size:13px; }
 th, td { border-bottom:1px solid var(--line); padding:10px; vertical-align:top; overflow-wrap:anywhere; }
@@ -91,8 +97,5 @@ th { color:var(--muted); font-weight:650; }
   .reset-timeline li::before { top:4px; left:-7px; }
 }
 
-/* Related records reuse the current index selection and stay within the page. */
-.record-actions { display:flex; flex-wrap:wrap; gap:8px; }
-#related-record-heading, #search-output button { overflow-wrap:anywhere; max-width:100%; }
-#search-output td button, #search-output li button { text-align:left; color:var(--accent); }
-#search-output li { margin-block:6px; }
+.archive-actions { margin-top:20px; }
+.reset-history { margin-top:20px; }
