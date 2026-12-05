@@ -14,7 +14,11 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The homepage requests only its same-origin archive timestamp summary; local verification tools do not transmit selected files. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog and timestamp summary; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+
+### Archived reset count
+
+The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The initial catalog is empty because this deployment does not yet host imported history. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
 
 ### Publish archived ledger timestamps
 
@@ -25,7 +29,7 @@ python3 tools/testnet_archive.py timestamps ./backups > archive-timestamps.json.
   mv archive-timestamps.json.tmp web/archive-timestamps.json
 ```
 
-Deploy the resulting `archive-timestamps.json` alongside the homepage as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
+Deploy the resulting `archive-timestamps.json` alongside the homepage alongside the public archive catalog as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
 
 ### Search archived ledgers and transactions
 
@@ -182,7 +186,7 @@ The manifest digest binds its exact serialized bytes, including provenance metad
 ```sh
 python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
-node --test tests/web-manifest.test.mjs
+node --test tests/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.
