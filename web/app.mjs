@@ -1,6 +1,8 @@
+import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {capture, verify, inspectRecord} from "./manifest.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
 const el = id => document.getElementById(id);
+prepareResultTables();
 let downloadRecord = null;
 let verifyRecord = null;
 let catalogRecord = null;
@@ -21,6 +23,7 @@ for (const id of ["capture", "verify", "catalog"]) el(id).addEventListener("inpu
 async function run(id, action) {
   if (busy) return;
   busy = true;
+  const previousFocus = document.activeElement;
   clear(id);
   for (const fieldset of document.querySelectorAll("fieldset")) fieldset.disabled = true;
   for (const button of document.querySelectorAll(".result button")) button.disabled = true;
@@ -31,6 +34,7 @@ async function run(id, action) {
     busy = false;
     for (const fieldset of document.querySelectorAll("fieldset")) fieldset.disabled = false;
     for (const button of document.querySelectorAll(".result button")) button.disabled = false;
+    restoreFormFocus(previousFocus, el(id));
   }
 }
 el("capture").addEventListener("submit", event => {
@@ -75,11 +79,15 @@ el("download").addEventListener("click", () => {
   a.href = url; a.download = downloadRecord.manifest.artifact_name + ".backref.json";
   a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-for (const button of document.querySelectorAll("[data-copy]")) button.addEventListener("click", async () => {
-  const field = el(button.dataset.copy);
-  try { await navigator.clipboard.writeText(field.value); status("capture", "Hash copied.", "success"); }
-  catch { field.focus(); field.select(); status("capture", "Clipboard unavailable. Copy the selected hash manually."); }
-});
+for (const button of document.querySelectorAll("[data-copy]")) {
+  const label = document.querySelector(`label[for="${button.dataset.copy}"]`);
+  if (label) button.setAttribute("aria-label", "Copy " + label.textContent);
+  button.addEventListener("click", async () => {
+    const field = el(button.dataset.copy);
+    try { await navigator.clipboard.writeText(field.value); status("capture", "Hash copied.", "success"); }
+    catch { field.focus(); field.select(); status("capture", "Clipboard unavailable. Copy the selected hash manually."); }
+  });
+}
 
 function saveJson(record, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));

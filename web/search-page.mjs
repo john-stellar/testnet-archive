@@ -1,3 +1,4 @@
+import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, searchIndexes, MAX_TOTAL_BYTES} from "./search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 
@@ -8,6 +9,7 @@ const status = document.getElementById("search-status");
 const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
+prepareResultTables();
 const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
@@ -21,6 +23,7 @@ query.addEventListener("input", clear);
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  const previousFocus = document.activeElement;
   clear();
   const fieldset = form.querySelector("fieldset");
   fieldset.disabled = true;
@@ -63,5 +66,6 @@ form.addEventListener("submit", async event => {
     status.textContent = error.message || "Unable to search indexes.";
   } finally {
     fieldset.disabled = false;
+    restoreFormFocus(previousFocus, form);
   }
 });
