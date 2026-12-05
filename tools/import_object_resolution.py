@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from datetime import date
+from decimal import Decimal, localcontext
 import json
 from pathlib import Path
 import sqlite3
@@ -13,6 +14,48 @@ MAX_LEDGER = 2**32 - 1
 MAX_RANGES = 100
 MAX_OBJECTS = 2000
 MAX_QUERY = 32768
+
+
+# Illustrative storage-only USD rates from research/durable-object-storage.md.
+# Keep the date and billing units explicit; these are not live provider quotes.
+STORAGE_RATE_DATE = "2026-12-05"
+STORAGE_RATES = (
+    ("Backblaze B2", 10**12, "6.95"),
+    ("Cloudflare R2 Standard", 10**9, "0.015"),
+    ("Cloudflare R2 Infrequent Access", 10**9, "0.010"),
+    ("AWS S3 Glacier Deep Archive", 2**30, "0.00099"),
+    ("Google Cloud Storage Archive (Iowa)", 2**30, "0.0012"),
+)
+
+
+def recurring_storage_cost(objects):
+    """Price one full copy of the resolved compressed objects for constant capacity."""
+    size = sum(row["size_bytes"] for row in objects)
+    scenarios = []
+    with localcontext() as context:
+        context.prec = 50
+        for provider, unit_bytes, rate in STORAGE_RATES:
+            monthly = Decimal(size) * Decimal(rate) / Decimal(unit_bytes)
+            scenarios.append({
+                "provider": provider,
+                "billing_unit_bytes": unit_bytes,
+                "usd_per_unit_month": rate,
+                "monthly_usd": format(monthly, ".6f"),
+                "annual_usd": format(monthly * 12, ".6f"),
+            })
+    return {
+        "compressed_bytes": size,
+        "object_count": len(objects),
+        "currency": "USD",
+        "rates_as_of": STORAGE_RATE_DATE,
+        "scenarios": scenarios,
+        "scope": "One full copy of listed compressed objects, constant capacity, "
+                 "storage only; illustrative gross rates, not a bill or live quote. "
+                 "Excludes missing history, manifests, free allowances, requests, "
+                 "retrieval, transfer, replication, minimum-duration and metadata "
+                 "charges, taxes, growth, and provider billing rounding. "
+                 "Amounts rounded to six decimal places; annual uses unrounded monthly cost.",
+    }
 
 
 def unique_fields(pairs):
@@ -102,6 +145,7 @@ def resolve_objects(database, ranges):
             if cursor <= last:
                 missing.append(range_row(reset, cursor, last))
         return {
+            "recurring_storage_cost": recurring_storage_cost(list(selected.values())),
             "scan_id": scan[0],
             "ranges": [range_row(*row) for row in ranges],
             "objects": sorted(selected.values(), key=lambda row: (

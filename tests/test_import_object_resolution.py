@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from unittest.mock import patch
 
 from test_admin_auth import DIGEST, TOKEN, admin_auth, request
-from import_object_resolution import RESOLVE_ROUTE, SOURCE
+from import_object_resolution import RESOLVE_ROUTE, SOURCE, recurring_storage_cost
 
 
 def interval(reset, first, last):
@@ -58,6 +58,9 @@ class ImportObjectResolutionTests(unittest.TestCase):
         self.assertEqual(plan["scan_id"], 2)
         self.assertEqual([o["object_key"].rsplit("/", 1)[1] for o in plan["objects"]], ["a", "b", "c", "a"])
         self.assertEqual(plan["missing_ranges"], [interval(self.reset, 16, 19)])
+        costs = plan["recurring_storage_cost"]
+        self.assertEqual(costs["compressed_bytes"], 400)
+        self.assertEqual(costs["object_count"], 4)
         self.assertEqual(plan["ranges"], [interval(self.reset, 5, 10), interval(self.reset, 12, 25),
                                          interval(self.other, 2, 2)])
         self.assertEqual(self.db.read_bytes(), before)
@@ -85,7 +88,11 @@ class ImportObjectResolutionTests(unittest.TestCase):
     def test_unavailable_and_empty_scan_distinct(self):
         with sqlite3.connect(self.db) as c:
             c.execute("DELETE FROM source_objects")
-        self.assertEqual(json.loads(self.page()["body"])["missing_ranges"], [interval(self.reset, 5, 25)])
+        plan = json.loads(self.page()["body"])
+        self.assertEqual(plan["missing_ranges"], [interval(self.reset, 5, 25)])
+        self.assertEqual(plan["recurring_storage_cost"]["compressed_bytes"], 0)
+        self.assertTrue(all(row["monthly_usd"] == "0.000000" for row in
+                            plan["recurring_storage_cost"]["scenarios"]))
         with sqlite3.connect(self.db) as c:
             c.execute("DELETE FROM source_scans")
         self.assertEqual(self.page()["status"], "503 Service Unavailable")
@@ -94,3 +101,28 @@ class ImportObjectResolutionTests(unittest.TestCase):
         self.assertEqual(result["status"], "503 Service Unavailable")
         self.assertNotIn(str(self.db).encode(), result["body"])
         self.assertFalse(self.db.exists())
+
+
+class RecurringStorageCostTests(unittest.TestCase):
+    def test_decimal_units_and_annual_cost(self):
+        result = recurring_storage_cost([{"size_bytes": 10**12}])
+        rows = {row["provider"]: row for row in result["scenarios"]}
+        self.assertEqual(result["currency"], "USD")
+        self.assertEqual(result["rates_as_of"], "2026-12-05")
+        self.assertEqual(rows["Backblaze B2"]["monthly_usd"], "6.950000")
+        self.assertEqual(rows["Backblaze B2"]["annual_usd"], "83.400000")
+        self.assertEqual(rows["Cloudflare R2 Standard"]["monthly_usd"], "15.000000")
+        self.assertEqual(rows["Cloudflare R2 Infrequent Access"]["annual_usd"], "120.000000")
+        self.assertEqual(rows["AWS S3 Glacier Deep Archive"]["billing_unit_bytes"], 2**30)
+        self.assertEqual(rows["AWS S3 Glacier Deep Archive"]["monthly_usd"], "0.922009")
+        self.assertEqual(rows["Google Cloud Storage Archive (Iowa)"]["monthly_usd"], "1.117587")
+
+    def test_binary_units_and_subcent_annual_cost(self):
+        result = recurring_storage_cost([{"size_bytes": 2**30}])
+        rows = {row["provider"]: row for row in result["scenarios"]}
+        self.assertEqual(rows["AWS S3 Glacier Deep Archive"]["monthly_usd"], "0.000990")
+        self.assertEqual(rows["AWS S3 Glacier Deep Archive"]["annual_usd"], "0.011880")
+        self.assertEqual(rows["Google Cloud Storage Archive (Iowa)"]["annual_usd"], "0.014400")
+        tiny = recurring_storage_cost([{"size_bytes": 1000}])["scenarios"][1]
+        self.assertEqual(tiny["monthly_usd"], "0.000000")
+        self.assertEqual(tiny["annual_usd"], "0.000000")
