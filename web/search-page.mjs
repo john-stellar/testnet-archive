@@ -41,7 +41,7 @@ form.addEventListener("submit", async event => {
     for (const match of matches) {
       const tr = document.createElement("tr");
       for (const value of [match.reset, match.sequence, match.hash || "—",
-        match.transactions, match.source, match.digest]) {
+        match.transactions, match.source, match.digest, match.verification]) {
         const td = document.createElement("td");
         td.textContent = value;
         tr.append(td);

@@ -115,3 +115,24 @@ export async function verify(file, manifestFile, artifactPin = "", manifestPin =
   const artifactPinned = checkPin(artifactPin, artifactHash, "Independent artifact hash");
   return {manifest, manifestHash, artifactHash, metadataPinned, artifactPinned};
 }
+
+/** Inspect a catalog record and, if an unambiguous local export is selected, check its bytes. */
+export async function inspectRecord(manifestFile, artifacts = []) {
+  let item;
+  try {
+    item = await inspect(manifestFile);
+  } catch (error) {
+    return {name:manifestFile.name, status:"Invalid", error:error.message,
+      verification:"Not checked — invalid manifest"};
+  }
+  const row = {name:manifestFile.name, status:"Metadata format valid", ...item};
+  const matches = artifacts.filter(file => file.name === item.manifest.artifact_name);
+  if (!matches.length) return {...row, verification:"Not checked — no matching export"};
+  if (matches.length !== 1) return {...row, verification:"Not checked — ambiguous export name"};
+  try {
+    const result = await verify(matches[0], manifestFile);
+    return {...row, ...result, verification:"SHA-256 matches manifest — unpinned"};
+  } catch (error) {
+    return {...row, verification:"Verification failed", verification_error:error.message};
+  }
+}

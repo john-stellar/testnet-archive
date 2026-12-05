@@ -186,3 +186,49 @@ test("historical download page is linked from the browser workspace", () => {
   assert.match(page, /connect-src 'none'/);
   assert.match(page, /Availability is not guaranteed/);
 });
+
+import {inspectRecord} from "../web/manifest.mjs";
+
+test("catalog reports actual byte integrity separately from metadata and independent pins", async () => {
+  const record = await make();
+  const manifest = asFile(record.json);
+  const unchecked = await inspectRecord(manifest);
+  assert.equal(unchecked.verification, "Not checked — no matching export");
+  assert.equal(unchecked.metadataPinned, false);
+  assert.equal((await inspectRecord(manifest, [new File(["abc"], "other")])).verification,
+    "Not checked — no matching export");
+  assert.equal((await inspectRecord(manifest, [artifact, artifact])).verification,
+    "Not checked — ambiguous export name");
+  const matched = await inspectRecord(manifest, [artifact]);
+  assert.equal(matched.verification, "SHA-256 matches manifest — unpinned");
+  assert.equal(matched.artifactHash, record.manifest.artifact_sha256);
+  assert.equal(matched.artifactPinned, false);
+  assert.equal(matched.metadataPinned, false);
+  for (const bytes of ["abd", "ab"]) {
+    const failed = await inspectRecord(manifest, [new File([bytes], artifact.name)]);
+    assert.equal(failed.verification, "Verification failed");
+    assert.match(failed.verification_error, /differs/);
+    assert.equal(failed.status, "Metadata format valid");
+    assert.deepEqual(failed.manifest, record.manifest);
+    assert.equal(Object.hasOwn(failed, "artifactHash"), false);
+  }
+  const invalid = await inspectRecord(asFile("{}"), [artifact]);
+  assert.equal(invalid.verification, "Not checked — invalid manifest");
+  assert.equal(Object.hasOwn(invalid, "manifest"), false);
+});
+
+test("search results never infer cryptographic verification from a recorded digest", () => {
+  const [match] = searchIndexes([searchIndex("2026-08-14")], txHash);
+  assert.equal(match.verification, "Not checked — index only");
+  assert.equal(match.digest, "cd".repeat(32));
+});
+
+test("browser presents verification scope in catalog and search tables", () => {
+  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const search = readFileSync(new URL("../web/search.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../web/app.mjs", import.meta.url), "utf8");
+  assert.match(index, /id="catalog-artifacts"/);
+  assert.match(index, /<th>Artifact byte integrity<\/th><th>Independent pins<\/th><th>Consensus authenticity<\/th>/);
+  assert.match(app, /await inspectRecord\(file, artifacts\)/);
+  assert.match(search, /<th>Cryptographic verification<\/th>/);
+});

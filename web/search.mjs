@@ -52,7 +52,8 @@ export function searchIndexes(indexes, query) {
         matches.push({
           reset: index.reset_date, sequence: ledger.sequence,
           hash: parsed.hash || "", transactions: ledger.transaction_hashes.length,
-          source: index.source_uri, digest: index.artifact_sha256
+          source: index.source_uri, digest: index.artifact_sha256,
+          verification: "Not checked — index only"
         });
       }
     }

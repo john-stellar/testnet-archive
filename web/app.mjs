@@ -1,4 +1,4 @@
-import {capture, verify, inspect} from "./manifest.mjs";
+import {capture, verify, inspectRecord} from "./manifest.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
 const el = id => document.getElementById(id);
 let downloadRecord = null;
@@ -95,15 +95,12 @@ el("catalog").addEventListener("submit", event => {
   run("catalog", async () => {
     const files = Array.from(el("catalog-files").files);
     if (files.length > 100) throw new Error("Select at most 100 manifests.");
+    const artifacts = Array.from(el("catalog-artifacts").files);
+    if (artifacts.length > 100) throw new Error("Select at most 100 exports.");
     const rows = [];
     for (const file of files) {
       status("catalog", "Inspecting " + (rows.length + 1) + " of " + files.length + "…");
-      try {
-        const item = await inspect(file);
-        rows.push({name:file.name, status:"Metadata format valid", ...item});
-      } catch (error) {
-        rows.push({name:file.name, status:"Invalid", error:error.message});
-      }
+      rows.push(await inspectRecord(file, artifacts));
     }
     const valid = rows.filter(row => row.manifest);
     const resets = resetCoverage(rows);
@@ -129,15 +126,17 @@ el("catalog").addEventListener("submit", event => {
       const tr = document.createElement("tr");
       const m = row.manifest;
       for (const value of [row.name, m?.reset_date || "—",
-        m ? m.ledger_range.first + " – " + m.ledger_range.last : "—", row.error || row.status]) {
+        m ? m.ledger_range.first + " – " + m.ledger_range.last : "—", row.error || row.status,
+        row.verification_error ? row.verification + ": " + row.verification_error : row.verification,
+        "Not checked", "Not checked"]) {
         const td = document.createElement("td"); td.textContent = value; tr.append(td);
       }
       return tr;
     }));
     catalogRecord = {schema:"stellar-testnet-catalog-v1", inspected_at_utc:new Date().toISOString(),
-      scope:"Metadata format only; no artifact or consensus verification.", rows, resets};
+      scope:"Metadata format and optional unpinned artifact byte integrity only; no ledger decoding or consensus verification.", rows, resets};
     el("catalog-output").hidden = false;
-    status("catalog", "Inspection complete. No backup bytes were checked.");
+    status("catalog", "Inspection complete. See each record for its byte-integrity result; independent pins and consensus were not checked.");
   });
 });
 el("catalog-download").addEventListener("click", () => {
