@@ -11,60 +11,12 @@ from pathlib import Path
 import testnet_archive as archive
 import testnet_backref as backref
 
-SOURCE = archive.BUCKET + "/" + archive.PREFIX
-
-
-def index(snapshot):
-    """Validate the snapshot and index by reset and exact relative object key."""
-    if (not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1
-            or snapshot.get("source") != SOURCE
-            or not isinstance(snapshot.get("resets"), dict)):
-        raise ValueError("invalid discovery snapshot")
-    result = {}
-    for reset, entries in snapshot["resets"].items():
-        backref.validate_reset_date(reset)
-        if not isinstance(entries, list):
-            raise ValueError("invalid snapshot batch list")
-        for entry in entries:
-            if not isinstance(entry, dict):
-                raise ValueError("invalid snapshot batch")
-            key = entry.get("key")
-            _, first, last = archive.object_key(reset, key)
-            size = entry.get("size_bytes")
-            if (type(size) is not int or size <= 0
-                    or type(entry.get("first")) is not int
-                    or type(entry.get("last")) is not int
-                    or (entry["first"], entry["last"]) != (first, last)):
-                raise ValueError("invalid snapshot batch metadata")
-            identity = (reset, key)
-            if identity in result:
-                raise ValueError("duplicate snapshot batch")
-            result[identity] = dict(reset_date=reset, key=key, first=first,
-                                    last=last, size_bytes=size)
-    return result
+from datalake_discovery import SOURCE, snapshot_index as index, discover as discover_batches
 
 
 def discover(previous=None, **options):
-    """Scan every reset and page; never infer publication from ledger numbers."""
-    old = index(previous) if previous is not None else {}
-    inventory = archive.inventory(**options)
-    snapshot = {
-        "schema_version": 1,
-        "source": SOURCE,
-        "resets": {date: row["batches"] for date, row in inventory["resets"].items()},
-    }
-    current = index(snapshot)
-    return {
-        "scope": "Public listing observations only; not downloaded or verified.",
-        "initial_scan": previous is None,
-        "new_batches": [current[key] for key in sorted(current.keys() - old.keys())],
-        "missing_batches": [old[key] for key in sorted(old.keys() - current.keys())],
-        "changed_batches": [
-            {"previous": old[key], "current": current[key]}
-            for key in sorted(old.keys() & current.keys()) if old[key] != current[key]
-        ],
-        "snapshot": snapshot,
-    }
+    """Retain the CLI's inventory injection point for existing callers."""
+    return discover_batches(previous, inventory_loader=archive.inventory, **options)
 
 
 def main():
