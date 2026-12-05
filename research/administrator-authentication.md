@@ -26,4 +26,4 @@ This is one operator-controlled administrator identity with explicit per-request
 
 The existing Python unittest CI matrix runs the network-free authentication tests using synthetic credentials and WSGI validation.
 
-Unsafe administrator requests additionally pass through the [CSRF guard](admin-csrf.md) after bearer authentication and before routing. Set `TESTNET_ARCHIVE_ADMIN_ORIGIN` to the exact trusted HTTPS browser origin if browser mutations are needed. The explicit non-browser bearer API remains usable without that setting; browser/session mutations fail closed by default.
+Unsafe administrator requests additionally pass through the [CSRF guard](admin-csrf.md) after bearer authentication and before routing. Set `ARCHIVE_ADMIN_ORIGIN` to the exact trusted HTTPS browser origin if browser mutations are needed. The explicit non-browser bearer API remains usable without that setting; browser/session mutations fail closed by default.
