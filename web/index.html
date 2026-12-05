@@ -7,6 +7,7 @@
   <title>Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
+  <script type="module" src="archive-count.mjs"></script>
   <script type="module" src="archive-totals.mjs"></script>
 </head>
 <body>
@@ -27,6 +28,11 @@
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Preserve your ledger history.</h1>
       <p>Create a portable provenance manifest, or check a saved export against one. Files stay in your browser; no upload or account is required.</p>
+    </section>
+    <section class="panel" aria-labelledby="archive-count-heading">
+      <h2 id="archive-count-heading">Archived Testnet resets</h2>
+      <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
+      <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
     </section>
     <section class="panel archive-totals" id="archive-totals" aria-labelledby="archive-totals-heading">
       <h2 id="archive-totals-heading">Imported archive records</h2>
