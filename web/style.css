@@ -77,4 +77,19 @@ table { border-collapse:collapse; width:100%; text-align:left; font-size:13px; }
 th, td { border-bottom:1px solid var(--line); padding:10px; vertical-align:top; overflow-wrap:anywhere; }
 th { color:var(--muted); font-weight:650; }
 
+/* Reset history: chronological steps, not a time-scaled axis. */
+.reset-history { margin:0 0 22px; }
+.reset-timeline { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); list-style:none; padding:0; margin:24px 0 16px; }
+.reset-timeline li { position:relative; border-top:2px solid var(--line); padding:18px 12px 0 0; min-width:0; }
+.reset-timeline li:last-child { border-top-color:transparent; }
+.reset-timeline li::before { content:""; position:absolute; top:-7px; left:0; width:12px; height:12px; background:var(--accent); border-radius:50%; }
+.reset-timeline time { font-size:14px; font-weight:650; }
+@media (max-width:600px) {
+  .reset-timeline { grid-template-columns:1fr; margin-left:6px; }
+  .reset-timeline li { border-top:0; border-left:2px solid var(--line); padding:0 0 24px 20px; }
+  .reset-timeline li:last-child { border-left-color:transparent; padding-bottom:0; }
+  .reset-timeline li::before { top:4px; left:-7px; }
+}
+
 .archive-actions { margin-top:20px; }
+.reset-history { margin-top:20px; }
