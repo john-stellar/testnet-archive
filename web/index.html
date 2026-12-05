@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.mjs"></script>
   <script type="module" src="archive-count.mjs"></script>
 </head>
 <body>
@@ -15,24 +15,26 @@
     <div class="shell top-inner">
       <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="index.html" aria-current="page">Workspace</a>
-        <a href="search.html">Search ledgers</a>
+        <a href="index.html" aria-current="page">Explore archive</a>
+        <a href="search.html">Search local indexes</a>
         <a href="downloads.html">Historical downloads</a>
+        <a href="local.html">Local tools</a>
       </nav>
-      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+      <span class="local">Public Testnet history</span>
     </div>
   </header>
   <main id="main-content" class="shell" tabindex="-1">
     <section class="intro">
-      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
-      <h1>Preserve your ledger history.</h1>
-      <p>Create a portable provenance manifest, or check a saved export against one. Files stay in your browser; no upload or account is required.</p>
+      <p class="eyebrow">PUBLIC ARCHIVE / STELLAR TESTNET</p>
+      <h1>Explore Testnet ledger history.</h1>
+      <p>Discover historical reset periods and original ledger exports. Testnet ledger sequences can repeat across resets, so every archive reference identifies its reset as well as its ledger.</p>
     </section>
     <section class="panel" aria-labelledby="archive-count-heading">
       <h2 id="archive-count-heading">Archived Testnet resets</h2>
       <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
       <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
     </section>
+    <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
     <section class="panel reset-history" aria-labelledby="reset-history-title">
       <h2 id="reset-history-title">Historical Testnet resets</h2>
       <p class="hint">Public Galexie reset prefixes observed on <time datetime="2026-12-05">December 5, 2026</time>. Oldest to newest; spacing is not proportional to elapsed time.</p>
@@ -44,72 +46,41 @@
       </ol>
       <p class="hint">These are observed source prefixes, not confirmed imports or a complete history of network resets. Ledger availability, coverage, and consensus authenticity are not established by this timeline. <a href="https://github.com/john-stellar/testnet-archive/blob/main/research/galexie-reset-inventory.md">View the dated source inventory</a>.</p>
     </section>
-    <aside class="notice"><strong>Know what you are verifying.</strong> A hash match establishes file integrity, not the accuracy of the recorded ledger range or consensus authenticity. Pin the manifest hash independently to detect changes to its metadata.</aside>
-    <div class="workspace">
+    <section id="resets" class="panel catalog">
+      <div class="panel-title"><div><h2>Historical export references</h2><p>Public Galexie data lake · inventory observed December 5, 2026, 19:03 UTC</p></div></div>
+      <div class="table-wrap">
+        <table aria-label="Previously observed historical export references">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Example ledger reference</th><th scope="col">Archive coverage</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">2025-12-17</th><td><a href="downloads.html?reset=2025-12-17&amp;key=FFFFFFFF--0-63999%2FFFFFC5B1--14926.xdr.zst">Ledger 14926</a></td><td>Not established</td></tr>
+            <tr><th scope="row">2025-06-18</th><td><a href="downloads.html?reset=2025-06-18&amp;key=FFF159FF--960000-1023999%2FFFF0FE33--983500.xdr.zstd">Ledger 983500</a></td><td>Not established</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">This dated inventory records observed prefixes, not every historical reset. The sample references come from previously observed exports; other batches may exist, and current availability is not checked here.</p>
+      <p><a href="https://github.com/john-stellar/testnet-archive/blob/main/research/galexie-reset-inventory.md">Inventory evidence</a> · <a href="https://github.com/john-stellar/testnet-archive/blob/main/tests/live_historical_regression.py">Historical sample evidence</a></p>
+    </section>
+    <div class="workspace archive-actions">
       <section class="panel">
-        <div class="panel-title"><span class="step">01</span><div><h2>Create a manifest</h2><p>Record an export and its reset-specific reference.</p></div></div>
-        <form id="capture">
-          <fieldset>
-            <label for="capture-file">Ledger export</label>
-            <input id="capture-file" type="file" required>
-            <p class="hint">Any saved export, including compressed XDR. Up to 128 MiB in this interface.</p>
-            <label for="reset">Testnet reset date</label><input id="reset" type="date" required>
-            <label for="source">Original source URI</label><input id="source" type="text" placeholder="s3://bucket/reset-date/partition/batch.xdr.zst" required>
-            <div class="pair"><div><label for="first">First ledger</label><input id="first" type="number" min="2" max="4294967295" step="1" required></div><div><label for="last">Last ledger</label><input id="last" type="number" min="2" max="4294967295" step="1" required></div></div>
-            <button class="primary" type="submit">Create manifest</button>
-          </fieldset>
-        </form>
-        <p id="capture-status" class="status" role="status" aria-live="polite"></p>
-        <section id="capture-output" class="result" hidden>
-          <h3>Manifest ready</h3>
-          <p class="hint">Store these hashes separately from the manifest and backup.</p>
-          <label for="capture-artifact-hash">Artifact SHA-256</label><div class="digest"><input id="capture-artifact-hash" readonly><button type="button" data-copy="capture-artifact-hash">Copy</button></div>
-          <label for="capture-manifest-hash">Manifest SHA-256</label><div class="digest"><input id="capture-manifest-hash" readonly><button type="button" data-copy="capture-manifest-hash">Copy</button></div>
-          <button type="button" id="download" class="primary">Download JSON manifest</button>
-        </section>
+        <h2>Historical downloads</h2>
+        <p>Open a reset-qualified reference or supply a known reset and exact batch key to retrieve original compressed XDR from the public data lake.</p>
+        <p><a href="downloads.html">Find an original export</a></p>
       </section>
       <section class="panel">
-        <div class="panel-title"><span class="step">02</span><div><h2>Verify a backup</h2><p>Compare a local export with its recorded fingerprint.</p></div></div>
-        <form id="verify">
-          <fieldset>
-            <label for="verify-file">Ledger export</label><input id="verify-file" type="file" required>
-            <label for="manifest-file">Saved JSON manifest</label><input id="manifest-file" type="file" accept=".json,application/json" required>
-            <label for="artifact-pin">Independent artifact hash <small>optional</small></label><input id="artifact-pin" type="text" spellcheck="false" autocomplete="off" placeholder="64 hexadecimal characters">
-            <label for="manifest-pin">Independent manifest hash <small>optional</small></label><input id="manifest-pin" type="text" spellcheck="false" autocomplete="off" placeholder="64 hexadecimal characters">
-            <p class="hint">Use hashes from a separate trusted record, not the file being checked.</p>
-            <button class="primary" type="submit">Verify backup</button>
-          </fieldset>
-        </form>
-        <p id="verify-status" class="status" role="status" aria-live="polite"></p>
-        <section id="verify-output" class="result" hidden>
-          <h3 id="verify-heading"></h3>
-          <dl id="details"></dl>
-          <button id="verify-download" type="button">Download verification report</button>
-          <p class="hint">Consensus authenticity and decoded ledger coverage: not verified.</p>
-        </section>
+        <h2>Ledger and transaction search</h2>
+        <p>Hosted search is not yet available. If you already have an exported search index, you can search it locally by ledger sequence or transaction hash.</p>
+        <p><a href="search.html">Search local indexes</a></p>
       </section>
     </div>
     <section class="panel catalog">
-      <div class="panel-title"><span class="step">03</span><div><h2>Inspect a manifest collection</h2><p>Review reset dates, recorded coverage, and optional local byte verification.</p></div></div>
-      <form id="catalog"><fieldset><label for="catalog-files">JSON manifests</label><input id="catalog-files" type="file" multiple accept=".json,application/json" required>
-      <p class="hint">Up to 100 manifests.</p>
-      <label for="catalog-artifacts">Matching ledger exports <small>optional</small></label><input id="catalog-artifacts" type="file" multiple>
-      <p class="hint">Select up to 100 exports (128 MiB each). Only an exact, unique recorded filename is checked. A SHA-256 match is against the selected manifest, not an independent pin. Use Verify a backup to check independent pins.</p><button class="primary" type="submit">Inspect collection</button></fieldset></form>
-      <p id="catalog-status" class="status" role="status" aria-live="polite"></p>
-      <section id="catalog-output" class="result" hidden><h3>Collection summary</h3><p id="catalog-summary"></p>
-        <h3>Archived resets and recorded ledger coverage</h3>
-        <p class="hint">Ranges are merged within each reset. Counts cover ledger 2 through the last recorded ledger; the terminal ledger and any trailing gap are unknown. Missing ranges are absent from the selected manifests, not necessarily unavailable. These are metadata claims, even when the export hash matches. Decoded coverage and consensus history are not checked here.</p>
-        <p id="coverage-empty" hidden>No valid manifests to summarize.</p>
-        <div id="coverage-table" class="table-wrap" hidden><table aria-label="Recorded ledger coverage by reset"><thead><tr><th scope="col">Reset</th><th scope="col">Recorded ranges</th><th scope="col">Unique ledgers (of assessed)</th><th scope="col">Missing ranges</th></tr></thead><tbody id="coverage-rows"></tbody></table></div>
-        <h3>Individual manifests</h3>
-        <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Metadata result</th><th>Artifact byte integrity</th><th>Independent pins</th><th>Consensus authenticity</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
-        <button id="catalog-download" type="button">Download collection report</button>
-      </section>
+      <h2>Preservation and verification tools</h2>
+      <p>Already have ledger exports? Create provenance manifests, verify saved bytes, and inspect reset-specific coverage privately in your browser.</p>
+      <p><a href="local.html">Open local archive tools</a></p>
     </section>
   </main>
   <footer class="site-footer">
     <div class="shell footer-inner">
-      <span>Stellar Testnet Archive · Offline tools · Manifest schema v1</span>
+      <span>Stellar Testnet Archive · Public archive explorer</span>
       <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
     </div>
   </footer>
