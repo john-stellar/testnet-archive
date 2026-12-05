@@ -53,6 +53,22 @@ Retain the exact source partition, filename, and compression suffix. A different
 
 This is a local append-only publication convention, not filesystem-enforced write-once storage or remote object locking. Keep the archive under your control and retain independent digest pins; moving, modifying, or deleting files outside the collector is still possible.
 
+### Collection alerts
+
+Run the alert command after each collection job on the host that owns the persistent archive. Preserve the collector's exit status even when it fails:
+
+```sh
+status=0
+python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups || status=$?
+python3 tools/collection-alerts.py --archive ./backups --collection-exit-code "$status"
+```
+
+Replace the fetch example with the actual collection command and source key. The monitor writes a JSON report to stdout, one `ALERT:` line per finding to stderr, and exits nonzero if any alert is present. It reports collection errors, audit failures, empty or unavailable source listings, source gaps, uncollected published ranges, and gaps within locally retained reset history. A failed inventory does not suppress local audit failures. The archive is read-only during monitoring. By default all published resets are inspected; use `--reset YYYY-MM-DD` for one reset's coverage (local audit failures still cover the whole archive).
+
+The daily Collection alerts workflow checks public source coverage without downloading exports or accessing the persistent archive. A failed run is visible in GitHub Actions and uses GitHub's configured workflow-failure notifications; enable those notifications for the responsible operator. For actual collection failures and local coverage, run the command on the persistent collection host and configure the job runner to notify on nonzero exit. No external notification credentials or persistent hosted storage are provisioned here.
+
+Known historical gaps can repeatedly trigger alerts until addressed. The monitor does not infer missing ledgers beyond the last observed ledger, identify resets no longer present in either source or local storage, or claim consensus authenticity. A source coverage alert is not proof the data can never be recovered.
+
 ## Validate representative historical exports
 
 Run the live smoke check against the public data lake:
