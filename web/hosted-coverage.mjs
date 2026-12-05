@@ -1,8 +1,12 @@
 import {strictManifest, validDate, validateBounds} from "./manifest.mjs";
 import {resetCoverage} from "./coverage.mjs";
+import {loadArchiveState} from "./archive-state.mjs";
 
 export function readCoverage(text) {
-  const snapshot = strictManifest(text);
+  return parseCoverage(strictManifest(text));
+}
+
+function parseCoverage(snapshot) {
   if (!snapshot || snapshot.schema !== "stellar-testnet-archive-coverage-v1" ||
       !Array.isArray(snapshot.resets)) {
     throw new Error("Invalid archive coverage snapshot.");
@@ -26,10 +30,17 @@ export function readCoverage(text) {
   return resetCoverage(rows);
 }
 
-export async function loadCoverage(fetcher = fetch) {
-  const response = await fetcher("./archive-coverage.json", {
-    credentials: "omit", redirect: "error", cache: "no-cache"
+export async function showCoverage(render, fetcher = fetch) {
+  return loadArchiveState(new URL("./archive-coverage.json", import.meta.url), {
+    load: async (url, options) => {
+      const response = await fetcher(url, {
+        ...options, credentials: "omit", redirect: "error", cache: "no-cache"
+      });
+      return {ok: response.ok, status: response.status,
+        json: async () => strictManifest(await response.text())};
+    },
+    parse: parseCoverage,
+    isEmpty: resets => resets.length === 0,
+    render
   });
-  if (!response.ok) throw new Error("Archive coverage snapshot unavailable.");
-  return readCoverage(await response.text());
 }

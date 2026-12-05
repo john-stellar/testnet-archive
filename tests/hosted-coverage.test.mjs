@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-import {readCoverage, loadCoverage} from "../web/hosted-coverage.mjs";
+import {readCoverage, showCoverage} from "../web/hosted-coverage.mjs";
 
 test("hosted coverage merges imported ranges, reports gaps, and keeps resets separate", () => {
   const snapshot = {schema:"stellar-testnet-archive-coverage-v1", resets:[
@@ -30,13 +30,18 @@ test("hosted coverage fails closed on invalid snapshots and distinguishes empty 
   }
   assert.throws(() => readCoverage("{}"));
   assert.throws(() => readCoverage('{"schema":"stellar-testnet-archive-coverage-v1","resets":[],"resets":[]}'));
-  assert.deepEqual(await loadCoverage(async (path, options) => {
-    assert.equal(path, "./archive-coverage.json");
+  const states = [];
+  const render = ({state}) => states.push(state);
+  assert.equal((await showCoverage(render, async (url, options) => {
+    assert.ok(url.pathname.endsWith("/archive-coverage.json"));
     assert.equal(options.credentials, "omit");
+    assert.ok(options.signal);
     return {ok:true, text:async () => JSON.stringify({schema,resets:[]})};
-  }), []);
-  await assert.rejects(loadCoverage(async () => ({ok:false})), /unavailable/);
-  await assert.rejects(loadCoverage(async () => ({ok:true, text:async () => "<html>"})));
+  })).state, "empty");
+  assert.deepEqual(states, ["loading", "empty"]);
+  assert.equal((await showCoverage(render, async () => ({ok:false,status:404}))).state, "unavailable");
+  assert.equal((await showCoverage(render, async () => ({ok:true,text:async () => "<html>"}))).state, "error");
+  assert.equal((await showCoverage(render, async () => ({ok:true,text:async () => JSON.stringify({schema,resets:[reset]})}))).state, "ready");
 });
 
 test("hosted coverage is discoverable and uses same-origin snapshot only", () => {
