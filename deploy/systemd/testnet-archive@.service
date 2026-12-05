@@ -1,0 +1,11 @@
+[Unit]
+Description=Stellar Testnet archive (%i)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/testnet-archive
+StateDirectory=testnet-archive
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=12h
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/scheduled-archive.py %i --archive %S/testnet-archive/backups
