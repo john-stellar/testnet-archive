@@ -1,6 +1,5 @@
 """Server-side authentication for the separate administrator WSGI application."""
 
-from functools import partial
 import hashlib
 import hmac
 import json
@@ -77,22 +76,37 @@ def protect_admin(application, token_sha256):
     return authenticated
 
 
-def _admin_routes(environ, start_response, *, inventory_database=None):
-    path = environ.get("PATH_INFO")
-    if path not in {"/admin/whoami", "/admin/imports"}:
+def _admin_routes(environ, start_response):
+    if environ.get("PATH_INFO") != "/admin/whoami":
         return _json_response(start_response, "404 Not Found", {"error": "Not found"})
     if environ.get("REQUEST_METHOD") != "GET":
         return _json_response(start_response, "405 Method Not Allowed",
                               {"error": "Method not allowed"}, [("Allow", "GET")])
-    if path == "/admin/imports":
-        return imports_dashboard(start_response, inventory_database)
     return _json_response(start_response, "200 OK",
                           {"authenticated": True, "principal": environ["REMOTE_USER"]})
 
 
-def create_app(environ=None):
-    """Create the administrator app with authentication and explicit authorization."""
+IMPORT_ROUTE = "/admin/imports"
+
+
+def create_app(environ=None, *, import_application=None):
+    """Authenticate and authorize every administrator request before import dispatch."""
     settings = os.environ if environ is None else environ
-    routes = partial(_admin_routes, inventory_database=settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+    if import_application is not None and not callable(import_application):
+        raise TypeError("Import application must be callable")
+
+    def routes(request, start_response):
+        path = request.get("PATH_INFO", "")
+        if import_application is not None and (
+            path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
+        ):
+            return import_application(request, start_response)
+        if path == IMPORT_ROUTE:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            return imports_dashboard(start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+        return _admin_routes(request, start_response)
+
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
     return protect_admin(authorized_routes, settings.get(DIGEST_ENV))
