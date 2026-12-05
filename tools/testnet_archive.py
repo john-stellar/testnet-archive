@@ -290,14 +290,18 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
                 continue
             relative = value[len(prefix):]
             try:
-                _, first, last = object_key(reset, relative)
+                source_key, first, last = object_key(reset, relative)
             except ValueError:
                 continue
             size = element.findtext(NS + "Size", "")
             if not re.fullmatch(r"[0-9]{1,20}", size) or int(size) <= 0:
                 raise ValueError("invalid listed object size")
-            entries.append({"key": relative, "first": first, "last": last,
-                            "size_bytes": int(size)})
+            # Both supported Galexie suffixes denote Zstandard; the listing
+            # describes the object, not the actual contents of its frame.
+            entries.append({"key": relative, "source_key": source_key,
+                            "first": first, "last": last, "size_bytes": int(size),
+                            "compression": "zstd",
+                            "compression_suffix": Path(relative).suffix})
     next_token = root.findtext(NS + "NextContinuationToken") or None
     truncated = root.findtext(NS + "IsTruncated")
     if truncated == "true" and not next_token:

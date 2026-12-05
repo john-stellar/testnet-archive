@@ -1,3 +1,4 @@
+import {prepareResultTables} from "./accessibility.mjs";
 import {strictManifest, validDate, validateBounds} from "./manifest.mjs";
 
 const LIMIT = 10;
@@ -74,4 +75,7 @@ async function showRecentImports() {
   }
 }
 
-if (typeof document !== "undefined") showRecentImports();
+if (typeof document !== "undefined") {
+  prepareResultTables();
+  showRecentImports();
+}

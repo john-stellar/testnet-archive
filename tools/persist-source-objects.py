@@ -78,7 +78,8 @@ def refresh(database, **options):
     intact. Missing objects are retained, not deleted or marked as imported.
     """
     if "reset" in options:
-        raise ValueError("source catalog requires a complete all-reset inventory")\n    with closing(sqlite3.connect(database, timeout=60)) as connection:
+        raise ValueError("source catalog requires a complete all-reset inventory")
+    with closing(sqlite3.connect(database, timeout=60)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
             # Acquire the writer reservation before listing, so an older

@@ -83,6 +83,8 @@ These references do not expire or require signatures. Keep the page path and que
 
 ## Discover and collect public exports
 
+For a durable catalog of discovered reset prefixes and their last observed ledger bounds, see [persistent reset discovery](research/persistent-reset-catalog.md).
+
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
 
 ```sh
@@ -96,7 +98,7 @@ python3 tools/testnet_archive.py audit ./backups
 python3 tools/testnet_archive.py audit ./backups --verify-sequences
 ```
 
-The `inventory` command exhausts all S3 listing pages for every discovered reset (or one explicitly selected reset), without fetching batch payloads. It reports each valid batch key, declared ledger range, compressed size, total batch count and bytes, merged ranges, unique ledger count, internal gaps, and any gap from ledger 2 to the first available ledger. Coverage is the unique ledger count divided by the number of ledgers from 2 through the last available ledger, not the entire reset lifetime. Empty listings have null bounds and coverage; the true terminal ledger and any trailing gap are unknown. The listing is a point-in-time observation, not an atomic snapshot or proof that objects can be downloaded or decoded. A failed page or repeated token/key aborts the inventory rather than returning a misleading partial report. `--limit` sets the S3 page size, not an overall cap. Save reports locally; they can be large.
+The `inventory` command exhausts all S3 listing pages for every discovered reset (or one explicitly selected reset), without fetching batch payloads. It reports each valid batch key, declared ledger range, compressed size, total batch count and bytes, merged ranges, unique ledger count, internal gaps, and any gap from ledger 2 to the first available ledger. Both `list` and `inventory` expose `key` (reset-relative, for existing collector commands), `source_key` (the exact complete S3 object key, including the reset prefix), `first` and `last` (inclusive bounds), `size_bytes` (listed compressed object size), `compression` (`zstd`), and `compression_suffix` (`.zst` or legacy `.zstd`). Compression is inferred from the recognized filename, not verified against the payload; unsupported object names are not ledger batches in these reports. Coverage is the unique ledger count divided by the number of ledgers from 2 through the last available ledger, not the entire reset lifetime. Empty listings have null bounds and coverage; the true terminal ledger and any trailing gap are unknown. The listing is a point-in-time observation, not an atomic snapshot or proof that objects can be downloaded or decoded. A failed page or repeated token/key aborts the inventory rather than returning a misleading partial report. `--limit` sets the S3 page size, not an overall cap. Save reports locally; they can be large.
 
 The `resets --all` command follows every S3 continuation token and returns all valid reset-date prefixes in chronological order. It fails rather than printing a partial result if pagination fails or repeats a token or reset. This inventories prefixes currently exposed by the public bucket, not every reset in Testnet history or proof of complete ledger coverage within a prefix. Omit `--all` to inspect a single page. See the [dated reset inventory](research/galexie-reset-inventory.md) for the observed prefixes.
 

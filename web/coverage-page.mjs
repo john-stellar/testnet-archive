@@ -1,9 +1,11 @@
+import {prepareResultTables} from "./accessibility.mjs";
 import {showCoverage} from "./hosted-coverage.mjs";
 import {formatRanges} from "./coverage.mjs";
 
 const status = document.getElementById("import-coverage-status");
 const table = document.getElementById("import-coverage-table");
 const rows = document.getElementById("import-coverage-rows");
+prepareResultTables();
 
 function render({state, value: resets}) {
   status.dataset.archiveState = state;

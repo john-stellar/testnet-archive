@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {after, before, test} from "node:test";
+import {chromium} from "playwright";
+
+const base = "http://127.0.0.1:8766/";
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+async function withPage(action, viewport = {width:1280, height:800}) {
+  const context = await browser.newContext({viewport, acceptDownloads:true});
+  const external = [], errors = [];
+  await context.route("**/*", route => {
+    if (new URL(route.request().url()).origin === new URL(base).origin) return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await action(page);
+    assert.deepEqual(external, [], "No external requests during local workflows");
+    assert.deepEqual(errors, [], "No uncaught browser exceptions");
+  } finally {
+    await context.close();
+  }
+}
+
+async function open(page, path) {
+  const response = await page.goto(new URL(path, base).href);
+  assert.ok(response?.ok(), path);
+}
+
+test("primary navigation reaches real documents with accessible landmarks and current-page indication", async () => {
+  for (const width of [375, 1280]) {
+    await withPage(async page => {
+      await open(page, "index.html");
+      const nav = page.getByRole("navigation", {name:"Primary", exact:true});
+      const routes = await nav.getByRole("link").evaluateAll(links => links.map(link => ({
+        href:link.href, name:link.textContent.trim()
+      })));
+      for (const required of ["index.html", "search.html", "downloads.html", "local.html"]) {
+        assert.ok(routes.some(route => new URL(route.href).pathname.endsWith("/" + required)), required);
+      }
+      for (const {href, name} of routes) {
+        assert.equal(new URL(href).origin, new URL(base).origin);
+        assert.ok(name, "Navigation link has a name");
+        // Start on a different document so a same-URL reload cannot race the assertions.
+        await open(page, href === new URL("index.html", base).href ? "local.html" : "index.html");
+        const link = nav.getByRole("link", {name, exact:true});
+        await link.focus();
+        await Promise.all([
+          page.waitForURL(href, {waitUntil:"load"}),
+          page.keyboard.press("Enter")
+        ]);
+        await page.getByRole("main").waitFor({state:"visible"});
+        assert.equal(await page.getByRole("main").count(), 1, href);
+        assert.equal(await page.getByRole("heading", {level:1}).count(), 1, href);
+        assert.ok((await page.title()).trim(), href);
+        assert.equal(await page.locator("html").getAttribute("lang"), "en", href);
+        const current = nav.locator('[aria-current="page"]');
+        assert.equal(await current.count(), 1, href);
+        assert.equal(await current.evaluate(el => el.href), href);
+        await page.reload({waitUntil:"load"});
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.matches(".skip-link")), true, href);
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "main-content", href);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), href);
+      }
+    }, {width,height:800});
+  }
+});
+
+test("a reset-qualified download reference opens and round-trips without fetching the export", async () => {
+  await withPage(async page => {
+    await open(page, "downloads.html");
+    await page.getByLabel("Testnet reset date", {exact:true}).fill("2025-06-18");
+    const key = page.getByLabel("Relative batch key (including partition if present)", {exact:true});
+    await key.fill("FFFFFFFD--2-63.xdr.zst");
+    await page.getByRole("button", {name:"Create download links"}).click();
+    await page.locator("#download-result").waitFor({state:"visible"});
+    const source = await page.getByRole("link", {name:"Download original compressed XDR from public data lake"}).getAttribute("href");
+    assert.equal(source, "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/2025-06-18/FFFFFFFD--2-63.xdr.zst");
+    const share = await page.getByLabel("Shareable reference URL").inputValue();
+    const url = new URL(share);
+    assert.equal(url.searchParams.get("reset"), "2025-06-18");
+    assert.equal(url.searchParams.get("key"), "FFFFFFFD--2-63.xdr.zst");
+    await page.getByRole("link", {name:"Permanent reference to this batch"}).click();
+    await page.waitForURL(share);
+    await page.locator("#download-result").waitFor({state:"visible"});
+    assert.equal(await key.inputValue(), "FFFFFFFD--2-63.xdr.zst");
+    await key.fill("../invalid");
+    await page.getByRole("button", {name:"Create download links"}).click();
+    await page.waitForFunction(() => document.querySelector("#download-status").textContent.trim().length > 0);
+    assert.equal(await page.locator("#download-result").isVisible(), false);
+    assert.equal(await page.locator("#download-status").getAttribute("role"), "status");
+    assert.equal(await page.locator("#source-download").getAttribute("href"), null);
+  });
+});
+
+test("local manifest capture, download, and verification work with labeled controls and no upload", async () => {
+  await withPage(async page => {
+    await open(page, "local.html");
+    const fixture = {name:"example.xdr.zst", mimeType:"application/octet-stream", buffer:Buffer.from("archive regression fixture")};
+    const digest = createHash("sha256").update(fixture.buffer).digest("hex");
+    const capture = page.locator("#capture");
+    await capture.getByLabel("Ledger export", {exact:true}).setInputFiles(fixture);
+    await capture.getByLabel("Testnet reset date", {exact:true}).fill("2025-06-18");
+    await capture.getByLabel("Original source URI").fill("s3://example/batch");
+    await capture.getByLabel("First ledger").fill("2");
+    await capture.getByLabel("Last ledger").fill("63");
+    await capture.getByRole("button", {name:"Create manifest"}).click();
+    await page.locator("#capture-output").waitFor({state:"visible"});
+    assert.equal(await page.getByLabel("Artifact SHA-256", {exact:true}).inputValue(), digest);
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download JSON manifest"}).click();
+    const download = await downloaded;
+    const bytes = await readFile(await download.path());
+    const manifest = JSON.parse(bytes.toString("utf8"));
+    assert.equal(manifest.artifact_sha256, digest);
+    assert.deepEqual(manifest.ledger_range, {first:2,last:63});
+
+    const verify = page.locator("#verify");
+    await verify.getByLabel("Ledger export", {exact:true}).setInputFiles(fixture);
+    await verify.getByLabel("Saved JSON manifest").setInputFiles({name:download.suggestedFilename(),mimeType:"application/json",buffer:bytes});
+    await verify.getByRole("button", {name:"Verify backup"}).click();
+    await page.locator("#verify-output").waitFor({state:"visible"});
+    assert.match(await page.locator("#verify-status").textContent(), /matches its manifest/);
+    assert.equal(await page.locator("#verify-status").getAttribute("role"), "status");
+    await verify.getByLabel("Ledger export", {exact:true}).setInputFiles({...fixture,buffer:Buffer.from("changed")});
+    await verify.getByRole("button", {name:"Verify backup"}).click();
+    await page.waitForFunction(() => document.querySelector("#verify-status").classList.contains("error"));
+    assert.equal(await page.locator("#verify-output").isVisible(), false);
+  });
+});
