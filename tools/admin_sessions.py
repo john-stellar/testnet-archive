@@ -5,7 +5,10 @@ import re
 import secrets
 import threading
 import time
-from urllib.parse import urlsplit
+if __package__:
+    from .csrf import protect_csrf, validate_origin
+else:
+    from csrf import protect_csrf, validate_origin
 
 COOKIE = "__Host-archive-session"
 TOKEN = re.compile(r"[0-9a-f]{64}")
@@ -90,13 +93,8 @@ def protect_sessions(application, authenticate, authorize, origin, store=None):
     POST /admin/session/logout revokes it. All other routes require a session
     and current authorization. Never mount the underlying app separately.
     """
-    parsed = urlsplit(origin)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-            or parsed.path or parsed.query or parsed.fragment or any(c.isspace() for c in origin)
-            or origin != f"https://{parsed.netloc}"):
+    if validate_origin(origin) is None:
         raise ValueError("Expected an exact HTTPS origin")
-    # Validate port syntax too.
-    _ = parsed.port
     store = SessionStore() if store is None else store
 
     def issue(environ, start_response):
@@ -120,8 +118,6 @@ def protect_sessions(application, authenticate, authorize, origin, store=None):
             return _reply(no_store, "403 Forbidden")
         method = environ.get("REQUEST_METHOD")
         path = environ.get("PATH_INFO")
-        if method not in ("GET", "HEAD", "OPTIONS") and environ.get("HTTP_ORIGIN") != origin:
-            return _reply(no_store, "403 Forbidden")
         trusted = dict(environ)
         trusted.pop("REMOTE_USER", None)
         trusted.pop("AUTH_TYPE", None)
@@ -144,4 +140,4 @@ def protect_sessions(application, authenticate, authorize, origin, store=None):
         trusted["AUTH_TYPE"] = "Session"
         return protected(trusted, no_store)
 
-    return sessions
+    return protect_csrf(sessions, origin)
