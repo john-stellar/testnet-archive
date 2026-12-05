@@ -1,0 +1,66 @@
+"""Network-free record integrity tests using complete synthetic XDR records."""
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import zstandard
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from verify_ledger_records import verify_batch, verify_records
+
+
+def record(seq):
+    # LedgerCloseMeta v0 with empty transaction and processing vectors.
+    # The zero-valued header is structurally valid, not a consensus proof.
+    return (bytes(4 + 32 + 4 + 32 + 32 + 8 + 4 + 4 + 32 + 32)
+            + struct.pack(">I", seq)
+            + bytes(8 + 8 + 4 + 8 + 4 + 4 + 4 + 128 + 4 + 4 + 32 + 4 + 4 + 4 + 4))
+
+
+def batch(*records, count=3):
+    return struct.pack(">III", 2, 4, count) + b"".join(records)
+
+
+class LedgerRecordTest(unittest.TestCase):
+    def test_complete_batch(self):
+        self.assertEqual(verify_records(batch(record(2), record(3), record(4)), 2, 4), 3)
+
+    def test_missing_record(self):
+        with self.assertRaisesRegex(ValueError, "missing ledger record"):
+            verify_records(batch(record(2), record(3)), 2, 4)
+        with self.assertRaisesRegex(ValueError, "missing or extra"):
+            verify_records(batch(record(2), record(3), count=2), 2, 4)
+
+    def test_duplicate_and_out_of_order(self):
+        with self.assertRaisesRegex(ValueError, "duplicated ledger record: 2"):
+            verify_records(batch(record(2), record(2), record(4)), 2, 4)
+        with self.assertRaisesRegex(ValueError, "out of sequence"):
+            verify_records(batch(record(2), record(4), record(3)), 2, 4)
+        with self.assertRaisesRegex(ValueError, "outside expected range"):
+            verify_records(batch(record(2), record(3), record(5)), 2, 4)
+
+    def test_malformed_and_extra_records(self):
+        for payload in (record(4)[:-1], struct.pack(">I", 99)):
+            with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "malformed ledger record 3"):
+                verify_records(batch(record(2), record(3), payload), 2, 4)
+        with self.assertRaisesRegex(ValueError, "trailing bytes or extra"):
+            verify_records(batch(record(2), record(3), record(4), record(4)), 2, 4)
+
+    def test_compressed_batch(self):
+        raw = batch(record(2), record(3), record(4))
+        compressed = zstandard.ZstdCompressor().compress(raw)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "batch.xdr.zst"
+            path.write_bytes(compressed)
+            self.assertEqual(verify_batch(path, 2, 4), 3)
+            with self.assertRaisesRegex(ValueError, "decoded data exceeds limit"):
+                verify_batch(path, 2, 4, len(raw) - 1)
+            for payload in (compressed[:-1], compressed + compressed):
+                path.write_bytes(payload)
+                with self.assertRaises(ValueError):
+                    verify_batch(path, 2, 4)
+            path.write_bytes(zstandard.ZstdCompressor().compress(batch(record(2), record(2), record(4))))
+            with self.assertRaisesRegex(ValueError, "duplicated"):
+                verify_batch(path, 2, 4)
