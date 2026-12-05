@@ -49,6 +49,38 @@ Retain the exact source partition, filename, and compression suffix. A different
 
 This is a local append-only publication convention, not filesystem-enforced write-once storage or remote object locking. Keep the archive under your control and retain independent digest pins; moving, modifying, or deleting files outside the collector is still possible.
 
+### Detect resets and keep collecting previous history
+
+Run the reset watcher repeatedly (for example, from a system timer on a host with
+persistent backup storage):
+
+```sh
+python3 tools/reset-collection.py --archive ./backups --max-batches 100
+```
+
+The first successful discovery starts tracking the newest public reset prefix.
+Use the separate historical discovery/collection commands to backfill earlier
+prefixes. Later polls detect every newly visible date after the newest tracked
+date, keep prior reset inventories, and revisit their listings for late exports.
+The watcher remembers observed keys even if they disappear from a later listing,
+never regresses to an older date, and prioritizes earlier tracked epochs for
+downloads. It verifies existing backups against their manifests and observed
+sizes instead of replacing them. New exports use the existing immutable,
+reset-specific collector. The maximum number of download attempts per invocation
+is bounded; remaining work is reported as pending. Run regularly enough to keep
+up with incoming exports.
+
+Keep the archive-local `.reset-collection.json` state alongside the backups
+across invocations, including in recovery copies. A cooperating watcher lock
+(`.reset-collection.lock`) prevents concurrent runs; remove a stale lock only
+after verifying no watcher is running. A failed discovery leaves the last
+state intact; listing and object failures are reported with a nonzero exit code
+and retained work can be retried. Do not treat the report as proof of complete
+pre-reset history: public prefix appearance may lag the actual network reset,
+and previously unobserved or unavailable objects cannot be reconstructed by
+the watcher. A missing prefix is reported separately, and the true terminal
+ledger remains unknown.
+
 ## Validate representative historical exports
 
 Run the live smoke check against the public data lake:
