@@ -89,6 +89,13 @@ class HistoricalLedgerRegression(unittest.TestCase):
                 {row["reset_date"]: row["artifact_sha256"] for row in audit["results"]},
                 {reset: digest for reset, _, _, _, _, digest in FIXTURES},
             )
+            chain = archive.audit(root, verify_hash_chain=True)
+            self.assertEqual(chain["failed"], 0)
+            self.assertEqual(
+                {row["status"] for row in chain["results"]}, {"header-chain-match"})
+            # A reset boundary must never be treated as an adjacent ledger link.
+            self.assertEqual(chain["hash_continuity"],
+                             {reset: [] for reset, _, _, _, _, _ in FIXTURES})
 
 
 if __name__ == "__main__":

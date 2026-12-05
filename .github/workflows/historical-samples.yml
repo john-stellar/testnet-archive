@@ -10,6 +10,7 @@ on:
       - 'tests/live_historical_regression.py'
       - 'tools/verify_ledger_records.py'
       - 'tools/ledger_header_hash.py'
+      - 'tools/ledger_chain.py'
       - 'requirements.txt'
       - '.github/workflows/historical-samples.yml'
   workflow_dispatch:
