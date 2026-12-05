@@ -9,15 +9,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true">✳</span> Stellar <span> / Testnet Archive</span></div>
-    <nav class="archive-nav" aria-label="Archive navigation">
-      <a href="#resets" aria-current="page">Explore</a>
-      <a href="downloads.html">Downloads</a>
-      <a href="local.html">Local tools</a>
-    </nav>
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html" aria-current="page">Explore archive</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local">Public Testnet history</span>
+    </div>
   </header>
-  <main>
+  <main id="main-content" class="shell" tabindex="-1">
     <section class="intro">
       <p class="eyebrow">PUBLIC ARCHIVE / STELLAR TESTNET</p>
       <h1>Explore Testnet ledger history.</h1>
@@ -57,7 +62,12 @@
       <p>Already have ledger exports? Create provenance manifests, verify saved bytes, and inspect reset-specific coverage privately in your browser.</p>
       <p><a href="local.html">Open local archive tools</a></p>
     </section>
-    <footer><span>Stellar Testnet history · Reset-qualified references</span><span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format">Galexie documentation</a></span></footer>
   </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Public archive explorer</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
 </body>
 </html>
