@@ -16,6 +16,18 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000 in your browser. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts, uploads, or network requests from the application. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
+### Search archived ledgers and transactions
+
+Generate a portable index for each saved batch:
+
+```sh
+python3 tools/search-index.py batch.xdr.zst batch.xdr.zst.backref.json > batch.search.json
+```
+
+Open the browser workspace's search page and select the generated JSON indexes. Search by a decimal ledger sequence (2 through 4294967295) or the full 64-character hexadecimal transaction hash (case-insensitive). Results identify the reset date, ledger sequence, source, and artifact digest; the same sequence or hash can occur in different resets. Empty ledgers are searchable by sequence. Transaction hashes are taken from the decoded ledger's transaction result pairs (including failed transactions), not the compressed file's digest.
+
+The exporter checks the artifact against its manifest and decodes all records in sequence before emitting an index. The browser validates the index format, but does not independently authenticate its contents. A missing result means only that the loaded indexes do not contain a match. Indexes stay local, and no live RPC or network request is made. Select up to 100 indexes of 32 MiB each and 128 MiB total; split the selection for larger archives. Do not commit generated indexes or backups.
+
 ### Permanent historical download references
 
 Open [Historical data downloads](web/downloads.html) from the browser workspace. Enter the reset date and exact relative Galexie key from the inventory or a saved manifest. The page generates a shareable, reset-qualified `downloads.html?reset=...&key=...` reference and the direct anonymous HTTPS URL for the original compressed object. Keep the full key (including partition, case, and suffix); ledger numbers alone are ambiguous across resets.
@@ -85,6 +97,38 @@ Replace the fetch example with the actual collection command and source key. The
 The daily Collection alerts workflow checks public source coverage without downloading exports or accessing the persistent archive. A failed run is visible in GitHub Actions and uses GitHub's configured workflow-failure notifications; enable those notifications for the responsible operator. For actual collection failures and local coverage, run the command on the persistent collection host and configure the job runner to notify on nonzero exit. No external notification credentials or persistent hosted storage are provisioned here.
 
 Known historical gaps can repeatedly trigger alerts until addressed. The monitor does not infer missing ledgers beyond the last observed ledger, identify resets no longer present in either source or local storage, or claim consensus authenticity. A source coverage alert is not proof the data can never be recovered.
+
+### Detect resets and keep collecting previous history
+
+Run the reset watcher repeatedly (for example, from a system timer on a host with
+persistent backup storage):
+
+```sh
+python3 tools/reset-collection.py --archive ./backups --max-batches 100
+```
+
+The first successful discovery starts tracking the newest public reset prefix.
+Use the separate historical discovery/collection commands to backfill earlier
+prefixes. Later polls detect every newly visible date after the newest tracked
+date, keep prior reset inventories, and revisit their listings for late exports.
+The watcher remembers observed keys even if they disappear from a later listing,
+never regresses to an older date, and prioritizes earlier tracked epochs for
+downloads. It verifies existing backups against their manifests and observed
+sizes instead of replacing them. New exports use the existing immutable,
+reset-specific collector. The maximum number of download attempts per invocation
+is bounded; remaining work is reported as pending. Run regularly enough to keep
+up with incoming exports.
+
+Keep the archive-local `.reset-collection.json` state alongside the backups
+across invocations, including in recovery copies. A cooperating watcher lock
+(`.reset-collection.lock`) prevents concurrent runs; remove a stale lock only
+after verifying no watcher is running. A failed discovery leaves the last
+state intact; listing and object failures are reported with a nonzero exit code
+and retained work can be retried. Do not treat the report as proof of complete
+pre-reset history: public prefix appearance may lag the actual network reset,
+and previously unobserved or unavailable objects cannot be reconstructed by
+the watcher. A missing prefix is reported separately, and the true terminal
+ledger remains unknown.
 
 ## Validate representative historical exports
 

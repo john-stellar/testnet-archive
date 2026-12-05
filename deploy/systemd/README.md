@@ -1,0 +1,33 @@
+# Recurring collection and integrity audits
+
+Install these user-level systemd units on a persistent Linux host dedicated to the archive. GitHub-hosted CI runners are ephemeral and must not be used as the sole backup store. No cloud credentials are required for the public Galexie source. The operator must provide persistent storage with adequate capacity; this installation does not provision a host or remote backup.
+
+From a trusted checkout of this repository:
+
+```sh
+mkdir -p ~/.local/share ~/.config/systemd/user
+git clone https://github.com/john-stellar/testnet-archive.git ~/.local/share/testnet-archive
+cd ~/.local/share/testnet-archive
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+install -m 0644 deploy/systemd/*.service deploy/systemd/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now testnet-archive-collect.timer testnet-archive-audit.timer
+systemctl --user start testnet-archive@collect.service
+systemctl --user list-timers
+```
+
+For unattended operation after logout, enable lingering for the dedicated account using `loginctl enable-linger "$USER"` (administrator permission may be required). Keep the checkout on a reviewed revision and update its dependencies deliberately. The units use the user state directory (normally `~/.local/state/testnet-archive/backups`); put that directory on persistent storage before enabling collection. Do not place backups in the Git checkout or a directory writable by untrusted users.
+
+Collection starts hourly at minute 15 UTC, inventories all currently exposed resets, processes older resets and lower ledgers first, and collects up to 100 missing batches per invocation. Existing backup paths are skipped without replacing their contents. Deferred batches are reconsidered next run. An interrupted or failed run leaves already published backups intact; investigate failures and stale per-batch reservations using the repository's recovery guidance. Adjust limits or paths using a user service override if required. The daily audit begins at 03:45 UTC, verifies stored bytes, decoded sequences, and header hash chains, and fails on corruption, overlapping/mismatched links, or an empty archive. Gaps remain unverified and are not proof of corruption. These checks do not establish consensus authenticity or independently pinned digests.
+
+Both modes share an OS lock, so an audit cannot read while the scheduled collector publishes. Each service has a 12-hour timeout. Persistent timers trigger once after missed calendar events rather than replaying every missed hour. The timers do not provide a hard guarantee against data disappearing upstream before collection; monitor backlog, runtime, storage capacity, and failures. Do not run unsynchronized manual writes against the same archive.
+
+```sh
+journalctl --user -u testnet-archive@collect.service -n 100
+journalctl --user -u testnet-archive@audit.service -n 100
+systemctl --user start testnet-archive@audit.service
+systemctl --user status testnet-archive@audit.service
+```
+
+Reports are written to the service journal. Configure journal retention and external alerting for failed units on the host; failures are intentionally not suppressed. To stop future scheduled runs, disable both timers with `systemctl --user disable --now testnet-archive-collect.timer testnet-archive-audit.timer`. This does not delete any backups.
