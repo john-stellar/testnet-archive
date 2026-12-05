@@ -257,28 +257,69 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
     return {"reset_date": reset, "entries": entries, "next_token": next_token}
 
 
+def all_entries(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
+    """Exhaust the listing, refusing repeated tokens or entry identities."""
+    token = None
+    tokens = set()
+    seen = set()
+    entries = []
+    while True:
+        page = list_page(reset, token, limit, opener=opener, attempts=attempts, sleep=sleep)
+        for entry in page["entries"]:
+            identity = entry["reset_date"] if reset is None else entry["key"]
+            if identity in seen:
+                raise ValueError("listing contains duplicate entries across pages")
+            seen.add(identity)
+            entries.append(entry)
+        token = page["next_token"]
+        if not token:
+            return entries
+        if token in tokens:
+            raise ValueError("listing repeated its continuation token")
+        tokens.add(token)
+
+
 def list_resets(limit=1000, opener=request, attempts=3, sleep=time.sleep):
     """Enumerate all public reset prefixes, or fail without a partial report."""
-    dates = set()
-    seen_tokens = set()
-    token = None
-    while True:
-        page = list_page(token=token, limit=limit, opener=opener,
-                         attempts=attempts, sleep=sleep)
-        for entry in page["entries"]:
-            date = entry["reset_date"]
-            if date in dates:
-                raise ValueError("listing contains duplicate reset across pages")
-            dates.add(date)
-        token = page["next_token"]
-        if token is None:
-            break
-        if token in seen_tokens:
-            raise ValueError("listing repeated a continuation token")
-        seen_tokens.add(token)
-    return {"reset_date": None, "entries": [
-        {"reset_date": date} for date in sorted(dates)
-    ], "next_token": None}
+    entries = all_entries(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
+    return {"reset_date": None, "entries": sorted(
+        entries, key=lambda entry: entry["reset_date"]
+    ), "next_token": None}
+
+
+def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
+    """Inventory public batch keys, without downloading or decoding payloads."""
+    options = dict(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
+    dates = ([backref.validate_reset_date(reset)] if reset is not None else
+             sorted(entry["reset_date"] for entry in all_entries(**options)))
+    resets = {}
+    for date in dates:
+        entries = sorted(all_entries(date, **options),
+                         key=lambda entry: (entry["first"], entry["last"], entry["key"]))
+        summary = coverage((entry["first"], entry["last"]) for entry in entries)
+        ranges = summary["ranges"]
+        first = ranges[0][0] if ranges else None
+        last = ranges[-1][1] if ranges else None
+        # Ledger 2 is the first exportable ledger; no terminal ledger is inferred.
+        expected = last - 1 if last is not None else None
+        resets[date] = {
+            "batches": entries,
+            "batch_count": len(entries),
+            "size_bytes": sum(entry["size_bytes"] for entry in entries),
+            **summary,
+            "first_available_ledger": first,
+            "last_available_ledger": last,
+            "leading_gap": [2, first - 1] if first is not None and first > 2 else None,
+            "expected_ledgers_through_last_available": expected,
+            "coverage_fraction_through_last_available": (
+                summary["recorded_ledger_count"] / expected if expected is not None else None),
+        }
+    return {
+        "scope": "Listed object-key ranges only; not decoded or consensus-verified. "
+                 "Coverage ends at the last listed ledger, not the actual end of a reset.",
+        "source": BUCKET + "/" + PREFIX,
+        "resets": resets,
+    }
 
 
 def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
@@ -427,6 +468,10 @@ def main():
             pagination.add_argument("--all", action="store_true",
                                     help="Follow every page and return all reset dates")
         cmd.add_argument("--attempts", type=int, default=3)
+    scan = sub.add_parser("inventory", help="Inventory all batches and coverage by reset")
+    scan.add_argument("reset", nargs="?", help="Restrict inventory to one reset date")
+    scan.add_argument("--limit", type=int, default=1000, help="S3 page size (not total limit)")
+    scan.add_argument("--attempts", type=int, default=3)
     fetch = sub.add_parser("fetch")
     fetch.add_argument("reset")
     fetch.add_argument("key")
@@ -443,6 +488,8 @@ def main():
             report = list_resets(limit=args.limit, attempts=args.attempts)
         elif args.command in ("resets", "list"):
             report = list_page(getattr(args, "reset", None), args.token, args.limit, attempts=args.attempts)
+        elif args.command == "inventory":
+            report = inventory(args.reset, limit=args.limit, attempts=args.attempts)
         elif args.command == "fetch":
             report = collect(args.reset, args.key, args.archive, args.max_bytes,
                              attempts=args.attempts, max_decoded_bytes=args.max_decoded_bytes,
