@@ -110,6 +110,55 @@ class ArchiveTest(unittest.TestCase):
             Path(result["artifact"]).write_bytes(b"abd")
             self.assertEqual(archive.audit(root)["failed"], 1)
 
+    def test_reset_paths_preserve_same_key_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            for key in (KEY, "FFFFFFFD--2-3.xdr.zst"):
+                for reset in (RESET, "2026-11-13"):
+                    result = archive.collect(reset, key, root, 1024,
+                                             lambda url: Response(PAYLOAD))
+                    name = Path(key).name
+                    folder = root / reset / Path(key).parent / (name + ".backup")
+                    self.assertEqual(Path(result["artifact"]), folder / name)
+                    self.assertEqual(Path(result["manifest"]), folder / (name + ".backref.json"))
+                    original = Path(result["manifest"]).read_bytes()
+                    with self.assertRaises(FileExistsError):
+                        archive.collect(reset, key, root, 1024,
+                                        lambda url: self.fail("existing backup must not be fetched"))
+                    self.assertEqual(Path(result["manifest"]).read_bytes(), original)
+                    self.assertEqual(Path(result["artifact"]).read_bytes(), PAYLOAD)
+            report = archive.audit(root)
+            self.assertEqual(report["failed"], 0)
+            self.assertEqual(set(report["resets"]), {RESET, "2026-11-13"})
+            self.assertEqual(len(report["results"]), 4)
+
+    def test_audit_rejects_misplaced_or_relabelled_backups(self):
+        for change in ("move", "reset", "source", "range", "rename"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as root:
+                root = Path(root)
+                result = archive.collect(RESET, KEY, root, 1024,
+                                         lambda url: Response(PAYLOAD))
+                manifest = Path(result["manifest"])
+                record = json.loads(manifest.read_text())
+                other = "2026-11-13"
+                if change == "move":
+                    (root / RESET).rename(root / other)
+                elif change == "rename":
+                    manifest.rename(manifest.with_name("other.backref.json"))
+                else:
+                    if change == "reset":
+                        record["reset_date"] = other
+                    elif change == "source":
+                        record["source_uri"] = record["source_uri"].replace(RESET, other)
+                    else:
+                        record["ledger_range"]["last"] = 4
+                    manifest.write_text(json.dumps(record))
+                report = archive.audit(root)
+                self.assertGreaterEqual(report["failed"], 1)
+                self.assertEqual(report["resets"], {})
+                self.assertTrue(any("storage path" in row.get("error", "")
+                                    for row in report["results"]))
+
     def test_failed_collection_cleans_up(self):
         with tempfile.TemporaryDirectory() as root:
             for content, headers, limit in (

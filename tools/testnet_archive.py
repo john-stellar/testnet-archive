@@ -61,6 +61,41 @@ def object_key(reset, relative):
     return PREFIX + reset + "/" + relative, first, last
 
 
+def backup_path(reset, relative):
+    """Stable archive-relative directory for a validated source object."""
+    object_key(reset, relative)
+    key = Path(relative)
+    return Path(reset) / key.parent / (key.name + ".backup")
+
+
+def validate_backup_location(root, path, record):
+    """Bind collected manifests to the exact reset and source key on disk."""
+    source = record.get("source_uri")
+    prefix = "s3://aws-public-blockchain/" + PREFIX
+    relative_path = path.relative_to(root)
+    # Preserve support for loose, manually captured manifests from other sources.
+    if not ("ingestion" in record or
+            any(part.endswith(".backup") for part in relative_path.parts[:-1]) or
+            (isinstance(source, str) and source.startswith(prefix))):
+        return
+    reset = backref.validate_reset_date(record.get("reset_date"))
+    source_prefix = prefix + reset + "/"
+    if not isinstance(source, str) or not source.startswith(source_prefix):
+        raise ValueError("backup source does not match reset storage path")
+    relative = source[len(source_prefix):]
+    _, first, last = object_key(reset, relative)
+    name = Path(relative).name
+    expected = backup_path(reset, relative) / (name + ".backref.json")
+    if (relative_path != expected or record.get("artifact_name") != name or
+            record.get("ledger_range") != {"first": first, "last": last}):
+        raise ValueError("backup does not match reset storage path or source key")
+    current = root
+    for part in expected.parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("symlink in reset storage path")
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -349,9 +384,10 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         raise ValueError("download limit must be positive")
     if expected_sha256 is not None:
         expected_sha256 = backref.validate_digest(expected_sha256)
-    parent = safe_directory(root, [reset, *Path(relative).parent.parts])
+    location = backup_path(reset, relative)
+    parent = safe_directory(root, location.parent.parts)
     name = Path(relative).name
-    folder = parent / (name + ".backup")
+    folder = parent / location.name
     lock = parent / ("." + name + ".lock")
     lock.mkdir()  # Exclusive reservation across cooperating collectors.
     stage = None
@@ -454,6 +490,9 @@ def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
             if not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
                 raise ValueError("manifest is not a regular file or exceeds size limit")
             record = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=backref.unique_keys)
+            if not isinstance(record, dict):
+                raise ValueError("manifest must be an object")
+            validate_backup_location(root, path, record)
             name = record["artifact_name"]
             if (not isinstance(name, str) or name in ("", ".", "..")
                     or "/" in name or "\\" in name):
