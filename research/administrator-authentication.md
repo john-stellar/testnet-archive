@@ -25,3 +25,9 @@ Every request through `create_app()` passes through `protect_admin` and then `re
 This is one operator-controlled administrator identity with explicit per-request bearer authentication, not multi-user account management, MFA, or a browser login/session system. There is no public registration. To revoke or rotate a token, replace the configured digest and restart every administrator worker; the previous token is then rejected. Production deployment, credential provisioning, browser session management, and finer-grained authorization are separate operational or implementation tasks.
 
 The existing Python unittest CI matrix runs the network-free authentication tests using synthetic credentials and WSGI validation.
+
+## Import dashboard
+
+Route `GET /admin/imports` to the same protected WSGI service. Use an HTTPS client that supplies the administrator Authorization header and is explicitly allowlisted; ordinary unauthenticated browser navigation is rejected until a browser session mechanism is provided. The page is server-rendered HTML, excluded from the anonymous static explorer, with no scripts, forms, or import side effects.
+
+To show the latest complete source inventory, set `TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE` to the existing SQLite source-object catalog maintained by `tools/persist-source-objects.py` or its scheduled refresh. Grant the administrator worker read access only. An unset setting or absent completed scan displays an explicit unavailable state; a database read failure returns 503 without exposing the path or database error. A completed scan with no objects is reported separately. Counts, compressed sizes, and observed ledger bounds describe source listing observations, not imported or contiguous coverage. Import selection, job submission, and deployment are separate tasks.
