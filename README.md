@@ -166,6 +166,16 @@ python3 tools/testnet_backref.py verify batch.xdr.zst \
 
 The manifest digest binds its exact serialized bytes, including provenance metadata. The artifact digest binds the export's bytes. Verification without an independent pin checks internal consistency only. Even with both pins, the tool does not validate decoded XDR, ledger coverage, source authenticity, or consensus history. Keep sensitive data and credentials out of this public repository.
 
+### Hosted imported ledger coverage
+
+The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage.json` snapshot without asking visitors to select local files. On the host that holds the saved archive, generate the snapshot after collection:
+
+```sh
+python3 tools/publish-coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
+```
+
+Publish the generated JSON alongside the static web assets using the deployment process for the archive host. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
+
 ## Development
 
 ```sh
