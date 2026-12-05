@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {loadArchiveState} from "./archive-state.mjs";
 
 export function archivedResetCount(catalog) {
   if (catalog?.schema !== "stellar-testnet-archive-catalog-v1" ||
@@ -9,13 +10,22 @@ export function archivedResetCount(catalog) {
 }
 
 export async function showArchivedResetCount(target, load = fetch) {
-  try {
-    const response = await load(new URL("./archive-catalog.json", import.meta.url));
-    if (!response.ok) throw new Error("Archive catalog unavailable");
-    target.textContent = String(archivedResetCount(await response.json()));
-  } catch {
-    target.textContent = "Unavailable";
-  }
+  return loadArchiveState(new URL("./archive-catalog.json", import.meta.url), {
+    load,
+    parse: archivedResetCount,
+    isEmpty: count => count === 0,
+    render: ({state, value}) => {
+      const messages = {
+        loading: "Loading archive catalog…",
+        empty: "0 — No archived resets yet.",
+        unavailable: "Unavailable — Archive catalog could not be reached. Reload to retry.",
+        error: "Error — Archive catalog could not be read. Reload to retry.",
+        ready: String(value)
+      };
+      target.dataset.archiveState = state;
+      target.textContent = messages[state];
+    }
+  });
 }
 
 if (typeof document !== "undefined") {

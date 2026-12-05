@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+
+test("dedicated archive destinations are linked and retain offline restrictions", () => {
+  const sections = ["ledgers", "transactions", "accounts", "assets", "contracts", "resets", "downloads"];
+  const read = name => readFileSync(new URL("../web/" + name + ".html", import.meta.url), "utf8");
+  for (const name of ["index", "search", "local", ...sections]) {
+    const html = read(name);
+    assert.match(html, /<nav class="site-nav" aria-label="Primary">/);
+    for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
+    assert.match(html, ["index", "resets"].includes(name) ? /connect-src 'self'/ : /connect-src 'none'/);
+    assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
+  }
+  for (const [name, label, pattern] of [
+    ["ledgers", "Ledger sequence", "[0-9]{1,10}"],
+    ["transactions", "Transaction hash", "[A-Fa-f0-9]{64}"],
+  ]) {
+    const html = read(name);
+    assert.match(html, /src="search-page\.mjs"/);
+    assert.ok(html.includes('<label for="query">' + label + '</label>'));
+    assert.ok(html.includes('pattern="' + pattern + '"'));
+    assert.match(html, /id="search-rows"/);
+  }
+  for (const name of ["accounts", "assets", "contracts"]) {
+    assert.match(read(name), /index unavailable/);
+    assert.match(read(name), /not a zero-result search/);
+  }
+  assert.match(read("resets"), /not imported resets or proof of complete coverage/);
+  assert.match(read("downloads"), /src="download-page\.mjs"/);
+});
+
+import { importedResetDates, showImportedResets } from "../web/reset-page.mjs";
+
+test("reset page distinguishes imported dates, empty catalog, and unavailable catalog", async () => {
+  const catalog = {schema: "stellar-testnet-archive-catalog-v1", resets: ["2025-12-18", "2025-06-18", "2025-12-18"]};
+  assert.deepEqual(importedResetDates(catalog), ["2025-06-18", "2025-12-18"]);
+  assert.throws(() => importedResetDates({...catalog, resets: ["bad"]}));
+  const status = {textContent: ""};
+  const list = {textContent: "", replaceChildren(...nodes) { this.nodes = nodes; }};
+  const createItem = date => ({textContent: date});
+  const load = data => async () => ({ok: true, json: async () => data});
+  await showImportedResets(status, list, load(catalog), createItem);
+  assert.deepEqual(list.nodes.map(node => node.textContent), ["2025-06-18", "2025-12-18"]);
+  await showImportedResets(status, list, load({...catalog, resets: []}), createItem);
+  assert.equal(list.nodes.length, 0);
+  assert.match(status.textContent, /No imported resets/);
+  await showImportedResets(status, list, async () => ({ok: false}), createItem);
+  assert.equal(list.nodes.length, 0);
+  assert.match(status.textContent, /unavailable/i);
+});

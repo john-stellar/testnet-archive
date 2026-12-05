@@ -224,7 +224,7 @@ test("search results never infer cryptographic verification from a recorded dige
 });
 
 test("browser presents verification scope in catalog and search tables", () => {
-  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
   const search = readFileSync(new URL("../web/search.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../web/app.mjs", import.meta.url), "utf8");
   assert.match(index, /id="catalog-artifacts"/);
@@ -234,7 +234,7 @@ test("browser presents verification scope in catalog and search tables", () => {
 });
 
 test("all public pages share accessible archive navigation and a responsive shell", () => {
-  const routes = ["index.html","search.html","ledgers.html","transactions.html","accounts.html","assets.html","contracts.html","resets.html","downloads.html"];
+  const routes = ["index.html","ledgers.html","transactions.html","accounts.html","assets.html","contracts.html","resets.html","downloads.html","search.html","local.html"];
   const styles = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
   let sharedNav;
   for (const route of routes) {
@@ -260,6 +260,31 @@ test("all public pages share accessible archive navigation and a responsive shel
   assert.match(styles, /\.skip-link:focus\s*\{/);
 });
 
+test("archive homepage exposes source evidence and working reset-qualified sample references without local files", () => {
+  const home = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const local = readFileSync(new URL("../web/local.html", import.meta.url), "utf8");
+  assert.match(home, /<h1>Explore Testnet ledger history\.<\/h1>/);
+  assert.match(home, /inventory observed December 5, 2026/);
+  assert.match(home, /not an independently hosted ledger mirror/);
+  assert.match(home, /Hosted search is not yet available/);
+  assert.doesNotMatch(home, /<input\b|<form\b/);
+  assert.match(home, /src="archive-count\.mjs"/);
+  assert.match(home, /id="archived-reset-count"/);
+  assert.match(home, /connect-src 'self'/);
+  for (const page of ["downloads.html", "search.html", "local.html"]) {
+    assert.ok(home.includes('href="' + page + '"'));
+    assert.ok(readFileSync(new URL("../web/" + page, import.meta.url), "utf8"));
+  }
+  const samples = Array.from(home.matchAll(/href="downloads\.html\?([^"]+)"/g),
+    match => readDownload(match[1].replaceAll("&amp;", "&")));
+  assert.deepEqual(samples.map(({reset, first, last}) => [reset, first, last]), [
+    ["2025-12-17", 14926, 14926], ["2025-06-18", 983500, 983500]
+  ]);
+  assert.match(local, /href="index\.html"/);
+  for (const id of ["capture", "verify", "catalog"]) assert.ok(local.includes('id="' + id + '"'));
+  assert.match(local, /src="app\.mjs"/);
+});
+
 test("homepage timeline reflects the dated public reset inventory in chronological order", () => {
   const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
   const inventory = readFileSync(new URL("../research/galexie-reset-inventory.md", import.meta.url), "utf8");
@@ -280,52 +305,4 @@ test("homepage timeline reflects the dated public reset inventory in chronologic
   assert.match(index, /not confirmed imports or a complete history of network resets/);
   assert.match(index, /spacing is not proportional to elapsed time/);
   assert.match(index, /research\/galexie-reset-inventory\.md/);
-});
-
-test("dedicated archive destinations are linked and retain offline restrictions", () => {
-  const sections = ["ledgers", "transactions", "accounts", "assets", "contracts", "resets", "downloads"];
-  const read = name => readFileSync(new URL("../web/" + name + ".html", import.meta.url), "utf8");
-  for (const name of ["index", "search", ...sections]) {
-    const html = read(name);
-    assert.match(html, /<nav class="site-nav" aria-label="Primary">/);
-    for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
-    assert.match(html, ["index", "resets"].includes(name) ? /connect-src 'self'/ : /connect-src 'none'/);
-    assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
-  }
-  for (const [name, label, pattern] of [
-    ["ledgers", "Ledger sequence", "[0-9]{1,10}"],
-    ["transactions", "Transaction hash", "[A-Fa-f0-9]{64}"],
-  ]) {
-    const html = read(name);
-    assert.match(html, /src="search-page\.mjs"/);
-    assert.ok(html.includes('<label for="query">' + label + '</label>'));
-    assert.ok(html.includes('pattern="' + pattern + '"'));
-    assert.match(html, /id="search-rows"/);
-  }
-  for (const name of ["accounts", "assets", "contracts"]) {
-    assert.match(read(name), /index unavailable/);
-    assert.match(read(name), /not a zero-result search/);
-  }
-  assert.match(read("resets"), /not imported resets or proof of complete coverage/);
-  assert.match(read("downloads"), /src="download-page\.mjs"/);
-});
-
-import { importedResetDates, showImportedResets } from "../web/reset-page.mjs";
-
-test("reset page distinguishes imported dates, empty catalog, and unavailable catalog", async () => {
-  const catalog = {schema: "stellar-testnet-archive-catalog-v1", resets: ["2025-12-18", "2025-06-18", "2025-12-18"]};
-  assert.deepEqual(importedResetDates(catalog), ["2025-06-18", "2025-12-18"]);
-  assert.throws(() => importedResetDates({...catalog, resets: ["bad"]}));
-  const status = {textContent: ""};
-  const list = {textContent: "", replaceChildren(...nodes) { this.nodes = nodes; }};
-  const createItem = date => ({textContent: date});
-  const load = data => async () => ({ok: true, json: async () => data});
-  await showImportedResets(status, list, load(catalog), createItem);
-  assert.deepEqual(list.nodes.map(node => node.textContent), ["2025-06-18", "2025-12-18"]);
-  await showImportedResets(status, list, load({...catalog, resets: []}), createItem);
-  assert.equal(list.nodes.length, 0);
-  assert.match(status.textContent, /No imported resets/);
-  await showImportedResets(status, list, async () => ({ok: false}), createItem);
-  assert.equal(list.nodes.length, 0);
-  assert.match(status.textContent, /unavailable/i);
 });
