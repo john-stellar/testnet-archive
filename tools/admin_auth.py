@@ -6,8 +6,14 @@ import json
 import os
 import re
 
+if __package__:
+    from .authorization import require_administrator
+else:
+    from authorization import require_administrator
+
 
 DIGEST_ENV = "TESTNET_ARCHIVE_ADMIN_TOKEN_SHA256"
+ACCOUNTS_ENV = "ARCHIVE_ADMIN_ACCOUNTS"
 _HEX = re.compile(r"[0-9a-f]{64}")
 _BEARER = re.compile(r"(?i:Bearer) ([0-9a-f]{64})")
 
@@ -79,6 +85,7 @@ def _admin_routes(environ, start_response):
 
 
 def create_app(environ=None):
-    """Create the protected WSGI app, refusing to start without configuration."""
+    """Create the administrator app with authentication and explicit authorization."""
     settings = os.environ if environ is None else environ
-    return protect_admin(_admin_routes, settings.get(DIGEST_ENV))
+    authorized_routes = require_administrator(_admin_routes, settings.get(ACCOUNTS_ENV))
+    return protect_admin(authorized_routes, settings.get(DIGEST_ENV))
