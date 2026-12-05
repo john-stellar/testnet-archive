@@ -1,7 +1,15 @@
 import {historicalDownload, shareDownload, readDownload} from "./downloads.mjs";
 
+import {checkUpstream, availabilityLabel} from "./data-availability.mjs";
+
 const el = id => document.getElementById(id);
+let current = null;
+let generation = 0;
 function clear() {
+  generation++;
+  current = null;
+  el("check-upstream").disabled = false;
+  el("upstream-status").textContent = availabilityLabel.unknown;
   el("download-result").hidden = true;
   el("source-download").removeAttribute("href");
   el("share-download").removeAttribute("href");
@@ -9,6 +17,7 @@ function clear() {
   el("download-status").textContent = "";
 }
 function show(record) {
+  current = record;
   el("reset-date").value = record.reset;
   el("batch-key").value = record.key;
   el("download-range").textContent = record.reset + " · ledgers " + record.first + " – " + record.last;
@@ -26,5 +35,16 @@ el("download-form").addEventListener("input", clear);
 el("download-form").addEventListener("submit", event => {
   event.preventDefault();
   attempt(() => historicalDownload(el("reset-date").value, el("batch-key").value.trim()));
+});
+el("check-upstream").addEventListener("click", async () => {
+  if (!current) return;
+  const token = ++generation;
+  const record = current;
+  el("check-upstream").disabled = true;
+  el("upstream-status").textContent = "Checking upstream…";
+  const result = await checkUpstream(record.reset, record.key);
+  if (token !== generation) return;
+  el("upstream-status").textContent = availabilityLabel[result.state] + " · Checked " + result.checkedAt;
+  el("check-upstream").disabled = false;
 });
 attempt(() => readDownload(location.search));

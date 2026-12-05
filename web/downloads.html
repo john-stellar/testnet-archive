@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://aws-public-blockchain.s3.amazonaws.com; base-uri 'none'; form-action 'none'">
   <title>Historical downloads · Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="download-page.mjs"></script>
@@ -52,11 +52,14 @@
       <p id="download-status" class="status error" role="status" aria-live="polite"></p>
       <section id="download-result" class="result" hidden>
         <h3 id="download-range"></h3>
+        <p>Archive coverage: Not established for this exact export by the published reset catalog. See <a href="coverage.html">imported ledger coverage</a> for ledger ranges.</p>
+        <button type="button" id="check-upstream">Check upstream availability</button>
+        <p id="upstream-status" role="status" aria-live="polite">Unknown / not checked</p>
         <p><a id="source-download" rel="noreferrer">Download original compressed XDR from public data lake</a></p>
         <p><a id="share-download">Permanent reference to this batch</a></p>
         <label for="share-url">Shareable reference URL</label>
         <input id="share-url" readonly>
-        <p class="hint">The reference identifies the exact reset and object key, not verified coverage or guaranteed retention. No network request occurs until you follow the download link.</p>
+        <p class="hint">The reference identifies the exact reset and object key, not verified coverage or guaranteed retention. No upstream request occurs until you choose to check availability or follow the download link. A failed check does not prove that the export is missing.</p>
       </section>
     </section>
   </main>

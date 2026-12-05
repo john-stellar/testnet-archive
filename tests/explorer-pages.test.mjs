@@ -9,7 +9,8 @@ test("dedicated archive destinations are linked and retain offline restrictions"
     const html = read(name);
     assert.match(html, /<nav class="site-nav" aria-label="Primary">/);
     for (const section of sections) assert.ok(html.includes('href="' + section + '.html"'), name + " links to " + section);
-    assert.match(html, ["index", "coverage", "resets"].includes(name) ? /connect-src 'self'/ : /connect-src 'none'/);
+    assert.match(html, ["index", "coverage", "resets"].includes(name) ? /connect-src 'self'/ :
+      name === "downloads" ? /connect-src https:\/\/aws-public-blockchain\.s3\.amazonaws\.com;/ : /connect-src 'none'/);
     assert.ok(html.includes('href="' + name + '.html" aria-current="page"'));
   }
   for (const [name, label, pattern] of [
