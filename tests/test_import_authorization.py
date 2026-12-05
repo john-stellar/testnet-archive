@@ -87,6 +87,10 @@ class ImportAuthorizationTests(unittest.TestCase):
                          "404 Not Found")
         self.assertEqual(self.request(create_app({DIGEST_ENV: DIGEST,
                                                  ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}), **AUTH)["status"],
+                         "405 Method Not Allowed")
+        self.assertEqual(self.request(create_app({DIGEST_ENV: DIGEST,
+                                                 ACCOUNTS_ENV: "administrator", AUDIT_ENV: self.audit_path}),
+                                      "/admin/imports/jobs", **AUTH)["status"],
                          "404 Not Found")
         self.assertEqual(self.calls, [])
 
