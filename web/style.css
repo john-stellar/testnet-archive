@@ -91,6 +91,9 @@ th { color:var(--muted); font-weight:650; }
   .reset-timeline li::before { top:4px; left:-7px; }
 }
 
+.archive-actions { margin-top:20px; }
+.reset-history { margin-top:20px; }
+
 .global-search { margin-bottom:24px; max-width:760px; }
 .search-controls { display:flex; align-items:center; gap:8px; }
 .search-controls input { flex:1; }
