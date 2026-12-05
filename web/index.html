@@ -48,6 +48,13 @@
       <noscript>Enable JavaScript to load the published archive totals.</noscript>
     </section>
     <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
+    <section class="panel catalog" aria-labelledby="archive-purpose-title" id="archive-purpose">
+      <h2 id="archive-purpose-title">Why archive Testnet history?</h2>
+      <p>Stellar Testnet is a separate network for experimenting with applications and protocol features without using real funds. It is periodically reset to the genesis ledger to reduce accumulated state and make it easier for nodes to catch up. A reset clears accounts, balances, offers, contract state, transactions, and historical data from the standard Core, Horizon, and RPC services.</p>
+      <p>Ledger sequences can repeat in different reset periods. The public Galexie data lake separates exports by reset date, so a historical reference must identify both the reset and the ledger sequence.</p>
+      <p>The archive aims to preserve original ledger exports and their provenance across resets, allowing developers and researchers to inspect earlier activity, reproduce experiments, and investigate historical behavior. It does not restore deleted accounts or balances to the live network. Source availability and coverage may be incomplete; byte-integrity checks are not independent proof of consensus authenticity.</p>
+      <p class="hint">Read more: <a href="https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset">Stellar network reset documentation</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Public data lake format</a>.</p>
+    </section>
     <section class="panel reset-history" aria-labelledby="reset-history-title">
       <h2 id="reset-history-title">Historical Testnet resets</h2>
       <p class="hint">Public Galexie reset prefixes observed on <time datetime="2026-12-05">December 5, 2026</time>. Oldest to newest; spacing is not proportional to elapsed time.</p>
