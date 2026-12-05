@@ -48,6 +48,8 @@ errors are inconclusive. The probe follows no redirects and does not download
 complete checkpoint files. The first/last samples do not prove intermediate
 coverage, even when both are available. Preserve reports outside the repository.
 
+On 2026-12-05 at 19:10 UTC, the [live CI probe](https://github.com/john-stellar/testnet-archive/actions/runs/47558005192/job/145792577873) recorded HTTP 403 for all three root state documents and all six checkpoint-63 ledger/SCP requests. No latest checkpoint could be discovered, and no SCP bytes were observed. The result is inconclusive about historical retention; it establishes only that these requests were denied from that runner at that time.
+
 ## What evidence to collect next
 
 - For a target reset, identify a historical archive or independently retained
