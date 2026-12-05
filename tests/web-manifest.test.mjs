@@ -1,3 +1,4 @@
+import "./web-record-navigation.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {File} from "node:buffer";
@@ -234,7 +235,7 @@ test("browser presents verification scope in catalog and search tables", () => {
 });
 
 test("all public pages share accessible archive navigation and a responsive shell", () => {
-  const routes = ["index.html", "search.html", "downloads.html", "local.html"];
+  const routes = ["index.html", "search.html", "coverage.html", "downloads.html", "local.html"];
   const styles = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
   let sharedNav;
   for (const route of routes) {
@@ -245,7 +246,7 @@ test("all public pages share accessible archive navigation and a responsive shel
     assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
     assert.match(html, /<a class="brand" href="index.html">/);
     assert.match(html, /<footer class="site-footer">/);
-    assert.match(html, route === "index.html" ? /connect-src 'self'/ : /connect-src 'none'/);
+    assert.match(html, ["index.html", "coverage.html"].includes(route) ? /connect-src 'self'/ : /connect-src 'none'/);
     const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, route);
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), routes);

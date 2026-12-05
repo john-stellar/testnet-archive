@@ -14,11 +14,17 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog and timestamp summary; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog, record totals snapshot, and ledger timestamp summary; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
 ### Archived reset count
 
 The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The initial catalog is empty because this deployment does not yet host imported history. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
+
+### Imported archive totals
+
+The homepage displays the total number of imported ledgers, transactions, operations, and contract events from the same-origin `web/archive-summary.json` snapshot. The static deployment has no hosted import database yet, so the initial snapshot explicitly marks totals as unpublished rather than inventing zero counts.
+
+The hosted importer should publish a complete snapshot after successful imports, with schema `stellar-testnet-import-totals-v1`, an ISO UTC `as_of` timestamp, and a `totals` object containing nonnegative safe integers for `ledgers`, `transactions`, `operations`, and `contract_events`. Count persisted records across all resets, using reset-qualified identities so retries do not inflate counts. A real zero is valid; unknown or incomplete totals must not be represented as zero. Publish the snapshot atomically with respect to the imported counts; the UI displays its timestamp and never derives totals from public source ranges or local manifest claims.
 
 ### Publish archived ledger timestamps
 
@@ -29,7 +35,7 @@ python3 tools/testnet_archive.py timestamps ./backups > archive-timestamps.json.
   mv archive-timestamps.json.tmp web/archive-timestamps.json
 ```
 
-Deploy the resulting `archive-timestamps.json` alongside the homepage and public archive catalog as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
+Deploy the resulting `archive-timestamps.json` alongside the homepage, public archive catalog, and record totals snapshot as part of the same archive snapshot. Regenerate it after imports; do not commit backups or synthetic timestamp values. The command validates saved artifact bytes and decodes every ledger in sequence, then reports the earliest and latest actual SCP close times (Unix seconds) across all reset dates. It refuses to publish partial results if any backup fails audit. An empty audited archive reports two null values; a missing or invalid summary displays “Unavailable.” The displayed UTC bounds are not reset dates, file modification dates, or evidence of continuous coverage or consensus authenticity. The summary is not independently pinned.
 
 ### Search archived ledgers and transactions
 
@@ -180,6 +186,16 @@ python3 tools/testnet_backref.py verify batch.xdr.zst \
 ```
 
 The manifest digest binds its exact serialized bytes, including provenance metadata. The artifact digest binds the export's bytes. Verification without an independent pin checks internal consistency only. Even with both pins, the tool does not validate decoded XDR, ledger coverage, source authenticity, or consensus history. Keep sensitive data and credentials out of this public repository.
+
+### Hosted imported ledger coverage
+
+The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage.json` snapshot without asking visitors to select local files. On the host that holds the saved archive, generate the snapshot after collection:
+
+```sh
+python3 tools/publish-coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
+```
+
+Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
 
 ## Development
 
