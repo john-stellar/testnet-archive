@@ -82,7 +82,8 @@ def imports_dashboard(start_response, database):
         '<p>Listed objects and ledger bounds are upstream observations, not imported, '
         'verified, or contiguous ledger coverage.</p></section>'
         '<section aria-labelledby="selection-heading"><h2 id="selection-heading">Import selection</h2>'
-        '<p>Import selection and job submission are not yet enabled. '
+        '<p><a href="/admin/imports/time-range">Select candidates by approximate UTC time range</a></p>'
+        '<p>Job submission is not yet enabled. '
         'This dashboard does not modify the archive or start imports.</p></section>'
         '</main></body></html>'
     ).encode("utf-8")

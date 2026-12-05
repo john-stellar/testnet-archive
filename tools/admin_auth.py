@@ -8,9 +8,11 @@ import re
 
 if __package__:
     from .admin_imports import imports_dashboard
+    from .import_time_range import time_range_page, TIME_ROUTE
     from .authorization import require_administrator
 else:
     from admin_imports import imports_dashboard
+    from import_time_range import time_range_page, TIME_ROUTE
     from authorization import require_administrator
 
 
@@ -32,7 +34,7 @@ def _json_response(start_response, status, payload, extra=()):
     return [body]
 
 
-def protect_admin(application, token_sha256):
+def protect_admin(application, token_sha256, *, allow_time_query=False):
     """Authenticate every request before calling an administrator-only app.
 
     Configuration is a lowercase SHA-256 digest of a randomly generated
@@ -47,7 +49,10 @@ def protect_admin(application, token_sha256):
         if environ.get("wsgi.url_scheme") != "https":
             return _json_response(start_response, "403 Forbidden", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
-        if environ.get("QUERY_STRING"):
+        if environ.get("QUERY_STRING") and not (
+            allow_time_query and environ.get("PATH_INFO") == TIME_ROUTE
+            and environ.get("REQUEST_METHOD") == "GET"
+        ):
             return _json_response(start_response, "400 Bad Request", {"error": "Query not supported"})
         header = environ.get("HTTP_AUTHORIZATION", "")
         match = _BEARER.fullmatch(header) if isinstance(header, str) else None
@@ -101,6 +106,13 @@ def create_app(environ=None, *, import_application=None):
             path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
         ):
             return import_application(request, start_response)
+        if path == TIME_ROUTE:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            return time_range_page(request, start_response,
+                                   settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+                                   settings.get("TESTNET_ARCHIVE_IMPORT_TIMESTAMPS"))
         if path == IMPORT_ROUTE:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
@@ -109,4 +121,5 @@ def create_app(environ=None, *, import_application=None):
         return _admin_routes(request, start_response)
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
-    return protect_admin(authorized_routes, settings.get(DIGEST_ENV))
+    return protect_admin(authorized_routes, settings.get(DIGEST_ENV),
+                         allow_time_query=import_application is None)

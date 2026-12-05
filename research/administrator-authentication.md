@@ -31,3 +31,15 @@ The existing Python unittest CI matrix runs the network-free authentication test
 Route `GET /admin/imports` to the same protected WSGI service. Use an HTTPS client that supplies the administrator Authorization header and is explicitly allowlisted; ordinary unauthenticated browser navigation is rejected until a browser session mechanism is provided. The page is server-rendered HTML, excluded from the anonymous static explorer, with no scripts, forms, or import side effects.
 
 To show the latest complete source inventory, set `TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE` to the existing SQLite source-object catalog maintained by `tools/persist-source-objects.py` or its scheduled refresh. Grant the administrator worker read access only. An unset setting or absent completed scan displays an explicit unavailable state; a database read failure returns 503 without exposing the path or database error. A completed scan with no objects is reported separately. Counts, compressed sizes, and observed ledger bounds describe source listing observations, not imported or contiguous coverage. Import selection, job submission, and deployment are separate tasks.
+
+### Approximate UTC import selection
+
+The read-only `/admin/imports/time-range` page accepts an inclusive UTC start and end, at second precision, and selects whole currently listed source objects whose observed ledger close-time bounds overlap the interval. This is not a guarantee that every ledger within the interval is present. Objects without matching timestamp metadata are counted separately and never guessed from reset dates, capture times, scan times, or S3 modification times. The preview does not enqueue work.
+
+Generate a private catalog from local byte- and sequence-checked Galexie exports:
+
+```sh
+python3 tools/publish-import-timestamps.py /path/to/archive > import-timestamps.json.tmp && mv import-timestamps.json.tmp import-timestamps.json
+```
+
+Set `TESTNET_ARCHIVE_IMPORT_TIMESTAMPS` to the resulting file (read-only to the administrator worker), alongside the existing inventory database. The publisher refuses failed audits, excludes non-Galexie exports, and preserves reset, exact source key, ledger bounds, compressed size, and decoded close-time bounds. Refresh after collecting additional exports or observing upstream changes. Matching size and identity do not independently authenticate current upstream bytes. Unknown metadata remains unknown; a missing catalog is not a zero-match result. The preview displays at most 200 candidates; narrow the interval to inspect more. The GET form accepts only start/end parameters; authentication remains header-based, and ordinary unauthenticated browser navigation is rejected.
