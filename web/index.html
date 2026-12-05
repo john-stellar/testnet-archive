@@ -8,6 +8,7 @@
   <title>Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="archive-count.mjs"></script>
+  <script type="module" src="archive-totals.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -33,6 +34,18 @@
       <h2 id="archive-count-heading">Archived Testnet resets</h2>
       <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
       <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
+    </section>
+    <section class="panel archive-totals" id="archive-totals" aria-labelledby="archive-totals-heading">
+      <h2 id="archive-totals-heading">Imported archive records</h2>
+      <p class="hint">Totals across all imported Testnet resets, not the ranges claimed by local manifests.</p>
+      <dl class="archive-total-grid">
+        <div><dt>Ledgers</dt><dd data-archive-total="ledgers">Unavailable</dd></div>
+        <div><dt>Transactions</dt><dd data-archive-total="transactions">Unavailable</dd></div>
+        <div><dt>Operations</dt><dd data-archive-total="operations">Unavailable</dd></div>
+        <div><dt>Contract events</dt><dd data-archive-total="contract_events">Unavailable</dd></div>
+      </dl>
+      <p class="status" id="archive-totals-status" role="status">Loading imported record totals…</p>
+      <noscript>Enable JavaScript to load the published archive totals.</noscript>
     </section>
     <aside class="notice"><strong>Archive availability:</strong> This site publishes historical source references, not an independently hosted ledger mirror. The hosted ledger catalog and transaction search are not yet available. Original exports remain subject to upstream retention; no complete reset coverage or consensus authenticity is asserted.</aside>
     <section class="panel reset-history" aria-labelledby="reset-history-title">

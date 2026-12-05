@@ -93,3 +93,8 @@ th { color:var(--muted); font-weight:650; }
 
 .archive-actions { margin-top:20px; }
 .reset-history { margin-top:20px; }
+
+.archive-totals { margin-bottom:20px; }
+.archive-total-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; }
+.archive-total-grid > div { padding:14px; border:1px solid var(--line); border-radius:9px; }
+.archive-total-grid dd { margin-top:6px; font-size:clamp(18px,2.5vw,28px); font-weight:700; font-variant-numeric:tabular-nums; }
