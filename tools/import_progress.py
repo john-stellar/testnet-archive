@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import sqlite3
 import tempfile
 from uuid import uuid4
 
@@ -127,3 +128,45 @@ def progress_section(path):
             f"<p>Remaining listed batches: {unattempted + row['failed']:,} "
             f"({unattempted:,} not yet attempted; {row['failed']:,} require retry or inspection). "
             f"{unknown}</p>" + footer)
+
+def queued_progress_section(database):
+    """Display persisted whole-object checkpoints, prioritizing unfinished jobs."""
+    heading = '<section aria-labelledby="queued-processing-heading"><h2 id="queued-processing-heading">Queued import progress</h2>'
+    footer = ("<p>Reload to refresh recorded checkpoints. Running state is not a worker heartbeat. "
+              "Remaining objects have not been checkpointed; canceled or failed jobs are terminal.</p></section>")
+    if not database:
+        return heading + "<p>Queued imports are not configured.</p>" + footer
+    try:
+        if __package__:
+            from .import_jobs import JobStore
+        else:
+            from import_jobs import JobStore
+        store = JobStore(database)
+        if not store.database.exists():
+            return heading + "<p>No queued import jobs.</p>" + footer
+        with store.connection() as db:
+            rows = db.execute(
+                """SELECT id, state, total_objects, next_object FROM import_jobs
+                   ORDER BY CASE WHEN state IN ('running','pausing','canceling') THEN 0
+                                 WHEN state IN ('queued','paused') THEN 1 ELSE 2 END,
+                            id DESC LIMIT 100"""
+            ).fetchall()
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        return heading + "<p>Queued import progress unavailable; remaining work is unknown.</p>" + footer
+    if not rows:
+        return heading + "<p>No queued import jobs.</p>" + footer
+    items = []
+    for row in rows:
+        job, state, total, done = row
+        if (type(job) is not int or job <= 0 or type(total) is not int or type(done) is not int
+                or not 0 <= done <= total or total <= 0):
+            return heading + "<p>Queued import progress unavailable; invalid checkpoint.</p>" + footer
+        items.append(
+            f'<tr><th scope="row"><a href="/admin/imports/jobs/{job}">Job {job}</a></th>'
+            f'<td>{escape(state)}</td><td><progress aria-label="Job {job} checkpointed objects" '
+            f'value="{done}" max="{total}">{done} of {total}</progress> {done:,} of {total:,}</td>'
+            f'<td>{total - done:,}</td></tr>')
+    return (heading + '<table><caption>Up to 100 jobs, active work first</caption>'
+            '<thead><tr><th scope="col">Job</th><th scope="col">Recorded state</th>'
+            '<th scope="col">Checkpointed objects</th><th scope="col">Remaining objects</th></tr></thead>'
+            '<tbody>' + ''.join(items) + '</tbody></table>' + footer)

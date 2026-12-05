@@ -1,0 +1,236 @@
+"""Persistent import job controls; workers stop at whole-object boundaries."""
+
+from contextlib import closing, contextmanager
+import json
+import re
+import sqlite3
+from pathlib import Path
+from urllib.parse import urlencode
+
+if __package__:
+    from .import_history import history_parameters
+    from .import_object_resolution import unique_fields
+else:
+    from import_history import history_parameters
+    from import_object_resolution import unique_fields
+
+JOBS_ROUTE = "/admin/imports/jobs"
+JOBS_ENV = "TESTNET_ARCHIVE_IMPORT_JOBS_DATABASE"
+JOB_PATH = re.compile(r"/admin/imports/jobs/([1-9][0-9]{0,17})(?:/(pause|resume|cancel))?")
+
+TRANSITIONS = {
+    "pause": {"queued": "paused", "running": "pausing"},
+    "resume": {"paused": "queued"},
+    "cancel": {"queued": "canceled", "paused": "canceled",
+               "running": "canceling", "pausing": "canceling"},
+}
+
+
+class JobStore:
+    """SQLite transactions serialize claims, checkpoints and control requests."""
+
+    def __init__(self, database):
+        self.database = Path(database).resolve()
+
+    @contextmanager
+    def connection(self, *, write=False):
+        uri = self.database.as_uri() + ("?mode=rwc" if write else "?mode=ro")
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db:
+            db.row_factory = sqlite3.Row
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("""CREATE TABLE IF NOT EXISTS import_jobs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_id INTEGER NOT NULL,
+                    objects TEXT NOT NULL,
+                    total_objects INTEGER NOT NULL CHECK(total_objects > 0),
+                    next_object INTEGER NOT NULL DEFAULT 0
+                        CHECK(next_object >= 0 AND next_object <= total_objects),
+                    state TEXT NOT NULL CHECK(state IN ('queued','running','pausing',
+                        'paused','canceling','canceled','completed','failed'))
+                )""")
+            yield db
+
+    @staticmethod
+    def public(row):
+        return {key: row[key] for key in
+                ("id", "scan_id", "total_objects", "next_object", "state")}
+
+    def enqueue(self, plan):
+        objects = plan["objects"]
+        if not objects:
+            raise ValueError("No listed objects to import")
+        with self.connection(write=True) as db:
+            job_id = db.execute(
+                "INSERT INTO import_jobs(scan_id, objects, total_objects, state) "
+                "VALUES (?, ?, ?, 'queued')",
+                (plan["scan_id"], json.dumps(objects, separators=(",", ":")), len(objects)),
+            ).lastrowid
+            return self.public(db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone())
+
+    def list(self):
+        if not self.database.exists():
+            return []
+        with self.connection() as db:
+            return [self.public(row) for row in db.execute(
+                "SELECT * FROM import_jobs ORDER BY id DESC LIMIT 100")]
+
+    def history(self, query=""):
+        """Search all persisted queue jobs, including terminal ones, without duplicating state."""
+        statuses = {"queued", "running", "pausing", "paused", "canceling", "canceled", "completed", "failed"}
+        term, status, limit, before = history_parameters(query, statuses)
+        if not self.database.exists():
+            return {"jobs": [], "next_before": None}
+        clauses, args = ["id < ?"], [before]
+        if status is not None:
+            clauses.append("state = ?")
+            args.append(status)
+        if term:
+            clauses.append("""(instr(CAST(id AS TEXT), ?) > 0
+                OR instr(CAST(scan_id AS TEXT), ?) > 0
+                OR EXISTS (SELECT 1 FROM json_each(import_jobs.objects)
+                           WHERE instr(json_extract(value, '$.reset_date'), ?) > 0))""")
+            args.extend((term, term, term))
+        with self.connection() as db:
+            rows = db.execute("SELECT * FROM import_jobs WHERE " + " AND ".join(clauses)
+                              + " ORDER BY id DESC LIMIT ?", (*args, limit + 1)).fetchall()
+        return {"jobs": [self.public(row) for row in rows[:limit]],
+                "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
+
+    def get(self, job_id):
+        if not self.database.exists():
+            return None
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
+            return self.public(row) if row else None
+
+    def control(self, job_id, action):
+        if not self.database.exists():
+            return None
+        with self.connection(write=True) as db:
+            row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None:
+                return None
+            target = TRANSITIONS[action].get(row["state"])
+            if target is None:
+                raise ValueError("Control is not valid in this job state")
+            db.execute("UPDATE import_jobs SET state = ? WHERE id = ?", (target, job_id))
+            return {**self.public(row), "state": target}
+
+    def claim(self):
+        if not self.database.exists():
+            return None
+        with self.connection(write=True) as db:
+            # The caller holds the exclusive worker lock. A previous worker
+            # may have stopped after publishing a batch but before its checkpoint.
+            for old, new in (("running", "queued"), ("pausing", "paused"),
+                             ("canceling", "canceled")):
+                db.execute("UPDATE import_jobs SET state = ? WHERE state = ?", (new, old))
+            row = db.execute("SELECT * FROM import_jobs WHERE state = 'queued' ORDER BY id LIMIT 1").fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE import_jobs SET state = 'running' WHERE id = ?", (row["id"],))
+            return self.public(row), json.loads(row["objects"])
+
+    def boundary(self, job_id, *, completed=False, failed=False):
+        """Advance only after successful publication or verification of one batch."""
+        with self.connection(write=True) as db:
+            row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
+            if row["state"] not in ("running", "pausing", "canceling"):
+                raise RuntimeError("Job is not owned by the active worker")
+            cursor = row["next_object"] + int(completed)
+            state = row["state"]
+            if state == "canceling":
+                state = "canceled"
+            elif cursor == row["total_objects"]:
+                state = "completed"
+            elif state == "pausing":
+                state = "paused"
+            elif failed:
+                state = "failed"
+            db.execute("UPDATE import_jobs SET state = ?, next_object = ? WHERE id = ?",
+                       (state, cursor, job_id))
+            return {**self.public(row), "state": state, "next_object": cursor}
+
+
+def run_next(store, process_object):
+    """Process one FIFO job with a single cooperating worker per database."""
+    import fcntl
+
+    if not store.database.exists():
+        return None
+    lock_path = store.database.with_name(store.database.name + ".worker.lock")
+    with lock_path.open("a") as lock:
+        # Never unlink the lock file: all workers must lock the same inode.
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        claimed = store.claim()
+        if claimed is None:
+            return None
+        job, objects = claimed
+        job_id = job["id"]
+        for obj in objects[job["next_object"]:]:
+            job = store.boundary(job_id)
+            if job["state"] != "running":
+                return job
+            try:
+                process_object(obj)
+            except Exception:
+                # Do not expose filesystem paths or remote error contents.
+                return store.boundary(job_id, failed=True)
+            job = store.boundary(job_id, completed=True)
+            if job["state"] != "running":
+                return job
+        return store.boundary(job_id)
+
+
+def jobs_request(request, respond, database, resolve):
+    """HTTP job controls; the caller must enforce authentication and CSRF."""
+    path, method = request.get("PATH_INFO"), request.get("REQUEST_METHOD")
+    match = JOB_PATH.fullmatch(path or "")
+    if path != JOBS_ROUTE and match is None:
+        return respond("404 Not Found", {"error": "Not found"})
+    if path == JOBS_ROUTE:
+        allowed = ("GET", "POST")
+    elif match[2]:
+        allowed = ("POST",)
+    else:
+        allowed = ("GET",)
+    if method not in allowed:
+        return respond("405 Method Not Allowed", {"error": "Method not allowed"},
+                       [("Allow", ", ".join(allowed))])
+    try:
+        store = JobStore(database)
+        if path == JOBS_ROUTE and method == "GET":
+            return respond("200 OK", {"jobs": store.list()})
+        if path == JOBS_ROUTE:
+            try:
+                length = int(request.get("CONTENT_LENGTH") or 0)
+                if not 0 < length <= 32768 or request.get("CONTENT_TYPE", "").split(";")[0] != "application/json":
+                    raise ValueError
+                raw = request["wsgi.input"].read(length)
+                if len(raw) != length:
+                    raise ValueError
+                selection = json.loads(raw, object_pairs_hook=unique_fields)
+                if (not isinstance(selection, dict) or set(selection) != {"scan_id", "ranges"}
+                        or type(selection["scan_id"]) is not int or selection["scan_id"] <= 0):
+                    raise ValueError
+            except (ValueError, TypeError, RecursionError):
+                return respond("400 Bad Request", {"error": "Expected scan_id and ranges as JSON"})
+            status, plan = resolve(urlencode({"ranges": json.dumps(selection["ranges"], separators=(",", ":"))}))
+            if status != "200 OK":
+                return respond(status, plan)
+            if plan["scan_id"] != selection["scan_id"]:
+                return respond("409 Conflict", {"error": "Inventory changed; confirm the selection again"})
+            if not plan["objects"]:
+                return respond("400 Bad Request", {"error": "No listed objects to import"})
+            return respond("201 Created", store.enqueue(plan))
+        job_id = int(match[1])
+        try:
+            job = store.control(job_id, match[2]) if match[2] else store.get(job_id)
+        except ValueError:
+            return respond("409 Conflict", {"error": "Control is not valid in this job state"})
+        if job is None:
+            return respond("404 Not Found", {"error": "Job not found"})
+        return respond("200 OK", job)
+    except (OSError, sqlite3.Error):
+        return respond("503 Service Unavailable", {"error": "Import job store unavailable"})

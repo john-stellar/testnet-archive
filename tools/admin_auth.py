@@ -8,6 +8,9 @@ import re
 import sqlite3
 
 if __package__:
+    from .import_budget import ImportBudget
+    from .import_jobs import JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
+    from .import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, search_history
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -17,6 +20,9 @@ if __package__:
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from import_budget import ImportBudget
+    from import_jobs import JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
+    from import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, search_history
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -68,7 +74,7 @@ def protect_admin(application, token_sha256, *, audit, trusted_origin=None, allo
             return deny("403 Forbidden", "https_required", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING") and not (
-            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE}
+            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE}
             and environ.get("REQUEST_METHOD") == "GET"
         ):
             return deny("400 Bad Request", "query_not_supported", {"error": "Query not supported"})
@@ -150,6 +156,13 @@ def create_app(environ=None, *, import_application=None):
     if import_application is not None and not callable(import_application):
         raise TypeError("Import application must be callable")
     import_limits = ImportLimits.from_settings(settings)
+    budget = ImportBudget.from_settings(settings)
+
+    def resolve_selection(query):
+        status, result = resolve_request(query,
+            settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+            settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
+        return budget.apply(result) if status == "200 OK" else (status, result)
 
     def routes(request, start_response):
         path = request.get("PATH_INFO", "")
@@ -157,13 +170,35 @@ def create_app(environ=None, *, import_application=None):
             path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
         ):
             return import_application(request, start_response)
+        if settings.get(JOBS_ENV) and (path == JOBS_ROUTE or path.startswith(JOBS_ROUTE + "/")):
+            return jobs_request(request,
+                lambda status, payload, extra=(): _json_response(start_response, status, payload, extra),
+                settings[JOBS_ENV], resolve_selection)
+        if path in {HISTORY_ROUTE, QUEUE_HISTORY_ROUTE}:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            query = request.get("QUERY_STRING", "")
+            try:
+                if path == QUEUE_HISTORY_ROUTE:
+                    database = settings.get(JOBS_ENV)
+                    if not database:
+                        raise OSError("Job store not configured")
+                    result = JobStore(database).history(query)
+                else:
+                    result = search_history(settings.get(HISTORY_ENV), query)
+            except (OSError, sqlite3.Error):
+                return _json_response(start_response, "503 Service Unavailable",
+                                      {"error": "Import history unavailable"})
+            except ValueError:
+                return _json_response(start_response, "400 Bad Request",
+                                      {"error": "Invalid history query or configuration"})
+            return _json_response(start_response, "200 OK", result)
         if path == RESOLVE_ROUTE:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
-            status, result = resolve_request(request.get("QUERY_STRING", ""),
-                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
-                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
+            status, result = resolve_selection(request.get("QUERY_STRING", ""))
             return _json_response(start_response, status, result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
@@ -185,7 +220,7 @@ def create_app(environ=None, *, import_application=None):
             return imports_dashboard(
                 start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
                 settings.get("TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT"),
-                settings.get("TESTNET_ARCHIVE_IMPORT_PROGRESS"),
+                settings.get("TESTNET_ARCHIVE_IMPORT_PROGRESS"), settings.get(JOBS_ENV),
             )
         return _admin_routes(request, start_response)
 

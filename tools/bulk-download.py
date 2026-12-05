@@ -10,6 +10,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from import_history import record_bulk_job
 import testnet_archive as archive
 from import_progress import Progress
 
@@ -35,6 +36,7 @@ def verify_existing(root, folder, reset, relative, size, max_decoded_bytes):
     archive.validate_payload(artifact, first, last, max_decoded_bytes)
 
 
+@record_bulk_job
 def collect_bulk(root, reset=None, *, max_bytes=1024**3,
                  max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT,
                  limit=1000, attempts=3, opener=archive.request, sleep=time.sleep, progress=None):
