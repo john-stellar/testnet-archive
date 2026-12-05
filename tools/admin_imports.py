@@ -5,6 +5,11 @@ from html import escape
 from pathlib import Path
 import sqlite3
 
+if __package__:
+    from .import_range_selection import range_selector, SCRIPT_CSP
+else:
+    from import_range_selection import range_selector, SCRIPT_CSP
+
 # Same source identifier as persist-source-objects.py; keep the WSGI module
 # independent of the collector's script-only imports.
 SOURCE = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/"
@@ -82,8 +87,8 @@ def imports_dashboard(start_response, database):
         '<p>Listed objects and ledger bounds are upstream observations, not imported, '
         'verified, or contiguous ledger coverage.</p></section>'
         '<section aria-labelledby="selection-heading"><h2 id="selection-heading">Import selection</h2>'
-        '<p>Import selection and job submission are not yet enabled. '
-        'This dashboard does not modify the archive or start imports.</p></section>'
+        + range_selector(summary[1] if summary is not None else [])
+        + '<p>This dashboard does not modify the archive or start imports.</p></section>'
         '</main></body></html>'
     ).encode("utf-8")
     start_response(status, [
@@ -92,6 +97,7 @@ def imports_dashboard(start_response, database):
         ("X-Content-Type-Options", "nosniff"),
         ("Referrer-Policy", "no-referrer"),
         ("Content-Security-Policy",
-         "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+         "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
+         "script-src " + SCRIPT_CSP),
     ])
     return [body]
