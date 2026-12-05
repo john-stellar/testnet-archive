@@ -7,9 +7,11 @@ import os
 import re
 
 if __package__:
+    from .admin_imports import imports_dashboard
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from admin_imports import imports_dashboard
     from authorization import require_administrator
     from csrf import ORIGIN_ENV, protect_csrf
 
@@ -102,6 +104,11 @@ def create_app(environ=None, *, import_application=None):
             path == IMPORT_ROUTE or path.startswith(IMPORT_ROUTE + "/")
         ):
             return import_application(request, start_response)
+        if path == IMPORT_ROUTE:
+            if request.get("REQUEST_METHOD") != "GET":
+                return _json_response(start_response, "405 Method Not Allowed",
+                                      {"error": "Method not allowed"}, [("Allow", "GET")])
+            return imports_dashboard(start_response, settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
         return _admin_routes(request, start_response)
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
