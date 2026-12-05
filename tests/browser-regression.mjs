@@ -47,12 +47,15 @@ test("primary navigation reaches real documents with accessible landmarks and cu
       for (const {href, name} of routes) {
         assert.equal(new URL(href).origin, new URL(base).origin);
         assert.ok(name, "Navigation link has a name");
-        await open(page, "index.html");
+        // Start on a different document so a same-URL reload cannot race the assertions.
+        await open(page, href === new URL("index.html", base).href ? "local.html" : "index.html");
         const link = nav.getByRole("link", {name, exact:true});
         await link.focus();
-        await page.keyboard.press("Enter");
-        await page.waitForURL(href);
-        await page.waitForLoadState("load");
+        await Promise.all([
+          page.waitForURL(href, {waitUntil:"load"}),
+          page.keyboard.press("Enter")
+        ]);
+        await page.getByRole("main").waitFor({state:"visible"});
         assert.equal(await page.getByRole("main").count(), 1, href);
         assert.equal(await page.getByRole("heading", {level:1}).count(), 1, href);
         assert.ok((await page.title()).trim(), href);
@@ -60,7 +63,7 @@ test("primary navigation reaches real documents with accessible landmarks and cu
         const current = nav.locator('[aria-current="page"]');
         assert.equal(await current.count(), 1, href);
         assert.equal(await current.evaluate(el => el.href), href);
-        await open(page, new URL(href).pathname.slice(1));
+        await page.reload({waitUntil:"load"});
         await page.keyboard.press("Tab");
         assert.equal(await page.evaluate(() => document.activeElement.matches(".skip-link")), true, href);
         await page.keyboard.press("Enter");

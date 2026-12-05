@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Ledgers · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="search-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html" aria-current="page">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <h1>Ledgers</h1>
+      <p>Find a ledger sequence across reset-qualified archive indexes. A hosted search index is not yet available; the local index search below works offline.</p>
+    </section>
+    <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
+    <section class="panel">
+      <form id="search">
+        <fieldset>
+          <label for="indexes">Search index JSON files</label>
+          <input id="indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
+          <label for="query">Ledger sequence</label>
+          <input id="query" type="text" autocomplete="off" spellcheck="false" pattern="[0-9]{1,10}" required>
+          <button class="primary" type="submit">Search</button>
+        </fieldset>
+      </form>
+      <p id="search-status" class="status" role="status" aria-live="polite"></p>
+      <section id="search-output" class="result" hidden>
+        <h2>Matching ledger records</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching hash</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
+          <tbody id="search-rows"></tbody>
+        </table></div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>
