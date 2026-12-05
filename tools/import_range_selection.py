@@ -42,6 +42,10 @@ def range_selector(rows):
         '<ul id="range-list" aria-label="Selected ledger ranges"></ul>'
         '<p><label for="range-draft">Selected ranges (JSON draft)</label> '
         '<textarea id="range-draft" readonly rows="4" cols="40">[]</textarea></p>'
+        '<h3>Resolved source objects</h3>'
+        '<p id="range-resolution-status" role="status">Add a range to resolve source objects.</p>'
+        '<p><label for="range-resolution">Source object plan (JSON)</label> '
+        '<textarea id="range-resolution" readonly rows="8" cols="60"></textarea></p>'
         '<noscript>JavaScript is required to edit this local draft.</noscript>'
         '</fieldset><script type="text/javascript">' + SCRIPT + '</script>'
     )

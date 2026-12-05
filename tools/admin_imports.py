@@ -110,6 +110,6 @@ def imports_dashboard(start_response, database, imported_coverage=None):
         ("Referrer-Policy", "no-referrer"),
         ("Content-Security-Policy",
          "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
-         "script-src " + SCRIPT_CSP + "; style-src " + STYLE_CSP),
+         "connect-src 'self'; script-src " + SCRIPT_CSP + "; style-src " + STYLE_CSP),
     ])
     return [body]

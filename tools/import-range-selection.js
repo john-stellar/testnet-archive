@@ -25,6 +25,10 @@ function attachLedgerRangeSelection(root) {
   const status = root.querySelector("#range-status");
   const output = root.querySelector("#range-draft");
   const ranges = [];
+  const resolution = root.querySelector("#range-resolution");
+  const resolutionStatus = root.querySelector("#range-resolution-status");
+  const refreshResolution = resolution && resolutionStatus
+    ? attachObjectResolution(resolution, resolutionStatus) : () => {};
   function option() { return reset.options[reset.selectedIndex]; }
   function updateBounds() {
     const current = option();
@@ -54,6 +58,7 @@ function attachLedgerRangeSelection(root) {
       list.append(item);
     }
     output.value = JSON.stringify(ranges);
+    refreshResolution(ranges);
   }
   reset.addEventListener("change", updateBounds);
   add.addEventListener("click", () => {
@@ -72,6 +77,35 @@ function attachLedgerRangeSelection(root) {
   });
   updateBounds();
   render();
+}
+
+function attachObjectResolution(output, status, fetchPlan = fetch) {
+  let revision = 0;
+  return async function refresh(ranges) {
+    const current = ++revision;
+    output.value = "";
+    if (!ranges.length) {
+      status.textContent = "Add a range to resolve source objects.";
+      return;
+    }
+    status.textContent = "Resolving against the latest completed source scan…";
+    try {
+      const query = new URLSearchParams({ranges: JSON.stringify(ranges)});
+      const response = await fetchPlan("/admin/imports/resolve?" + query, {
+        credentials: "same-origin", cache: "no-store", redirect: "error",
+        headers: {Accept: "application/json"},
+      });
+      const plan = await response.json();
+      if (current !== revision) return;
+      if (!response.ok) throw new Error(plan.error || "Resolution failed.");
+      output.value = JSON.stringify(plan, null, 2);
+      status.textContent = plan.objects.length + " source object(s); " +
+        plan.missing_ranges.length + " uncovered interval(s). No import has started.";
+    } catch (error) {
+      if (current !== revision) return;
+      status.textContent = "Source object resolution unavailable: " + error.message;
+    }
+  };
 }
 
 const rangeRoot = document.getElementById("ledger-range-selection");
