@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Ledger coverage | Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="coverage-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="coverage.html" aria-current="page">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local">Public Testnet history</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
+      <h1>Imported ledger coverage</h1>
+      <p>Explore the ledger ranges and gaps in each archived Testnet reset.</p>
+    </section>
+    <aside class="notice">Coverage reflects the published snapshot of saved archive batches that passed byte and decoded-sequence checks. It does not establish consensus authenticity or live import status. Missing ranges are relative to ledger 2 through the last imported ledger of each reset; the final ledger and any trailing gaps are unknown. Other resets may exist.</aside>
+    <section class="panel">
+      <h2>Coverage by reset</h2>
+      <p id="import-coverage-status" class="status" role="status" aria-live="polite">Loading archive coverage…</p>
+      <div id="import-coverage-table" class="table-wrap" hidden>
+        <table aria-label="Imported ledger coverage by reset">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Imported ranges</th><th scope="col">Unique ledgers</th><th scope="col">Missing ranges</th><th scope="col">Coverage of assessed interval</th><th scope="col">Assessed through ledger</th></tr></thead>
+          <tbody id="import-coverage-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Public archive explorer</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>

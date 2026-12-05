@@ -1,0 +1,132 @@
+import {validDate} from "./manifest.mjs";
+
+const MAX_LEDGER = 4294967295;
+const HASH = /^[0-9a-f]{64}$/i;
+
+// A ledger number alone is not an identity on Testnet. Keep the reset and
+// sequence even for transaction lookups, and retain each index observation.
+export function relatedRecord(indexes, reset, sequence, hash = null) {
+  if (!validDate(reset) || !Number.isInteger(sequence) || sequence < 2 ||
+      sequence > MAX_LEDGER || (hash !== null && (typeof hash !== "string" || !HASH.test(hash)))) {
+    throw new Error("Invalid reset-qualified record reference.");
+  }
+  const transaction = hash === null ? null : hash.toLowerCase();
+  const observations = [];
+  let previous = false, next = false;
+  for (const index of indexes) {
+    if (index.reset_date !== reset) continue;
+    // Validated indexes contain contiguous ledgers ordered by sequence.
+    const first = index.ledgers[0]?.sequence;
+    const last = index.ledgers.at(-1)?.sequence;
+    if (sequence > 2 && first <= sequence - 1 && last >= sequence - 1) previous = true;
+    if (sequence < MAX_LEDGER && first <= sequence + 1 && last >= sequence + 1) next = true;
+    const ledger = index.ledgers[sequence - first];
+    if (!ledger || ledger.sequence !== sequence) continue;
+    const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
+    if (transaction !== null && !hashes.includes(transaction)) continue;
+    observations.push({
+      source: index.source_uri, digest: index.artifact_sha256, hashes
+    });
+  }
+  return {
+    reset, sequence, hash: transaction, observations,
+    previous: observations.length && previous ? sequence - 1 : null,
+    next: observations.length && next ? sequence + 1 : null
+  };
+}
+
+// Navigation stays in the current page so selected files do not need to be
+// reopened. All display values are text; no index-provided URI becomes a link.
+export function createRecordNavigator(output, getIndexes) {
+  const doc = output.ownerDocument;
+  const panel = doc.createElement("section");
+  panel.className = "result";
+  panel.hidden = true;
+  const heading = doc.createElement("h3");
+  heading.tabIndex = -1;
+  heading.id = "related-record-heading";
+  panel.setAttribute("aria-labelledby", heading.id);
+  output.append(panel);
+
+  function element(tag, value) {
+    const node = doc.createElement(tag);
+    node.textContent = value;
+    return node;
+  }
+
+  function button(label, action, description = label) {
+    const node = element("button", label);
+    node.type = "button";
+    node.setAttribute("aria-label", description);
+    node.addEventListener("click", action);
+    return node;
+  }
+
+  function recordButton(reset, sequence, hash = null, label = null) {
+    const name = hash === null ? "Ledger " + sequence : "Transaction " + hash;
+    return button(label ?? name, () => open(reset, sequence, hash),
+      (label ?? name) + " in reset " + reset + (hash === null ? "" : ", ledger " + sequence));
+  }
+
+  function open(reset, sequence, hash = null) {
+    const record = relatedRecord(getIndexes() ?? [], reset, sequence, hash);
+    heading.textContent = (record.hash === null ? "Ledger " + sequence : "Transaction " + record.hash)
+      + " · Reset " + reset;
+    const notice = element("p", "Related records are from the selected local indexes only. Index observations are not independently verified.");
+    notice.className = "hint";
+    const actions = doc.createElement("div");
+    actions.className = "record-actions";
+    actions.append(button("Back to search results", () => {
+      clear();
+      const resultsHeading = output.querySelector("h2");
+      resultsHeading.tabIndex = -1;
+      resultsHeading.focus();
+    }));
+    if (record.observations.length) {
+      if (record.hash !== null) actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+      else {
+        if (record.previous !== null) actions.append(recordButton(reset, record.previous, null, "Previous ledger " + record.previous));
+        if (record.next !== null) actions.append(recordButton(reset, record.next, null, "Next ledger " + record.next));
+      }
+    }
+    panel.replaceChildren(heading, notice, actions);
+    if (!record.observations.length) {
+      panel.append(element("p", "Record not found in the selected indexes."));
+    }
+    for (const observation of record.observations) {
+      const group = doc.createElement("section");
+      group.className = "result";
+      group.append(element("h3", "Index observation"));
+      const details = doc.createElement("dl");
+      for (const [label, value] of [
+        ["Source", observation.source],
+        ["Recorded artifact SHA-256", observation.digest],
+        ["Transaction count", observation.hashes.length]
+      ]) details.append(element("dt", label), element("dd", value));
+      group.append(details);
+      if (record.hash === null) {
+        if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
+        else {
+          group.append(element("h3", "Transactions in this ledger"));
+          const list = doc.createElement("ul");
+          for (const transaction of new Set(observation.hashes)) {
+            const item = doc.createElement("li");
+            item.append(recordButton(reset, sequence, transaction, transaction));
+            list.append(item);
+          }
+          group.append(list);
+        }
+      }
+      panel.append(group);
+    }
+    panel.hidden = false;
+    heading.focus();
+  }
+
+  function clear() {
+    panel.hidden = true;
+    panel.replaceChildren();
+  }
+
+  return {recordButton, clear};
+}

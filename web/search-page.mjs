@@ -1,5 +1,6 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, searchIndexes, MAX_TOTAL_BYTES} from "./search.mjs";
+import {createRecordNavigator} from "./record-navigation.mjs";
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -9,9 +10,11 @@ const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
 prepareResultTables();
+const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
   output.hidden = true;
+  navigator.clear();
   rows.replaceChildren();
   status.textContent = "";
 }
@@ -43,10 +46,13 @@ form.addEventListener("submit", async event => {
     const fragment = document.createDocumentFragment();
     for (const match of matches) {
       const tr = document.createElement("tr");
-      for (const value of [match.reset, match.sequence, match.hash || "—",
+      for (const value of [match.reset,
+        navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
+        match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : "—",
         match.transactions, match.source, match.digest, match.verification]) {
         const td = document.createElement("td");
-        td.textContent = value;
+        if (typeof value === "object") td.append(value);
+        else td.textContent = value;
         tr.append(td);
       }
       fragment.append(tr);
