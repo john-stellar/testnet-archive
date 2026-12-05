@@ -14,7 +14,7 @@ To use the interface without the public host, run a local static server from the
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only the same-origin public archive catalog and record totals snapshot; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
+Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or verify a manifest using local files, download the JSON, and copy the hashes for independent storage. There are no third-party scripts or uploads. The landing page reads only same-origin public archive snapshots, including the catalog, record totals, and recent import feed; local tools continue to process files without uploading them. The browser uses Web Crypto and caps artifacts at 128 MiB and manifests at 256 KiB; use the streaming Python CLI for larger exports. The UI uses the same v1 schema and rejects ambiguous duplicate JSON keys. Its timestamp parser accepts standard UTC ISO timestamps from the CLI and browser.
 
 ### Archived reset count
 
@@ -25,6 +25,32 @@ The landing page counts distinct reset dates in `web/archive-catalog.json`. Its 
 The homepage displays the total number of imported ledgers, transactions, operations, and contract events from the same-origin `web/archive-summary.json` snapshot. The static deployment has no hosted import database yet, so the initial snapshot explicitly marks totals as unpublished rather than inventing zero counts.
 
 The hosted importer should publish a complete snapshot after successful imports, with schema `stellar-testnet-import-totals-v1`, an ISO UTC `as_of` timestamp, and a `totals` object containing nonnegative safe integers for `ledgers`, `transactions`, `operations`, and `contract_events`. Count persisted records across all resets, using reset-qualified identities so retries do not inflate counts. A real zero is valid; unknown or incomplete totals must not be represented as zero. Publish the snapshot atomically with respect to the imported counts; the UI displays its timestamp and never derives totals from public source ranges or local manifest claims.
+
+### Recently imported ledgers and transactions
+
+On the archive publisher's host, generate a bounded recent-activity feed from
+the saved public batch artifacts and their corresponding manifests:
+
+```sh
+python3 tools/search-index.py --recent batch.xdr.zst batch.backref.json \
+  other.xdr.zst other.backref.json > recent-imports.json
+```
+
+Publish the successful output as `recent-imports.json` beside the deployed homepage
+(static `web/` root). Include the latest collected batches across resets, including
+late-arriving older-reset captures. Generate to a temporary file and replace the
+published feed only after successful completion; refresh it when new captures
+are published. Do not commit the generated data or any backup files. The repository
+does not provision a hosted archive or automatically publish the operator's local
+captures.
+
+The feed contains up to ten unique reset-qualified ledgers and ten transactions,
+ordered by recorded manifest capture time (not ledger close time), with later
+ledger sequences first within a batch. Transaction results include failed
+transactions. Byte and decoded sequence checks precede publication; this does not
+prove consensus authenticity or independently authenticate capture timestamps.
+The browser shows unavailable data separately from an empty published feed and
+does not fall back to invented examples or live RPC data.
 
 ### Search archived ledgers and transactions
 
