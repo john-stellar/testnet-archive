@@ -110,6 +110,18 @@ class ArchiveTest(unittest.TestCase):
                 archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD),
                                 max_decoded_bytes=12)
 
+    def test_historical_compression_metadata(self):
+        for value in ("zstd", "ZSTD", "zstandard", "Zstandard"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as root:
+                result = archive.collect(RESET, KEY, root, 1024,
+                                         lambda url: Response(PAYLOAD, {"x-amz-meta-compression-type": value}))
+                manifest = json.loads(Path(result["manifest"]).read_text())
+                self.assertEqual(manifest["ingestion"]["source_headers"]["x-amz-meta-compression-type"], value)
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "compression-type"):
+                archive.collect(RESET, KEY, root, 1024,
+                                lambda url: Response(PAYLOAD, {"x-amz-meta-compression-type": "gzip"}))
+
     def test_pin_mismatch_prevents_publication(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaisesRegex(ValueError, "independent SHA-256"):
