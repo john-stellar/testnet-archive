@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 if __package__:
+    from .import_budget import ImportBudget
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -17,6 +18,7 @@ if __package__:
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from import_budget import ImportBudget
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -150,6 +152,7 @@ def create_app(environ=None, *, import_application=None):
     if import_application is not None and not callable(import_application):
         raise TypeError("Import application must be callable")
     import_limits = ImportLimits.from_settings(settings)
+    budget = ImportBudget.from_settings(settings)
 
     def routes(request, start_response):
         path = request.get("PATH_INFO", "")
@@ -164,6 +167,8 @@ def create_app(environ=None, *, import_application=None):
             status, result = resolve_request(request.get("QUERY_STRING", ""),
                 settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
                 settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
+            if status == "200 OK":
+                status, result = budget.apply(result)
             return _json_response(start_response, status, result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
