@@ -14,7 +14,7 @@ if __package__:
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from .import_time_range import time_range_page, TIME_ROUTE
     from .import_boundary_preview import ROUTE as PREVIEW_ROUTE, boundary_preview_page
-    from .import_object_resolution import resolve_request, RESOLVE_ROUTE
+    from .import_object_resolution import resolve_request, RESOLVE_ROUTE, ImportLimits
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
@@ -24,7 +24,7 @@ else:
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
     from import_time_range import time_range_page, TIME_ROUTE
     from import_boundary_preview import ROUTE as PREVIEW_ROUTE, boundary_preview_page
-    from import_object_resolution import resolve_request, RESOLVE_ROUTE
+    from import_object_resolution import resolve_request, RESOLVE_ROUTE, ImportLimits
     from authorization import require_administrator
     from csrf import ORIGIN_ENV, protect_csrf
 
@@ -149,9 +149,10 @@ IMPORT_ROUTE = "/admin/imports"
 def create_app(environ=None, *, import_application=None):
     """Authenticate and authorize every administrator request before import dispatch."""
     settings = os.environ if environ is None else environ
-    budget = ImportBudget.from_settings(settings)
     if import_application is not None and not callable(import_application):
         raise TypeError("Import application must be callable")
+    import_limits = ImportLimits.from_settings(settings)
+    budget = ImportBudget.from_settings(settings)
 
     def routes(request, start_response):
         path = request.get("PATH_INFO", "")
@@ -165,7 +166,7 @@ def create_app(environ=None, *, import_application=None):
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
             status, result = resolve_request(request.get("QUERY_STRING", ""),
                 settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
-                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"))
+                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
             if status == "200 OK":
                 status, result = budget.apply(result)
             return _json_response(start_response, status, result)
