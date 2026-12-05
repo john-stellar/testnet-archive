@@ -1,0 +1,61 @@
+import {readIndex, searchIndexes, MAX_TOTAL_BYTES} from "./search.mjs";
+
+const form = document.getElementById("search");
+const input = document.getElementById("indexes");
+const query = document.getElementById("query");
+const status = document.getElementById("search-status");
+const output = document.getElementById("search-output");
+const rows = document.getElementById("search-rows");
+let indexes = null;
+
+function clear() {
+  output.hidden = true;
+  rows.replaceChildren();
+  status.textContent = "";
+}
+input.addEventListener("change", () => { indexes = null; clear(); });
+query.addEventListener("input", clear);
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  clear();
+  const fieldset = form.querySelector("fieldset");
+  fieldset.disabled = true;
+  try {
+    if (!indexes) {
+      const files = Array.from(input.files);
+      if (!files.length || files.length > 100 ||
+          files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
+        throw new Error("Select 1–100 search indexes totaling at most 128 MiB.");
+      }
+      status.textContent = "Reading local indexes…";
+      const loaded = [];
+      for (const file of files) {
+        try { loaded.push(await readIndex(file)); }
+        catch (error) { throw new Error(file.name + ": " + error.message); }
+      }
+      indexes = loaded;
+    }
+    const matches = searchIndexes(indexes, query.value);
+    const fragment = document.createDocumentFragment();
+    for (const match of matches) {
+      const tr = document.createElement("tr");
+      for (const value of [match.reset, match.sequence, match.hash || "—",
+        match.transactions, match.source, match.digest]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      fragment.append(tr);
+    }
+    rows.replaceChildren(fragment);
+    output.hidden = !matches.length;
+    status.textContent = matches.length
+      ? matches.length + " match(es) in " + indexes.length + " loaded index(es)."
+      : "No matches in the loaded indexes. Other archived batches may contain this ledger or transaction.";
+  } catch (error) {
+    status.textContent = error.message || "Unable to search indexes.";
+  } finally {
+    fieldset.disabled = false;
+  }
+});
