@@ -48,3 +48,8 @@ Offline SDK stub tests cover request parameters, conditional creation, streamed
 reads, truncated data, pagination, and error handling. No live bucket or
 credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
+
+For separate worker, publication, and public-download permissions, see
+[storage permissions](storage-permissions.md). Use different execution identities
+and dedicated private and published buckets; never reuse ingestion credentials
+for public downloads.
