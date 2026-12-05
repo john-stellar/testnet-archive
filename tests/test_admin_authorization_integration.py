@@ -1,5 +1,7 @@
 import hashlib
 import unittest
+import tempfile
+from pathlib import Path
 
 from tools import admin_auth
 from wsgiref.util import setup_testing_defaults
@@ -8,7 +10,10 @@ from wsgiref.validate import validator
 
 class AdministratorApplicationTests(unittest.TestCase):
     def request(self, accounts, token="ab" * 32, **overrides):
-        settings = {admin_auth.DIGEST_ENV: hashlib.sha256(b"ab" * 32).hexdigest()}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = {admin_auth.DIGEST_ENV: hashlib.sha256(b"ab" * 32).hexdigest(),
+                    admin_auth.AUDIT_ENV: Path(folder.name) / "audit.sqlite3"}
         if accounts is not None:
             settings[admin_auth.ACCOUNTS_ENV] = accounts
         app = validator(admin_auth.create_app(settings))

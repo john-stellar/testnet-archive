@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
@@ -38,8 +39,11 @@ def request(app, **overrides):
 
 class AdminAuthenticationTest(unittest.TestCase):
     def setUp(self):
-        self.app = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
-                                           admin_auth.ACCOUNTS_ENV: "administrator"})
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.audit_path = Path(folder.name) / "audit.sqlite3"
+        self.settings = {admin_auth.DIGEST_ENV: DIGEST, admin_auth.ACCOUNTS_ENV: "administrator", admin_auth.AUDIT_ENV: self.audit_path}
+        self.app = admin_auth.create_app(self.settings)
 
     def test_config_missing_or_invalid_fails_closed(self):
         for value in (None, "", "wrong", "G" * 64, "A" * 64, 123, DIGEST + "\n"):
@@ -102,7 +106,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                                       ("Cache-Control", "public, max-age=60")])
             return [b"ok"]
 
-        app = admin_auth.protect_admin(handler, DIGEST)
+        app = admin_auth.protect_admin(handler, DIGEST, audit=admin_auth.AuditLog(self.audit_path))
         self.assertEqual(request(app)["status"], "401 Unauthorized")
         self.assertFalse(calls)
         response = request(app, HTTP_AUTHORIZATION="Bearer " + TOKEN,
@@ -115,8 +119,7 @@ class AdminAuthenticationTest(unittest.TestCase):
     def test_rotation_rejects_old_token(self):
         new_token = "cd" * 32
         new_digest = hashlib.sha256(new_token.encode("ascii")).hexdigest()
-        app = admin_auth.create_app({admin_auth.DIGEST_ENV: new_digest,
-                                      admin_auth.ACCOUNTS_ENV: "administrator"})
+        app = admin_auth.create_app({**self.settings, admin_auth.DIGEST_ENV: new_digest})
         self.assertEqual(request(app, HTTP_AUTHORIZATION="Bearer " + TOKEN)["status"],
                          "401 Unauthorized")
         self.assertEqual(request(app, HTTP_AUTHORIZATION="Bearer " + new_token)["status"],
@@ -131,7 +134,7 @@ class AdminAuthenticationTest(unittest.TestCase):
             start_response("200 OK", [("Content-Type", "text/plain")])
             return [b"ok"]
 
-        app = admin_auth.protect_admin(handler, DIGEST, trusted_origin=origin)
+        app = admin_auth.protect_admin(handler, DIGEST, trusted_origin=origin, audit=admin_auth.AuditLog(self.audit_path))
         auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN, "REQUEST_METHOD": "POST"}
         self.assertEqual(request(app, REQUEST_METHOD="POST", REMOTE_USER="administrator",
                                  AUTH_TYPE="Bearer")["status"], "401 Unauthorized")
@@ -146,18 +149,18 @@ class AdminAuthenticationTest(unittest.TestCase):
         self.assertEqual(request(app, **auth)["status"], "200 OK")
         self.assertEqual(calls, ["administrator", "administrator"])
 
-        configured = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+        configured = admin_auth.create_app({**self.settings, admin_auth.DIGEST_ENV: DIGEST,
                                             admin_auth.ACCOUNTS_ENV: "administrator",
                                             admin_auth.ORIGIN_ENV: origin})
         self.assertEqual(request(configured, **auth, HTTP_ORIGIN=origin)["status"],
                          "403 Forbidden")
         self.assertEqual(request(configured, **auth, HTTP_ORIGIN=origin,
                                  HTTP_X_CSRF_PROTECTION="1")["status"], "405 Method Not Allowed")
-        denied = admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+        denied = admin_auth.create_app({**self.settings, admin_auth.DIGEST_ENV: DIGEST,
                                         admin_auth.ACCOUNTS_ENV: "other-account",
                                         admin_auth.ORIGIN_ENV: origin})
         self.assertEqual(request(denied, **auth, HTTP_ORIGIN=origin,
                                  HTTP_X_CSRF_PROTECTION="1")["status"], "403 Forbidden")
         with self.assertRaises(ValueError):
-            admin_auth.create_app({admin_auth.DIGEST_ENV: DIGEST,
+            admin_auth.create_app({**self.settings, admin_auth.DIGEST_ENV: DIGEST,
                                    admin_auth.ORIGIN_ENV: "*"})
