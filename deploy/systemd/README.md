@@ -31,3 +31,40 @@ systemctl --user status testnet-archive@audit.service
 ```
 
 Reports are written to the service journal. Configure journal retention and external alerting for failed units on the host; failures are intentionally not suppressed. To stop future scheduled runs, disable both timers with `systemctl --user disable --now testnet-archive-collect.timer testnet-archive-audit.timer`. This does not delete any backups.
+
+## Listing-only source inventory refresh
+
+The independent inventory service scans every public reset and batch listing page,
+without downloading XDR or changing the imported archive or backup store. Enable
+it separately after installing the units above:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now testnet-archive-inventory.timer
+systemctl --user start testnet-archive-inventory.service
+journalctl --user -u testnet-archive-inventory.service -n 100
+```
+
+The timer runs hourly at minute 37 UTC, including one catch-up after missed
+events. The service writes the complete latest successful snapshot to
+`~/.local/state/testnet-archive/source-inventory.json` (or the configured
+systemd user state directory). The snapshot retains all reset-qualified source
+object keys, listed sizes, ledger ranges, and coverage summaries, with UTC scan
+start and completion times. An OS lock serializes refreshes; a failed scan or
+publication does not replace the previous successful JSON. The service has a
+one-hour timeout. Monitor failed units and the snapshot's `observed_at` age; the
+schedule is not proof that a fresh scan succeeded. The snapshot is a current
+listing observation, not a historical observation database or imported ledger
+catalog. Use the separate persistent discovery catalogs to retain first/last
+observations across scans.
+
+For operators without a persistent host, the Source inventory refresh GitHub
+Actions workflow runs daily at 04:37 UTC and can be dispatched manually. It
+uploads a complete timestamped JSON artifact only on success, retained for
+30 days; hosted runners do not maintain a persistent database. Download the
+latest successful artifact rather than interpreting a failed run as missing
+history. The workflow does not commit generated inventories or require secrets.
+
+Disable the independent timer with
+`systemctl --user disable --now testnet-archive-inventory.timer`. The last
+successful snapshot is retained.
