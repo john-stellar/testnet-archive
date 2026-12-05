@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 if __package__:
+    from .import_budget import ImportBudget
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
     from .import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -17,6 +18,7 @@ if __package__:
     from .authorization import require_administrator
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
+    from import_budget import ImportBudget
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
     from import_batch_selection import ROUTE as BATCH_ROUTE, batches_dashboard
@@ -147,6 +149,7 @@ IMPORT_ROUTE = "/admin/imports"
 def create_app(environ=None, *, import_application=None):
     """Authenticate and authorize every administrator request before import dispatch."""
     settings = os.environ if environ is None else environ
+    budget = ImportBudget.from_settings(settings)
     if import_application is not None and not callable(import_application):
         raise TypeError("Import application must be callable")
 
@@ -162,6 +165,8 @@ def create_app(environ=None, *, import_application=None):
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
             status, result = resolve_request(request.get("QUERY_STRING", ""),
                 settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"))
+            if status == "200 OK":
+                status, result = budget.apply(result)
             return _json_response(start_response, status, result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
