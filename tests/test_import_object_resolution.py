@@ -68,6 +68,49 @@ class ImportObjectResolutionTests(unittest.TestCase):
                                          interval(self.other, 2, 2)])
         self.assertEqual(self.db.read_bytes(), before)
 
+    def test_destination_retention_excludes_exact_objects_only(self):
+        from import_time_range import SCHEMA
+        path = Path(self.temp.name) / "retained.json"
+        self.settings["TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"] = str(path)
+        def retained(reset, key, first, last, size):
+            return {**interval(reset, first, last),
+                    "object_key": "v1.1/stellar/ledgers/testnet/" + reset + "/" + key,
+                    "size_bytes": size, "first_close_time": 1, "last_close_time": 2}
+        rows = [retained(self.reset, "a", 2, 10, 100),
+                retained(self.reset, "b", 8, 15, 99),
+                retained(self.other, "c", 20, 30, 100)]
+        path.write_text(json.dumps({"schema": SCHEMA, "objects": rows}))
+        plan = json.loads(self.page()["body"])
+        self.assertEqual(len(plan["objects"]), 3)
+        self.assertEqual(plan["missing_ranges"], [interval(self.reset, 16, 19)])
+        self.assertEqual(plan["recurring_storage_cost"]["compressed_bytes"], 300)
+        self.assertEqual(plan["incremental_storage"]["retained_object_count"], 1)
+        self.assertEqual(plan["incremental_storage"]["incremental_compressed_bytes"], 200)
+        self.assertEqual(plan["incremental_recurring_storage_cost"]["compressed_bytes"], 200)
+        rows = [retained(self.reset, "a", 2, 10, 100),
+                retained(self.reset, "b", 8, 15, 100),
+                retained(self.reset, "c", 20, 30, 100)]
+        path.write_text(json.dumps({"schema": SCHEMA, "objects": rows}))
+        plan = json.loads(self.page()["body"])
+        self.assertEqual(plan["incremental_storage"]["incremental_object_count"], 0)
+        self.assertEqual(plan["import_size_limits"]["compressed_bytes"], 300)
+        self.settings[BYTE_LIMIT_ENV] = "299"
+        self.assertEqual(self.page()["status"], "413 Payload Too Large")
+        del self.settings[BYTE_LIMIT_ENV]
+        self.assertTrue(all(row["monthly_usd"] == "0.000000" for row in
+                            plan["incremental_recurring_storage_cost"]["scenarios"]))
+        path.write_text(json.dumps({"schema": SCHEMA, "objects": []}))
+        self.assertEqual(json.loads(self.page()["body"])["incremental_storage"]
+                         ["incremental_compressed_bytes"], 300)
+        path.write_text("{}")
+        self.assertEqual(self.page()["status"], "503 Service Unavailable")
+        path.unlink()
+        self.assertEqual(self.page()["status"], "503 Service Unavailable")
+        del self.settings["TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"]
+        unknown = json.loads(self.page()["body"])["incremental_storage"]
+        self.assertEqual(unknown["retention_status"], "unknown")
+        self.assertEqual(unknown["incremental_compressed_bytes"], 300)
+
     def test_exact_boundaries_and_unlisted_reset(self):
         plan = json.loads(self.page([interval(self.reset, 10, 10),
                                     interval("2024-01-01", 2, 4294967295)])["body"])

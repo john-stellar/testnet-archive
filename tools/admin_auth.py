@@ -162,7 +162,8 @@ def create_app(environ=None, *, import_application=None):
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
             status, result = resolve_request(request.get("QUERY_STRING", ""),
-                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"), limits=import_limits)
+                settings.get("TESTNET_ARCHIVE_SOURCE_INVENTORY_DATABASE"),
+                settings.get("TESTNET_ARCHIVE_RETAINED_OBJECT_CATALOG"), limits=import_limits)
             return _json_response(start_response, status, result)
         if path == PREVIEW_ROUTE or path.startswith(PREVIEW_ROUTE + "/"):
             return boundary_preview_page(request, start_response,
