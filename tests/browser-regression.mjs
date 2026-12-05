@@ -136,3 +136,29 @@ test("local manifest capture, download, and verification work with labeled contr
     assert.equal(await page.locator("#verify-output").isVisible(), false);
   });
 });
+
+test("global search hands off every identifier and finds reset-qualified local matches", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/batch",
+    ledgers:[{sequence:2, transaction_hashes:[hash], account_addresses:[account], contract_addresses:[contract]}]};
+  await withPage(async page => {
+    for (const identifier of ["2", hash, account, contract]) {
+      await open(page, "index.html");
+      await page.getByLabel("Search the archive", {exact:true}).fill(identifier);
+      await Promise.all([
+        page.waitForURL(url => url.pathname.endsWith("/search.html") && url.hash === "#q=" + identifier),
+        page.locator("[data-global-search] button").click()
+      ]);
+      assert.equal(await page.locator("#query").inputValue(), identifier);
+      await page.locator("#indexes").setInputFiles({name:"index.json", mimeType:"application/json",
+        buffer:Buffer.from(JSON.stringify(index))});
+      await page.locator("#search button[type=submit]").click();
+      await page.locator("#search-output").waitFor({state:"visible"});
+      assert.match(await page.locator("#search-rows").textContent(), /2025-06-18/);
+      assert.match(await page.locator("#search-rows").textContent(), new RegExp(identifier));
+    }
+  }, {width:375,height:800});
+});

@@ -71,3 +71,20 @@ class SampleStorageTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "decoded data exceeds limit"):
                 estimator["measure_database"](artifact, "2026-01-01", 2, 4,
                                               len(raw) - 1, Path(folder) / "limited.sqlite")
+
+    def test_selected_range_samples_only_intersecting_objects(self):
+        rows = [{"key": str(seq), "first": seq, "last": seq + 1, "size_bytes": 10}
+                for seq in (2, 4, 6, 8)]
+        def reader(reset, token, limit, *, attempts):
+            return {"entries": rows if reset else [{"reset_date": "2026-01-01"}],
+                    "next_token": None}
+        selected = []
+        def sampler(reset, batch, *, attempts):
+            selected.append(batch["key"])
+            return {"compressed_bytes": 10, "decoded_bytes": 20, "database_bytes": 30}
+        report = estimator["estimate"](reader, reset="2026-01-01", first=5, last=6,
+                                       sample_reader=sampler)
+        self.assertEqual(selected, ["4", "6"])
+        self.assertEqual(report["estimated_total_decoded_bytes"], 40)
+        self.assertEqual(report["estimated_total_database_bytes"], 60)
+        self.assertEqual(report["resets"][0]["listed_ledger_count"], 2)

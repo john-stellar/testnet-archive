@@ -269,7 +269,8 @@ test("archive homepage exposes source evidence and working reset-qualified sampl
   assert.match(home, /inventory observed December 5, 2026/);
   assert.match(home, /not an independently hosted ledger mirror/);
   assert.match(home, /Hosted search is not yet available/);
-  assert.doesNotMatch(home, /<input\b|<form\b/);
+  assert.doesNotMatch(home, /<input[^>]*type="file"/);
+  assert.match(home, /<form class="global-search"/);
   assert.match(home, /src="archive-count\.mjs"/);
   assert.match(home, /id="archived-reset-count"/);
   assert.match(home, /connect-src 'self'/);
@@ -307,4 +308,38 @@ test("homepage timeline reflects the dated public reset inventory in chronologic
   assert.match(index, /not confirmed imports or a complete history of network resets/);
   assert.match(index, /spacing is not proportional to elapsed time/);
   assert.match(index, /research\/galexie-reset-inventory\.md/);
+});
+
+import {searchTarget, queryFromFragment} from "../web/global-search.mjs";
+
+test("global search validates and round-trips all four identifier types", () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  for (const [input, expected] of [[" 2 ", "2"], [txHash.toUpperCase(), txHash], [account, account], [contract, contract]]) {
+    const target = searchTarget(input);
+    assert.ok(target.startsWith("search.html#q="));
+    assert.equal(queryFromFragment(target.split("#")[1]), expected);
+  }
+  for (const bad of [account.slice(0, -1) + "A", contract.toLowerCase(), "https://example.test", "S".repeat(56)]) {
+    assert.throws(() => searchTarget(bad), /Enter a ledger/);
+  }
+  const old = searchIndex("2026-05-01");
+  const current = searchIndex("2026-08-14");
+  current.ledgers[0].account_addresses = [account];
+  current.ledgers[1].contract_addresses = [contract];
+  const indexes = [old, current].map(validateIndex);
+  assert.deepEqual(searchIndexes(indexes, account).map(row => [row.reset, row.sequence, row.address]), [["2026-08-14", 2, account]]);
+  assert.deepEqual(searchIndexes(indexes, contract).map(row => [row.reset, row.sequence, row.address]), [["2026-08-14", 3, contract]]);
+  assert.equal(searchIndexes(indexes, txHash).length, 2);
+  current.ledgers[0].account_addresses = [contract];
+  assert.throws(() => validateIndex(current), /Invalid address/);
+});
+
+test("global search is available on every existing page", () => {
+  for (const page of ["index.html","local.html","downloads.html","coverage.html","ledgers.html","transactions.html","accounts.html","assets.html","contracts.html","resets.html","search.html"]) {
+    const html = readFileSync(new URL("../web/" + page, import.meta.url), "utf8");
+    assert.match(html, /role="search"/);
+    assert.match(html, /type="search"/);
+    assert.match(html, /form-action 'none'/);
+  }
 });

@@ -6,10 +6,40 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from stellar_sdk import StrKey, xdr
+
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
 SCHEMA = "stellar-testnet-search-v1"
+
+
+def ledger_addresses(record):
+    """Collect typed public account and contract references, never arbitrary hashes."""
+    accounts, contracts = set(), set()
+    pending = [record]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, (list, tuple)):
+            pending.extend(value)
+            continue
+        if not type(value).__module__.startswith("stellar_sdk.xdr."):
+            continue
+        if isinstance(value, xdr.PublicKey):
+            accounts.add(StrKey.encode_ed25519_public_key(value.ed25519.uint256))
+        elif isinstance(value, xdr.MuxedAccount):
+            if value.ed25519 is not None:
+                accounts.add(StrKey.encode_ed25519_public_key(value.ed25519.uint256))
+            elif value.med25519 is not None:
+                accounts.add(StrKey.encode_ed25519_public_key(value.med25519.ed25519.uint256))
+        elif isinstance(value, xdr.SCAddress):
+            if value.type == xdr.SCAddressType.SC_ADDRESS_TYPE_CONTRACT:
+                contracts.add(StrKey.encode_contract(value.to_xdr_bytes()[-32:]))
+        elif type(value).__name__ == "ContractID":
+            contracts.add(StrKey.encode_contract(value.to_xdr_bytes()))
+        if hasattr(value, "__dict__"):
+            pending.extend(vars(value).values())
+    return {"account_addresses": sorted(accounts), "contract_addresses": sorted(contracts)}
 
 
 def ledger_entry(record):
@@ -18,6 +48,7 @@ def ledger_entry(record):
         raise ValueError("unsupported LedgerCloseMeta version")
     return {
         "sequence": arm.ledger_header.header.ledger_seq.uint32,
+        **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
         ],

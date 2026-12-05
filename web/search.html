@@ -33,25 +33,28 @@
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Search archived ledgers</h1>
-      <p>Search local batch indexes by ledger sequence or exact transaction hash across Testnet resets.</p>
+      <p>Search local batch indexes by ledger sequence, exact transaction hash, account address, or contract address across Testnet resets.</p>
     </section>
     <aside class="notice">Search results describe only the selected local indexes, not published archive coverage or current upstream availability. A missing match does not establish unavailable historical data. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
     <section class="panel">
-      <form id="search">
+      <form id="search" role="search">
         <fieldset>
           <label for="indexes">Search index JSON files</label>
           <input id="indexes" type="file" accept=".json,application/json" multiple required>
           <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
-          <label for="query">Ledger sequence or transaction hash</label>
-          <input id="query" type="text" autocomplete="off" spellcheck="false" required>
-          <button class="primary" type="submit">Search</button>
+          <label for="query">Search the archive</label>
+          <div class="search-controls">
+            <input id="query" type="search" autocomplete="off" spellcheck="false" required placeholder="Ledger sequence, transaction hash, G… or C… address">
+            <button class="primary" type="submit">Search</button>
+          </div>
+          <p class="hint">Address searches require newly generated indexes. Older indexes still support ledger and transaction searches.</p>
         </fieldset>
       </form>
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <section id="search-output" class="result" hidden>
         <h2>Matching ledger records</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching hash</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
+          <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching identifier</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
           <tbody id="search-rows"></tbody>
         </table></div>
       </section>

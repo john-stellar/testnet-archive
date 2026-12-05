@@ -3,13 +3,13 @@
 
 import argparse
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import http.client
 import json
 from pathlib import Path
 import sqlite3
-import tempfile
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 
@@ -33,6 +33,32 @@ def entries(page_reader, reset=None, *, attempts=3):
         if token in seen_tokens:
             raise ValueError("listing repeated a continuation token")
         seen_tokens.add(token)
+
+
+def validate_selection(reset, first, last):
+    if reset is not None:
+        if not isinstance(reset, str) or date.fromisoformat(reset).isoformat() != reset:
+            raise ValueError("reset date must be YYYY-MM-DD")
+    if first is None and last is None:
+        return
+    if reset is None:
+        raise ValueError("a ledger range requires a reset date")
+    if (type(first) is not int or type(last) is not int
+            or not 2 <= first <= last <= 2**32 - 1):
+        raise ValueError("range must specify both inclusive ledger bounds (2–4294967295)")
+
+
+def missing_ranges(first, last, ranges):
+    """Find uncovered intervals without iterating through individual ledgers."""
+    cursor = first
+    gaps = []
+    for low, high in sorted(ranges):
+        if low > cursor:
+            gaps.append([cursor, low - 1])
+        cursor = max(cursor, high + 1)
+    if cursor <= last:
+        gaps.append([cursor, last])
+    return gaps
 
 
 def sample_strata(batches, count):
@@ -126,27 +152,48 @@ def measure_sample(reset, batch, *, attempts, max_compressed_bytes, max_decoded_
                 "artifact_sha256": collected["artifact_sha256"]}
 
 
-def estimate(page_reader, *, attempts=3, sample_reader=None, samples_per_reset=3):
+def estimate(page_reader, *, attempts=3, reset=None, first=None, last=None,
+             sample_reader=None, samples_per_reset=3):
     if type(samples_per_reset) is not int or not 1 <= samples_per_reset <= 100:
         raise ValueError("samples per reset must be between 1 and 100")
+    validate_selection(reset, first, last)
     started = datetime.now(timezone.utc).isoformat()
     resets = []
-    for row in entries(page_reader, attempts=attempts):
-        reset = row["reset_date"]
+    dates = [row["reset_date"] for row in entries(page_reader, attempts=attempts)]
+    if reset is not None and reset not in dates:
+        raise ValueError("reset date was not found in the public listing")
+    selected = dates if reset is None else [reset]
+    for reset_date in selected:
         count = total = 0
+        ranges = []
         batches = []
-        for batch in entries(page_reader, reset, attempts=attempts):
+        for batch in entries(page_reader, reset_date, attempts=attempts):
             size = batch["size_bytes"]
             if type(size) is not int or size <= 0:
                 raise ValueError("invalid listed object size")
+            if first is not None:
+                low, high = batch.get("first"), batch.get("last")
+                if (type(low) is not int or type(high) is not int
+                        or not 2 <= low <= high <= 2**32 - 1):
+                    raise ValueError("invalid listed ledger bounds")
+                if high < first or low > last:
+                    continue
+                ranges.append((max(low, first), min(high, last)))
             total += size
             count += 1
             if sample_reader is not None:
                 batches.append(batch)
-        summary = {"reset_date": reset, "object_count": count, "compressed_bytes": total}
+        result = {"reset_date": reset_date, "object_count": count,
+                  "compressed_bytes": total}
+        if first is not None:
+            gaps = missing_ranges(first, last, ranges)
+            result.update(requested_range={"first": first, "last": last},
+                          missing_ranges=gaps,
+                          listed_ledger_count=last - first + 1 -
+                          sum(high - low + 1 for low, high in gaps))
         if sample_reader is not None:
-            summary.update(sample_estimate(reset, batches, sample_reader, samples_per_reset, attempts))
-        resets.append(summary)
+            result.update(sample_estimate(reset_date, batches, sample_reader, samples_per_reset, attempts))
+        resets.append(result)
     report = {
         "started_at_utc": started,
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -154,7 +201,9 @@ def estimate(page_reader, *, attempts=3, sample_reader=None, samples_per_reset=3
         "total_objects": sum(row["object_count"] for row in resets),
         "total_compressed_bytes": sum(row["compressed_bytes"] for row in resets),
         "scope": "Listed compressed Galexie batch objects only; excludes missing history, "
-                 "manifests, filesystem overhead, and decoded data. Not an atomic snapshot.",
+                 "manifests, filesystem overhead, and decoded data. Not an atomic snapshot."
+                 + (" Selected ranges count full intersecting objects, not prorated bytes."
+                    if first is not None else ""),
     }
     if sample_reader is not None:
         report.update({
@@ -167,11 +216,15 @@ def estimate(page_reader, *, attempts=3, sample_reader=None, samples_per_reset=3
     return report
 
 
+
 def main():
     from testnet_archive import list_page
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attempts", type=int, choices=range(1, 9), default=3)
+    parser.add_argument("--reset", help="Only estimate this discovered reset (YYYY-MM-DD)")
+    parser.add_argument("--first", type=int, help="First selected ledger (inclusive; requires --reset)")
+    parser.add_argument("--last", type=int, help="Last selected ledger (inclusive; requires --reset)")
     parser.add_argument("--sample", action="store_true", help="Measure representative decoded and SQLite storage")
     parser.add_argument("--samples-per-reset", type=int, choices=range(1, 101), default=3)
     parser.add_argument("--max-compressed-bytes", type=int, default=256 * 1024**2)
@@ -186,7 +239,8 @@ def main():
                                   max_compressed_bytes=args.max_compressed_bytes,
                                   max_decoded_bytes=args.max_decoded_bytes)
     try:
-        report = estimate(list_page, attempts=args.attempts, sample_reader=sampler,
+        report = estimate(list_page, attempts=args.attempts, reset=args.reset,
+                          first=args.first, last=args.last, sample_reader=sampler,
                           samples_per_reset=args.samples_per_reset)
     except (OSError, ValueError, TypeError, ET.ParseError, http.client.HTTPException, sqlite3.Error) as exc:
         parser.exit(1, f"error: {exc}\n")
