@@ -1,9 +1,11 @@
 """Resolve inclusive reset-qualified ledger selections against a completed scan."""
 
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, localcontext
 import json
+import re
 from pathlib import Path
 import sqlite3
 from urllib.parse import parse_qs
@@ -14,6 +16,60 @@ MAX_LEDGER = 2**32 - 1
 MAX_RANGES = 100
 MAX_OBJECTS = 2000
 MAX_QUERY = 32768
+MAX_COMPRESSED_BYTES = 100 * 2**30
+MAX_LEDGER_RECORDS = 2_000_000
+OBJECT_LIMIT_ENV = "TESTNET_ARCHIVE_MAX_IMPORT_OBJECTS"
+BYTE_LIMIT_ENV = "TESTNET_ARCHIVE_MAX_IMPORT_COMPRESSED_BYTES"
+RECORD_LIMIT_ENV = "TESTNET_ARCHIVE_MAX_IMPORT_LEDGER_RECORDS"
+
+
+def configured_limit(settings, name, default, ceiling):
+    value = settings.get(name)
+    if value is None:
+        return default
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,19}", value):
+        raise ValueError(f"{name} must be a positive decimal integer")
+    number = int(value)
+    if not 1 <= number <= ceiling:
+        raise ValueError(f"{name} must be between 1 and {ceiling}")
+    return number
+
+
+@dataclass(frozen=True)
+class ImportLimits:
+    max_objects: int
+    max_compressed_bytes: int
+    max_ledger_records: int
+
+    @classmethod
+    def from_settings(cls, settings):
+        # Retain the resolver's existing hard response-size ceiling.
+        return cls(
+            configured_limit(settings, OBJECT_LIMIT_ENV, MAX_OBJECTS, MAX_OBJECTS),
+            configured_limit(settings, BYTE_LIMIT_ENV, MAX_COMPRESSED_BYTES, 2**63 - 1),
+            configured_limit(settings, RECORD_LIMIT_ENV, MAX_LEDGER_RECORDS, 2**63 - 1),
+        )
+
+    def check(self, objects, compressed_bytes, ledger_records):
+        for value, limit, label in (
+            (objects, self.max_objects, "source objects"),
+            (compressed_bytes, self.max_compressed_bytes, "compressed bytes"),
+            (ledger_records, self.max_ledger_records, "whole-batch ledger records"),
+        ):
+            if value > limit:
+                raise OverflowError(f"Selection exceeds {limit:,} {label}; narrow the ranges.")
+
+    def summary(self, objects, compressed_bytes, ledger_records):
+        return {
+            "max_objects": self.max_objects,
+            "max_compressed_bytes": self.max_compressed_bytes,
+            "max_ledger_records": self.max_ledger_records,
+            "object_count": objects,
+            "compressed_bytes": compressed_bytes,
+            "ledger_records": ledger_records,
+            "scope": "Gross listed whole-batch workload, including retained objects and "
+                     "overlapping records from distinct objects; not decoded size or actual usage.",
+        }
 
 
 # Illustrative storage-only USD rates from research/durable-object-storage.md.
@@ -103,8 +159,9 @@ def parse_selection(query):
     return normalize_ranges(json.loads(params["ranges"][0], object_pairs_hook=unique_fields))
 
 
-def resolve_objects(database, ranges):
-    """Return all intersecting listed batches once and exact uncovered intervals."""
+def resolve_objects(database, ranges, *, limits=None):
+    """Return a bounded plan of whole intersecting batches and uncovered intervals."""
+    limits = ImportLimits.from_settings({}) if limits is None else limits
     uri = Path(database).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
         connection.execute("PRAGMA query_only = ON")
@@ -116,6 +173,7 @@ def resolve_objects(database, ranges):
         if scan is None:
             return None
         selected, missing = {}, []
+        compressed_bytes = ledger_records = 0
         for reset, first, last in ranges:
             rows = connection.execute(
                 """SELECT object_key, first_ledger, last_ledger, size_bytes
@@ -134,8 +192,9 @@ def resolve_objects(database, ranges):
                     raise sqlite3.DatabaseError("invalid source object metadata")
                 identity = (reset, key)
                 if identity not in selected:
-                    if len(selected) >= MAX_OBJECTS:
-                        raise OverflowError("Selection exceeds 2000 source objects; narrow the ranges.")
+                    compressed_bytes += size
+                    ledger_records += high - low + 1
+                    limits.check(len(selected) + 1, compressed_bytes, ledger_records)
                     selected[identity] = {
                         **range_row(reset, low, high), "object_key": key, "size_bytes": size,
                     }
@@ -146,6 +205,7 @@ def resolve_objects(database, ranges):
                 missing.append(range_row(reset, cursor, last))
         return {
             "recurring_storage_cost": recurring_storage_cost(list(selected.values())),
+            "import_size_limits": limits.summary(len(selected), compressed_bytes, ledger_records),
             "scan_id": scan[0],
             "ranges": [range_row(*row) for row in ranges],
             "objects": sorted(selected.values(), key=lambda row: (
@@ -155,7 +215,7 @@ def resolve_objects(database, ranges):
         }
 
 
-def resolve_request(query, database):
+def resolve_request(query, database, *, limits=None):
     try:
         ranges = parse_selection(query)
     except (ValueError, TypeError, RecursionError):
@@ -163,7 +223,7 @@ def resolve_request(query, database):
     if not database:
         return "503 Service Unavailable", {"error": "Source inventory is not configured."}
     try:
-        plan = resolve_objects(database, ranges)
+        plan = resolve_objects(database, ranges, limits=limits)
     except OverflowError as exc:
         return "413 Payload Too Large", {"error": str(exc)}
     except (OSError, ValueError, sqlite3.Error):
