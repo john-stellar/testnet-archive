@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
   <script type="module" src="recent-imports.mjs"></script>
+  <script type="module" src="archive-count.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -27,6 +28,11 @@
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Preserve your ledger history.</h1>
       <p>Create a portable provenance manifest, or check a saved export against one. Files stay in your browser; no upload or account is required.</p>
+    </section>
+    <section class="panel" aria-labelledby="archive-count-heading">
+      <h2 id="archive-count-heading">Archived Testnet resets</h2>
+      <p><output id="archived-reset-count" aria-label="Total archived Testnet resets">Loading…</output></p>
+      <p class="hint">Distinct resets with imported history in the published archive catalog, not all upstream Testnet resets.</p>
     </section>
     <section class="panel catalog" aria-labelledby="recent-heading">
       <h2 id="recent-heading">Recently imported ledgers and transactions</h2>

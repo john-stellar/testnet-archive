@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test tests/web-manifest.test.mjs
+      - run: node --test tests/*.test.mjs
 
   scp-archive-observations:
     runs-on: ubuntu-latest
