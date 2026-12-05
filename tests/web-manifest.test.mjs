@@ -71,6 +71,39 @@ test("inspect validates metadata without artifact bytes", async () => {
   await assert.rejects(inspect(asFile(record.json), "0".repeat(64)), /manifest hash does not match/);
 });
 
+import {resetCoverage, formatRanges} from "../web/coverage.mjs";
+
+test("reset coverage merges claims without double counting or crossing resets", async () => {
+  const row = async (reset, first, last) => {
+    const record = await capture(artifact, reset, "s3://example/batch", first, last);
+    return inspect(asFile(record.json));
+  };
+  const rows = await Promise.all([
+    row("2026-08-14", 15, 20), row("2026-08-14", 5, 9),
+    row("2026-08-14", 8, 12), row("2026-08-14", 13, 14),
+    row("2026-08-14", 5, 9), row("2026-05-01", 2, 3),
+    row("2026-08-14", 23, 23)
+  ]);
+  rows.push({status:"Invalid", error:"bad manifest"});
+  assert.deepEqual(resetCoverage(rows), [
+    {reset_date:"2026-05-01", manifest_count:1, covered_ranges:[{first:2,last:3}],
+      covered_ledger_count:2, missing_ranges:[], assessed_through:3, tail_unknown:true},
+    {reset_date:"2026-08-14", manifest_count:6, covered_ranges:[{first:5,last:20},{first:23,last:23}],
+      covered_ledger_count:17, missing_ranges:[{first:2,last:4},{first:21,last:22}],
+      assessed_through:23, tail_unknown:true}
+  ]);
+  assert.equal(formatRanges(resetCoverage(rows)[1].covered_ranges), "5 – 20, 23");
+  assert.equal(formatRanges([]), "None");
+  assert.deepEqual(resetCoverage([{status:"Invalid"}]), []);
+});
+
+test("reset coverage handles the maximum ledger without enumerating sequences", () => {
+  const result = resetCoverage([{manifest:{reset_date:"2026-08-14", ledger_range:{first:2,last:4294967295}}}]);
+  assert.equal(result[0].covered_ledger_count, 4294967294);
+  assert.equal(result[0].assessed_through, 4294967295);
+  assert.deepEqual(result[0].missing_ranges, []);
+});
+
 import {parseQuery, validateIndex, searchIndexes, readIndex, MAX_INDEX_BYTES} from "../web/search.mjs";
 
 const txHash = "ab".repeat(32);

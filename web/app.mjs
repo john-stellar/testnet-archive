@@ -1,4 +1,5 @@
 import {capture, verify, inspect} from "./manifest.mjs";
+import {resetCoverage, formatRanges} from "./coverage.mjs";
 const el = id => document.getElementById(id);
 let downloadRecord = null;
 let verifyRecord = null;
@@ -105,8 +106,25 @@ el("catalog").addEventListener("submit", event => {
       }
     }
     const valid = rows.filter(row => row.manifest);
-    const resets = new Set(valid.map(row => row.manifest.reset_date));
-    el("catalog-summary").textContent = valid.length + " valid metadata records · " + resets.size + " reset dates · " + (rows.length - valid.length) + " invalid";
+    const resets = resetCoverage(rows);
+    el("catalog-summary").textContent = valid.length + " valid metadata records · " + resets.length + " reset dates · " + (rows.length - valid.length) + " invalid";
+    el("coverage-empty").hidden = resets.length !== 0;
+    el("coverage-table").hidden = resets.length === 0;
+    el("coverage-rows").replaceChildren(...resets.map(reset => {
+      const tr = document.createElement("tr");
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = reset.reset_date;
+      tr.append(heading);
+      for (const value of [formatRanges(reset.covered_ranges),
+        reset.covered_ledger_count + " of " + (reset.assessed_through - 1),
+        formatRanges(reset.missing_ranges)]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      return tr;
+    }));
     el("catalog-rows").replaceChildren(...rows.map(row => {
       const tr = document.createElement("tr");
       const m = row.manifest;
@@ -117,7 +135,7 @@ el("catalog").addEventListener("submit", event => {
       return tr;
     }));
     catalogRecord = {schema:"stellar-testnet-catalog-v1", inspected_at_utc:new Date().toISOString(),
-      scope:"Metadata format only; no artifact or consensus verification.", rows};
+      scope:"Metadata format only; no artifact or consensus verification.", rows, resets};
     el("catalog-output").hidden = false;
     status("catalog", "Inspection complete. No backup bytes were checked.");
   });

@@ -4,7 +4,11 @@ A Python utility and offline browser workspace for discovering, collecting, and 
 
 ## Browser interface
 
-Run a local static server from the repository root:
+Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. Files selected in the interface are processed locally in the browser, not uploaded to the hosting provider.
+
+The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
+
+To use the interface without the public host, run a local static server from the repository root:
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web
@@ -45,7 +49,7 @@ The `resets --all` command follows every S3 continuation token and returns all v
 
 Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. Transient network failures and incomplete responses are retried from byte zero (three attempts by default; use `--attempts`). Collection requires a complete identity-encoded HTTP response with a valid Content-Length, verifies any supplied `--expected-sha256`, checks available S3 metadata, and saves ETag/version/last-modified headers as observations, not independent proof. It validates a complete single Zstandard frame and the first three XDR batch fields (start, end, element count), limits decoded output to 4 GiB by default (`--max-decoded-bytes`), and rejects trailing or truncated data. Individual LedgerCloseMeta records are not decoded. Backups are staged and synced before atomic publication under an exclusive local lock; failed attempts clean up staging. A process killed without cleanup can leave a hidden .partial-* directory and .lock directory: inspect them and remove them only after confirming no collector is active. Use an archive directory controlled by your account, not one writable by untrusted users. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither batch-header validation nor a local audit establishes decoded individual ledger content or independently pinned consensus history. Use `audit --verify-sequences` to additionally decode every LedgerCloseMeta with the Python Stellar SDK, including older backups, require the embedded ledger sequences to match the manifest range in order, and reject extra or malformed XDR. Only passing batches contribute to the decoded audit coverage. The decoded batch is staged in a temporary file, bounded by `--max-decoded-bytes` (4 GiB by default); decoding materializes one ledger at a time. This verifies sequence consistency, not ledger hashes or canonical consensus. Do not commit collected backups.
 
-The browser also supports manifest-only collection inspection and downloadable verification and collection reports. Those reports are local observations, not signed attestations.
+The browser also supports manifest-only collection inspection and downloadable verification and collection reports. The collection view groups valid selected manifests by reset date, merges adjacent or overlapping declared ledger ranges, counts unique ledgers from ledger 2 through the highest recorded ledger, and displays missing leading and internal ranges. Reset summaries are included in the downloadable collection report. Invalid manifests do not contribute. The terminal ledger and trailing gap remain unknown, and absent ranges may exist in other backups. The browser does not discover remote archives or check artifact bytes in this view; those reports are local metadata observations, not signed attestations.
 
 ### Persistent storage paths
 
@@ -60,6 +64,22 @@ A collected object has one stable location relative to the chosen archive root:
 Retain the exact source partition, filename, and compression suffix. A different reset has a separate directory even when its ledger numbers and object key are identical. Never reuse a published backup directory for a new download; the collector refuses existing destinations before requesting the object. The audit checks collected manifests against their reset directory, exact public source key, filename, and declared key range, and excludes misplaced or relabelled backups from coverage. Loose manually captured manifests from other sources remain supported by the byte audit.
 
 This is a local append-only publication convention, not filesystem-enforced write-once storage or remote object locking. Keep the archive under your control and retain independent digest pins; moving, modifying, or deleting files outside the collector is still possible.
+
+### Collection alerts
+
+Run the alert command after each collection job on the host that owns the persistent archive. Preserve the collector's exit status even when it fails:
+
+```sh
+status=0
+python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups || status=$?
+python3 tools/collection-alerts.py --archive ./backups --collection-exit-code "$status"
+```
+
+Replace the fetch example with the actual collection command and source key. The monitor writes a JSON report to stdout, one `ALERT:` line per finding to stderr, and exits nonzero if any alert is present. It reports collection errors, audit failures, empty or unavailable source listings, source gaps, uncollected published ranges, and gaps within locally retained reset history. A failed inventory does not suppress local audit failures. The archive is read-only during monitoring. By default all published resets are inspected; use `--reset YYYY-MM-DD` for one reset's coverage (local audit failures still cover the whole archive).
+
+The daily Collection alerts workflow checks public source coverage without downloading exports or accessing the persistent archive. A failed run is visible in GitHub Actions and uses GitHub's configured workflow-failure notifications; enable those notifications for the responsible operator. For actual collection failures and local coverage, run the command on the persistent collection host and configure the job runner to notify on nonzero exit. No external notification credentials or persistent hosted storage are provisioned here.
+
+Known historical gaps can repeatedly trigger alerts until addressed. The monitor does not infer missing ledgers beyond the last observed ledger, identify resets no longer present in either source or local storage, or claim consensus authenticity. A source coverage alert is not proof the data can never be recovered.
 
 ## Validate representative historical exports
 
