@@ -63,17 +63,19 @@
       </section>
     </div>
     <section class="panel catalog">
-      <div class="panel-title"><span class="step">03</span><div><h2>Inspect a manifest collection</h2><p>Review reset dates, recorded coverage, and source references without loading backups.</p></div></div>
+      <div class="panel-title"><span class="step">03</span><div><h2>Inspect a manifest collection</h2><p>Review reset dates, recorded coverage, and optional local byte verification.</p></div></div>
       <form id="catalog"><fieldset><label for="catalog-files">JSON manifests</label><input id="catalog-files" type="file" multiple accept=".json,application/json" required>
-      <p class="hint">Up to 100 manifests. This inspection validates metadata format only; it does not verify backup files.</p><button class="primary" type="submit">Inspect collection</button></fieldset></form>
+      <p class="hint">Up to 100 manifests.</p>
+      <label for="catalog-artifacts">Matching ledger exports <small>optional</small></label><input id="catalog-artifacts" type="file" multiple>
+      <p class="hint">Select up to 100 exports (128 MiB each). Only an exact, unique recorded filename is checked. A SHA-256 match is against the selected manifest, not an independent pin. Use Verify a backup to check independent pins.</p><button class="primary" type="submit">Inspect collection</button></fieldset></form>
       <p id="catalog-status" class="status" role="status" aria-live="polite"></p>
       <section id="catalog-output" class="result" hidden><h3>Collection summary</h3><p id="catalog-summary"></p>
         <h3>Archived resets and recorded ledger coverage</h3>
-        <p class="hint">Ranges are merged within each reset. Counts cover ledger 2 through the last recorded ledger; the terminal ledger and any trailing gap are unknown. Missing ranges are absent from the selected manifests, not necessarily unavailable. No backup bytes or consensus history have been verified.</p>
+        <p class="hint">Ranges are merged within each reset. Counts cover ledger 2 through the last recorded ledger; the terminal ledger and any trailing gap are unknown. Missing ranges are absent from the selected manifests, not necessarily unavailable. These are metadata claims, even when the export hash matches. Decoded coverage and consensus history are not checked here.</p>
         <p id="coverage-empty" hidden>No valid manifests to summarize.</p>
         <div id="coverage-table" class="table-wrap" hidden><table aria-label="Recorded ledger coverage by reset"><thead><tr><th scope="col">Reset</th><th scope="col">Recorded ranges</th><th scope="col">Unique ledgers (of assessed)</th><th scope="col">Missing ranges</th></tr></thead><tbody id="coverage-rows"></tbody></table></div>
         <h3>Individual manifests</h3>
-        <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Result</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Metadata result</th><th>Artifact byte integrity</th><th>Independent pins</th><th>Consensus authenticity</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
         <button id="catalog-download" type="button">Download collection report</button>
       </section>
     </section>
