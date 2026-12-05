@@ -48,6 +48,12 @@ def range_selector(rows):
         '<p id="range-estimates" role="status">No current estimate.</p>'
         '<p><label for="range-resolution">Source object plan (JSON)</label> '
         '<textarea id="range-resolution" readonly rows="8" cols="60"></textarea></p>'
+        '<section aria-labelledby="range-confirmation-heading">'
+        '<h3 id="range-confirmation-heading">Pre-import confirmation summary</h3>'
+        '<p>Review the current resolved selection, whole-batch expansion, gaps, and available cost estimates. '
+        'The summary is cleared whenever selection changes or resolution fails. Import execution is not enabled.</p>'
+        '<ul id="range-confirmation" aria-label="Current import confirmation summary" aria-live="polite"></ul>'
+        '</section>'
         '<noscript>JavaScript is required to edit this local draft.</noscript>'
         '</fieldset><script type="text/javascript">' + SCRIPT + '</script>'
     )

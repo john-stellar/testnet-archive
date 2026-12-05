@@ -40,6 +40,9 @@ class ImportRangeSelectionTests(unittest.TestCase):
         self.assertIn('value="2025-12-18" data-first="10" data-last="100"', body)
         self.assertNotIn('value="&lt;script&gt;"', body)
         self.assertIn('id="range-draft" readonly', body)
+        self.assertIn("Pre-import confirmation summary", body)
+        self.assertIn('id="range-confirmation"', body)
+        self.assertIn("Import execution is not enabled", body)
         self.assertIn("may contain gaps", body)
         script = re.search(r'<script type="text/javascript">(.*?)</script>', body, re.S)[1]
         digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
