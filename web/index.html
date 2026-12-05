@@ -67,6 +67,11 @@
       <p class="hint">Up to 100 manifests. This inspection validates metadata format only; it does not verify backup files.</p><button class="primary" type="submit">Inspect collection</button></fieldset></form>
       <p id="catalog-status" class="status" role="status" aria-live="polite"></p>
       <section id="catalog-output" class="result" hidden><h3>Collection summary</h3><p id="catalog-summary"></p>
+        <h3>Archived resets and recorded ledger coverage</h3>
+        <p class="hint">Ranges are merged within each reset. Counts cover ledger 2 through the last recorded ledger; the terminal ledger and any trailing gap are unknown. Missing ranges are absent from the selected manifests, not necessarily unavailable. No backup bytes or consensus history have been verified.</p>
+        <p id="coverage-empty" hidden>No valid manifests to summarize.</p>
+        <div id="coverage-table" class="table-wrap" hidden><table aria-label="Recorded ledger coverage by reset"><thead><tr><th scope="col">Reset</th><th scope="col">Recorded ranges</th><th scope="col">Unique ledgers (of assessed)</th><th scope="col">Missing ranges</th></tr></thead><tbody id="coverage-rows"></tbody></table></div>
+        <h3>Individual manifests</h3>
         <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Result</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
         <button id="catalog-download" type="button">Download collection report</button>
       </section>
