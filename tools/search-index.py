@@ -13,6 +13,7 @@ from contract_activity import indexed_contract_activity
 from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
                              indexed_diagnostic_availability)
 from contract_deployments import indexed_contract_deployments
+from contract_storage import indexed_contract_storage
 from transaction_xdr import indexed_transaction_xdr
 from operation_offers import indexed_operation_offers
 from operation_results import indexed_operation_results
@@ -129,6 +130,7 @@ def ledger_entry(record):
         **({"transaction_contract_diagnostics": diagnostics} if diagnostics else {}),
         **({"transaction_diagnostic_availability": diagnostic_availability} if diagnostic_availability else {}),
         **indexed_contract_deployments(record, arm),
+        **indexed_contract_storage(record, arm),
         **indexed_transaction_changes(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),

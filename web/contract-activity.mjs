@@ -1,4 +1,5 @@
 import {parseQuery} from "./search.mjs";
+import {contractStorage, validateContractStorage} from "./contract-storage.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationResultSummary} from "./invocation-results.mjs";
 import {contractDiagnostics, contractEvents, diagnosticAvailability} from "./contract-events.mjs";
@@ -15,6 +16,7 @@ export function contractAddress(value) {
 
 export function validateContractActivity(ledger, validAddress) {
   validateContractDeployments(ledger, validAddress);
+  validateContractStorage(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_contract_addresses")) return;
   const map = ledger.transaction_contract_addresses;
   const invalid = () => { throw new Error("Invalid transaction contract references in search index."); };
@@ -87,9 +89,10 @@ function* sourceRows(index, ordinal, address, cursor) {
       const creation = contractCreationActivity(ledger, hash, address);
       const events = contractEvents(ledger,hash,address);
       const diagnostics = contractDiagnostics(ledger,hash,address);
-      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length) continue;
+      const storage = contractStorage(ledger,hash,address);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length && !storage?.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        events, diagnostics, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        events, diagnostics, storage, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
         authorization:contractAuthorizationSummary(ledger,hash),
         result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
