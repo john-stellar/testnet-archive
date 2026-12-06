@@ -7,7 +7,7 @@ const maxLedger = 4294967295;
 const base32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 function validAddress(value) {
-  if (!/^[GC][A-Z2-7]{55}$/.test(value)) return false;
+  if (!/^(?:[GC][A-Z2-7]{55}|M[A-Z2-7]{68})$/.test(value)) return false;
   const bytes = [];
   let bits = 0, buffer = 0;
   for (const char of value) {
@@ -18,16 +18,25 @@ function validAddress(value) {
       bytes.push((buffer >> bits) & 255);
     }
   }
-  if (bytes[0] !== (value[0] === "G" ? 48 : 16)) return false;
+  const version = {G: 48, M: 96, C: 16}[value[0]];
+  // M addresses have one unused trailing bit; reject noncanonical aliases.
+  if (bytes[0] !== version || (bits && (buffer & ((1 << bits) - 1)))) return false;
+  const payloadEnd = bytes.length - 2;
   // StrKey CRC-16/XMODEM is stored little-endian.
   let crc = 0;
-  for (const byte of bytes.slice(0, 33)) {
+  for (const byte of bytes.slice(0, payloadEnd)) {
     crc ^= byte << 8;
     for (let bit = 0; bit < 8; bit++) {
       crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff;
     }
   }
-  return bytes[33] === (crc & 255) && bytes[34] === (crc >> 8);
+  return bytes[payloadEnd] === (crc & 255) && bytes[payloadEnd + 1] === (crc >> 8);
+}
+
+const addressFields = {G: "account_addresses", M: "muxed_account_addresses", C: "contract_addresses"};
+
+export function addressField(address) {
+  return addressFields[address[0]];
 }
 
 export function parseQuery(value) {
@@ -38,7 +47,7 @@ export function parseQuery(value) {
     if (Number.isInteger(sequence) && sequence >= 2 && sequence <= maxLedger) return {sequence};
   }
   if (validAddress(query)) return {address: query};
-  throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G or C address.");
+  throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G, M, or C address.");
 }
 
 export function validateIndex(index) {
@@ -56,9 +65,8 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
-    for (const field of ["account_addresses", "contract_addresses"]) {
+    for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
-      const prefix = field === "account_addresses" ? "G" : "C";
       if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||
           addresses.some(address => typeof address !== "string" ||
             !address.startsWith(prefix) || !validAddress(address)))) {
@@ -89,7 +97,7 @@ export function searchIndexes(indexes, query, reset = "") {
   const matches = [];
   for (const index of indexesForReset(indexes, reset)) {
     for (const ledger of index.ledgers) {
-      const addresses = parsed.address?.startsWith("G") ? ledger.account_addresses : ledger.contract_addresses;
+      const addresses = parsed.address ? ledger[addressField(parsed.address)] : null;
       if (parsed.sequence === ledger.sequence ||
           (parsed.hash && ledger.transaction_hashes.some(hash => hash.toLowerCase() === parsed.hash)) ||
           (parsed.address && addresses?.includes(parsed.address))) {

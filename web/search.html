@@ -33,7 +33,7 @@
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Search archived ledgers</h1>
-      <p>Search local batch indexes by ledger sequence, exact transaction hash, account address, or contract address across Testnet resets.</p>
+      <p>Search local batch indexes by ledger sequence, exact transaction hash, classic account, muxed account, or contract address across Testnet resets.</p>
     </section>
     <aside class="notice">Search results describe only the selected local indexes, not published archive coverage or current upstream availability. A missing match does not establish unavailable historical data. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
     <section class="panel">
@@ -47,7 +47,7 @@
           <p class="hint">Choose one reset to isolate its history. Leave blank to search all loaded resets separately.</p>
           <label for="query">Search the archive</label>
           <div class="search-controls">
-            <input id="query" type="search" autocomplete="off" spellcheck="false" required placeholder="Ledger sequence, transaction hash, G… or C… address">
+            <input id="query" type="search" autocomplete="off" spellcheck="false" required placeholder="Ledger sequence, transaction hash, G…, M…, or C… address">
             <button class="primary" type="submit">Search</button>
           </div>
           <p class="hint">Address searches require newly generated indexes. Older indexes still support ledger and transaction searches.</p>
