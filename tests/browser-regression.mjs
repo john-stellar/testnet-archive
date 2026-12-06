@@ -73,6 +73,49 @@ test("download a reset-qualified transaction JSON record locally", async () => {
   }, {width:375,height:800});
 });
 
+
+test("operation explorer pages through reset-qualified submitted operations offline", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  const index = (date,source,operations) => ({schema:"stellar-testnet-search-v1",
+    reset_date:date, artifact_sha256:"cd".repeat(32), source_uri:source,
+    ledgers:[{sequence:2,transaction_hashes:[hash],
+      ...(operations === null ? {} : {transaction_operations:{[hash]:operations}})}]});
+  const files = [index(reset,"first",Array(51).fill("PAYMENT")),
+    index(reset,"overlap",["CREATE_ACCOUNT"]),index(reset,"legacy",null),
+    index("2025-08-14","new",["INFLATION"])].map((data,i) =>
+    ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))}));
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#operation-reset").fill(reset);
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.deepEqual((await rows.first().locator("td").allTextContents()).slice(0,7),
+      [reset,"2",hash,"0","0","PAYMENT","first"]);
+    assert.equal(await rows.last().locator("td").nth(4).textContent(),"49");
+    const previous = page.getByRole("button",{name:"Previous page"});
+    const next = page.getByRole("button",{name:"Next page"});
+    assert.equal(await previous.isDisabled(),true);
+    await next.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await rows.count(),2);
+    assert.equal(await rows.first().locator("td").nth(4).textContent(),"50");
+    assert.equal(await rows.last().locator("td").nth(5).textContent(),"CREATE_ACCOUNT");
+    assert.equal(await next.isDisabled(),true);
+    await previous.click();
+    assert.equal(await rows.count(),50);
+    await page.locator("#operation-reset").fill("2025-08-14");
+    assert.equal(await page.locator("#operation-output").isHidden(),true);
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("primary navigation reaches real documents with accessible landmarks and current-page indication", async () => {
   for (const width of [375, 1280]) {
     await withPage(async page => {
