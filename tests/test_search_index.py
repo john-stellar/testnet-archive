@@ -30,6 +30,7 @@ class SearchIndexTest(unittest.TestCase):
         ledger.v0.tx_processing.append(tx)
         ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
         ledger.v0.ledger_header.header.tx_set_result_hash = xdr.Hash(bytes.fromhex("34" * 32))
+        ledger.v0.ledger_header.header.ledger_version = xdr.Uint32(18)
         ledger.v0.ledger_header.header.base_fee = xdr.Uint32(100)
         ledger.v0.ledger_header.header.base_reserve = xdr.Uint32(5000000)
         ledger.v0.ledger_header.header.max_tx_set_size = xdr.Uint32(4294967295)
@@ -47,12 +48,12 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
@@ -72,8 +73,11 @@ class SearchIndexTest(unittest.TestCase):
         for version in (0, 1, 2):
             with self.subTest(version=version):
                 ledger = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
+                getattr(ledger, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(18 + version)
+                ledger = xdr.LedgerCloseMeta.from_xdr_bytes(ledger.to_xdr_bytes())
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
+                self.assertEqual(entry["protocol_version"], 18 + version)
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["base_fee"], 100)

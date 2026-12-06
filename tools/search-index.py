@@ -90,6 +90,7 @@ def ledger_entry(record):
     results = transaction_results(arm)
     return {
         "sequence": header.ledger_seq.uint32,
+        "protocol_version": header.ledger_version.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         "base_fee": header.base_fee.uint32,

@@ -82,7 +82,10 @@ test("operation explorer pages through reset-qualified submitted operations offl
       ...(operations === null ? {} : {transaction_operations:{[hash]:operations}})}]});
   const files = [index(reset,"first",Array(51).fill("PAYMENT")),
     index(reset,"overlap",["CREATE_ACCOUNT"]),index(reset,"legacy",null),
-    index("2025-08-14","new",["INFLATION"])].map((data,i) =>
+    index("2025-08-14","new",["INFLATION"])].map((data,i) => {
+      if (i === 3) data.ledgers[0].protocol_version = 12;
+      return data;
+    }).map((data,i) =>
     ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))}));
   await withPage(async page => {
     await open(page,"operations.html");
@@ -112,6 +115,7 @@ test("operation explorer pages through reset-qualified submitted operations offl
     await page.locator("#operation-output").waitFor({state:"visible"});
     assert.equal(await rows.count(),1);
     assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
+    assert.match(await rows.first().locator("td").nth(8).textContent(), /Classic #9 · header protocol 12 · retired at 12/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
