@@ -5,6 +5,7 @@ import {trustlineSummary} from "./operation-trustlines.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
 import {transferSummary} from "./operation-transfers.mjs";
+import {configurationSummary} from "./operation-configuration.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
@@ -40,6 +41,9 @@ function renderPage() {
       td.textContent = value;
       tr.append(td);
     }
+    const configurationCell = document.createElement("td");
+    configurationCell.textContent = configurationSummary(row.type, row.configuration);
+    tr.append(configurationCell);
     const offerCell = document.createElement("td");
     offerCell.textContent = offerSummary(row.type, row.offer);
     tr.append(offerCell);
