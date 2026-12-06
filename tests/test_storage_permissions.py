@@ -37,8 +37,11 @@ class StoragePermissionsTest(unittest.TestCase):
                     policy = self.policies[role]
                     self.assertEqual(self.allowed(policy, "s3:GetObject", resource),
                                      bucket in readable)
-                    self.assertEqual(self.allowed(policy, "s3:PutObject", resource),
-                                     bucket in writable)
+                    for action in ("s3:PutObject", "s3:AbortMultipartUpload"):
+                        self.assertEqual(self.allowed(policy, action, resource),
+                                         bucket in writable)
+                        for other in ("/testnet-private/file", "/unrelated/file"):
+                            self.assertFalse(self.allowed(policy, action, bucket + other))
                     for action in ("s3:DeleteObject", "s3:DeleteObjectVersion",
                                    "s3:PutObjectAcl", "s3:PutObjectRetention",
                                    "s3:BypassGovernanceRetention", "s3:PutBucketPolicy",
@@ -70,6 +73,7 @@ class StoragePermissionsTest(unittest.TestCase):
         }])
         self.assertFalse(self.allowed(policy, "s3:ListBucket", self.public, "testnet/"))
         self.assertFalse(self.allowed(policy, "s3:PutObject", self.public + "/testnet/x"))
+        self.assertFalse(self.allowed(policy, "s3:AbortMultipartUpload", self.public + "/testnet/x"))
         self.assertFalse(self.allowed(policy, "s3:GetObject", self.private + "/testnet/x"))
 
     def test_invalid_configuration_fails_closed(self):

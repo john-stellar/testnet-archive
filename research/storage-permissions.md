@@ -8,14 +8,16 @@ publication bucket. The public application uses only the published namespace.
 
 | Identity | Private ingestion | Published archive |
 | --- | --- | --- |
-| Ingestion worker | List scoped prefix, read/head, conditional create | None |
-| Trusted publisher | Read/head known keys | Read/head and conditional create |
+| Ingestion worker | List scoped prefix, read/head, conditional create, abort incomplete uploads | None |
+| Trusted publisher | Read/head known keys | Read/head, conditional create, abort incomplete uploads |
 | Download gateway | None | Read/head known keys |
 | Anonymous visitor (optional direct access) | None | Read/head known keys only |
 
 No runtime role receives object deletion, ACL changes, retention administration,
 bucket policy administration, or unrestricted bucket listing. Keep those
-administrative responsibilities separate. A publisher should copy an explicit
+administrative responsibilities separate. Writers may abort incomplete multipart
+uploads only within their writable namespace; this does not permit deletion of
+completed objects. A publisher should copy an explicit
 list of verified keys, not mirror the entire staging namespace. The existing
 S3 adapter uses conditional creation; retain that behavior and independently
 verify published bytes before making their links visible.
