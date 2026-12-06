@@ -3,7 +3,9 @@
 The active import worker uses the persistent SQLite job database. Each
 invocation registers a fresh random worker ID before claiming work, including
 when no job is queued. A continuous worker keeps one registration across
-all jobs and idle polling until its process exits. The registration stores its UTC Unix-second start
+all jobs and idle polling until its process exits. In parallel mode the
+registration represents the coordinator process, not transient job threads;
+all active jobs share its heartbeat and checkpoint shutdown signal. The registration stores its UTC Unix-second start
 time, most recent heartbeat, configured interval, and optional stop time.
 Registration initializes the empty queue database if necessary; existing
 jobs are preserved. No machine identity, credentials, object keys, or
@@ -34,10 +36,11 @@ renewed. Records are retained for operator inspection; there is no automatic
 pruning.
 
 The registry does not authorize job ownership, fence writes, or permit a
-second worker to acquire an existing job. The existing exclusive queue lock
+second worker to acquire an existing job. The existing exclusive coordinator queue lock
 and whole-object checkpoint rules remain authoritative. This change does
 not migrate the runtime SQLite queue to the hosted PostgreSQL schema, start
 a service, or expose worker details through the public API. The existing
 Archive integrity CI matrix discovers worker registry tests, including
 legacy queue compatibility, crash/stale observation, concurrent identities,
-background renewal, error propagation, and orderly shutdown.
+background renewal, error propagation, parallel coordinator identity, and
+orderly shutdown.

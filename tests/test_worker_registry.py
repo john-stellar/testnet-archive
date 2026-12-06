@@ -177,3 +177,33 @@ class WorkerRegistryTest(unittest.TestCase):
         self.assertFalse(stop.is_set())
         session._failure = RuntimeError("heartbeat failed")
         self.assertTrue(stop.is_set())
+
+    def test_parallel_jobs_share_one_coordinator_registration(self):
+        worker = self.load_worker()
+        for key in ("a", "b"):
+            self.store.enqueue({"scan_id": 1, "objects": [
+                {"reset_date": "2026-01-01", "object_key": key}]})
+        observed = []
+        guard = threading.Lock()
+
+        def process(*args):
+            rows = self.registry.list()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["status"], "online")
+            with guard:
+                observed.append(rows[0]["worker_id"])
+
+        def idle(stop, seconds):
+            signal.raise_signal(signal.SIGTERM)
+
+        args = ["--continuous", "--workers", "2", "--database", str(self.database),
+                "--archive", str(self.database.parent)]
+        with patch.object(worker, "collect_object", side_effect=process), \
+                patch.object(worker.StopFlag, "wait", autospec=True, side_effect=idle), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(worker.main(args), 0)
+        self.assertEqual(len(observed), 2)
+        self.assertEqual(len(set(observed)), 1)
+        self.assertEqual(self.registry.list()[0]["status"], "stopped")
+        self.assertEqual([self.store.get(i)["state"] for i in (1, 2)],
+                         ["completed", "completed"])
