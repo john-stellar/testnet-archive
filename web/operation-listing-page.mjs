@@ -1,5 +1,6 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {operationTypeContext} from "./classic-operation-types.mjs";
+import {offerSummary} from "./operation-offers.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
 import {transferSummary} from "./operation-transfers.mjs";
@@ -38,6 +39,9 @@ function renderPage() {
       td.textContent = value;
       tr.append(td);
     }
+    const offerCell = document.createElement("td");
+    offerCell.textContent = offerSummary(row.type, row.offer);
+    tr.append(offerCell);
     fragment.append(tr);
   }
   rows.replaceChildren(fragment);

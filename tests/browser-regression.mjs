@@ -701,9 +701,36 @@ test("operation explorer displays submitted payment and path bounds", async () =
     await page.getByRole("button",{name:"Browse operations"}).click();
     await page.locator("#operation-output").waitFor({state:"visible"});
     const rows = page.locator("#operation-rows tr");
-    assert.match(await rows.nth(0).locator("td").last().textContent(),/922337203685\.4775807 USD:/);
-    assert.match(await rows.nth(1).locator("td").last().textContent(),/Send maximum: 2\.0000000 XLM; Receive exact: 1\.0000000 USD:/);
-    assert.match(await rows.nth(2).locator("td").last().textContent(),/Unavailable/);
+    assert.match(await rows.nth(0).locator("td").nth(9).textContent(),/922337203685\.4775807 USD:/);
+    assert.match(await rows.nth(1).locator("td").nth(9).textContent(),/Send maximum: 2\.0000000 XLM; Receive exact: 1\.0000000 USD:/);
+    assert.match(await rows.nth(2).locator("td").nth(9).textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
+
+test("operation explorer renders offer outcomes and recorded claims", async () => {
+  const hash = "ab".repeat(32), seller = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const intent = {offer_id:"0",selling:"XLM",buying:"USD:" + seller,amount_units:"9007199254740993",price:[2,3]};
+  const claim = {kind:1,seller,offer_id:"9007199254740993",sold:"XLM",sold_units:"7",
+    bought:intent.buying,bought_units:"3"};
+  const result = {code:"MANAGE_SELL_OFFER_SUCCESS",effect:2,remaining:null,claims:[claim],committed:true};
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["MANAGE_SELL_OFFER","PAYMENT","MANAGE_SELL_OFFER"]},
+      transaction_operation_offers:{[hash]:[{...intent,result},null,{...intent,result:null}]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"offers.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    const cells = rows.nth(0).locator("td");
+    assert.match(await cells.last().textContent(),/Create request.*9007199254740993.*Deleted.*1 recorded claim.*Seller/);
+    assert.equal(await rows.nth(1).locator("td").last().textContent(),"Not applicable");
+    assert.match(await rows.nth(2).locator("td").last().textContent(),/Recorded result unavailable/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
