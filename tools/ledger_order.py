@@ -21,6 +21,19 @@ class OrderedTransaction:
     result_xdr: bytes
     operations: tuple[OrderedOperation, ...]
 
+    @property
+    def result_code(self) -> xdr.TransactionResultCode:
+        """The outer transaction result code, including fee-bump outcomes."""
+        return xdr.TransactionResult.from_xdr_bytes(self.result_xdr).result.code
+
+    @property
+    def successful(self) -> bool:
+        """Only the two protocol success codes denote successful application."""
+        return self.result_code in (
+            xdr.TransactionResultCode.txSUCCESS,
+            xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS,
+        )
+
 
 def envelope_hash(envelope, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
     """Hash the signature payload, not the signed envelope or inner fee-bump tx."""
