@@ -2,7 +2,8 @@
 
 The active import worker uses the persistent SQLite job database. Each
 invocation registers a fresh random worker ID before claiming work, including
-when no job is queued. The registration stores its UTC Unix-second start
+when no job is queued. A continuous worker keeps one registration across
+all jobs and idle polling until its process exits. The registration stores its UTC Unix-second start
 time, most recent heartbeat, configured interval, and optional stop time.
 Registration initializes the empty queue database if necessary; existing
 jobs are preserved. No machine identity, credentials, object keys, or
@@ -10,10 +11,11 @@ environment variables are collected.
 
 The worker renews its heartbeat on a separate thread and connection every
 10 seconds by default (`--heartbeat-seconds`, 1–300). This continues during
-slow object downloads and verification. On orderly shutdown, the heartbeat
+slow object downloads, verification, and idle polling. On orderly shutdown, the heartbeat
 thread is joined and the registration is marked stopped. A hard process kill
-leaves the last committed heartbeat for later inspection. Database failures
-are surfaced rather than silently ignored on worker exit.
+leaves the last committed heartbeat for later inspection. Heartbeat failures request shutdown at the next whole-object checkpoint
+(or idle polling boundary), then surface as a supervisor-visible failure.
+They do not classify a successfully processed object as failed.
 
 Inspect the same database from the trusted operator host:
 

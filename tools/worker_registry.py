@@ -95,6 +95,10 @@ class WorkerSession:
                 self._failure = error
                 return
 
+    @property
+    def failed(self):
+        return self._failure is not None
+
     def check(self):
         if self._failure is not None:
             raise RuntimeError("Worker heartbeat failed") from self._failure

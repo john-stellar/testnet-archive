@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import signal
 import tempfile
 import threading
 import unittest
@@ -107,7 +108,8 @@ class WorkerRegistryTest(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()), {"workers": []})
         self.assertFalse(self.database.exists())
 
-    def test_worker_cli_registers_during_work_and_on_idle(self):
+    @staticmethod
+    def load_worker():
         path = Path(__file__).resolve().parents[1] / "tools" / "import-job-worker.py"
         spec = importlib.util.spec_from_file_location("registered_import_worker", path)
         worker = importlib.util.module_from_spec(spec)
@@ -116,6 +118,10 @@ class WorkerRegistryTest(unittest.TestCase):
         import sys
         with patch.object(sys, "path", [str(path.parent), *sys.path]):
             spec.loader.exec_module(worker)
+        return worker
+
+    def test_worker_cli_registers_during_work_and_on_idle(self):
+        worker = self.load_worker()
         self.store.enqueue({"scan_id": 1, "objects": [{"object_key": "a"}]})
         observed = []
 
@@ -131,3 +137,43 @@ class WorkerRegistryTest(unittest.TestCase):
         self.assertEqual(len(observed), 1)
         self.assertEqual(len(self.registry.list()), 2)
         self.assertTrue(all(row["status"] == "stopped" for row in self.registry.list()))
+
+    def test_continuous_worker_uses_one_registration_across_jobs_and_idle(self):
+        worker = self.load_worker()
+        for key in ("a", "b"):
+            self.store.enqueue({"scan_id": 1, "objects": [{"object_key": key}]})
+        observed = []
+
+        def observe():
+            rows = self.registry.list()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["status"], "online")
+            observed.append(rows[0]["worker_id"])
+
+        def process(*args):
+            observe()
+
+        def idle(stop, seconds):
+            observe()
+            signal.raise_signal(signal.SIGTERM)
+
+        args = ["--continuous", "--database", str(self.database),
+                "--archive", str(self.database.parent)]
+        with patch.object(worker, "collect_object", side_effect=process), \
+                patch.object(worker.StopFlag, "wait", autospec=True, side_effect=idle), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(worker.main(args), 0)
+        self.assertEqual(len(observed), 3)
+        self.assertEqual(len(set(observed)), 1)
+        self.assertEqual(self.registry.list()[0]["status"], "stopped")
+        self.assertEqual([self.store.get(i)["state"] for i in (1, 2)],
+                         ["completed", "completed"])
+
+    def test_heartbeat_failure_requests_checkpoint_shutdown(self):
+        worker = self.load_worker()
+        stop = worker.StopFlag()
+        session = WorkerSession(self.store)
+        stop.heartbeat = session
+        self.assertFalse(stop.is_set())
+        session._failure = RuntimeError("heartbeat failed")
+        self.assertTrue(stop.is_set())
