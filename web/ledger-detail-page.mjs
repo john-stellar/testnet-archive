@@ -2,6 +2,7 @@ import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -63,6 +64,7 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
+      ...ledgerSorobanDetails(observation),
       ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],
       ...ledgerCommitmentDetails(observation),
