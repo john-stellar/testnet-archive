@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
 import {validateTransactionConditions} from "./transaction-conditions.mjs";
 import {validateTransactionResults} from "./transaction-results.mjs";
@@ -107,6 +108,7 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateTransactionEnvelopes(ledger, validAddress);
     validateTransactionConditions(ledger);
     validateTransactionResults(ledger);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);

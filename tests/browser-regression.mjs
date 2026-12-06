@@ -436,3 +436,41 @@ test("transaction explorer displays success, failure, fee-bump codes and legacy 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("transaction explorer distinguishes fee bump and inner transaction details offline", async () => {
+  const hash = "ab".repeat(32), inner = "12".repeat(32);
+  const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/fee-bump",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_envelopes:{
+      [hash]:{type:"fee-bump", fee_source:source, inner_hash:inner,
+        inner_source:source, inner_sequence:"9007199254740993",
+        inner_fee_bid_stroops:"4294967295", inner_operation_count:1}
+    }}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const ordinary = {...index, source_uri:"s3://example/ordinary",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_envelopes:{[hash]:{type:"v1"}}}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([
+      fixture("bump.json", index), fixture("legacy.json", legacy), fixture("ordinary.json", ordinary)
+    ]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:new RegExp(hash)}).click();
+    const observations = await page.locator('section[aria-labelledby="related-record-heading"] dl').allTextContents();
+    assert.equal(observations.length, 3);
+    assert.ok(observations.some(text => text.includes("Envelope typeFee-bump") &&
+      text.includes("Inner transaction hash" + inner) &&
+      text.includes("Fee-bump fee source" + source) &&
+      text.includes("Inner transaction sequence9007199254740993") &&
+      text.includes("Inner fee bid (stroops)4294967295")));
+    assert.ok(observations.some(text => text.includes("Envelope typeTransaction (v1)") &&
+      !text.includes("Inner transaction hash")));
+    assert.ok(observations.some(text => text.includes("Envelope typeUnavailable in this index")));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
