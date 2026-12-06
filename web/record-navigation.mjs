@@ -3,6 +3,7 @@ import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
 import {transactionResultDetails} from "./transaction-results.mjs";
+import {transactionOperationDetails} from "./transaction-operations.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -37,6 +38,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
+      transactionOperations: position < 0 || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_operations?.[transaction] ?? null,
       transactionResult: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_results?.[transaction] ?? null,
       transactionConditions: transaction === null ? null :
@@ -154,10 +157,12 @@ export function createRecordNavigator(output, getIndexes) {
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
           ...transactionResultDetails(observation.transactionResult),
-          ...transactionConditionDetails(observation.transactionConditions)
+          ...transactionConditionDetails(observation.transactionConditions),
+          ...transactionOperationDetails(observation.transactionOperations)
         ])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
+      if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
