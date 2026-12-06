@@ -53,9 +53,17 @@ use an endpoint that ignores it. A precondition failure is a FileExistsError;
 a conflict or unsupported conditional request propagates, without an
 unconditional fallback. The conservative single-PUT ceiling is 5 billion bytes;
 larger objects require conditional multipart support, which is not implemented.
-If the outcome of a network failure is ambiguous, independently verify any
-existing object before treating it as retained. Keep sufficient temporary disk
-space and use trusted local temporary storage.
+Every successful PUT must also pass a fresh GET of the same key. The adapter
+computes SHA-256 and byte count while staging the source and independently
+recomputes both from the downloaded bytes in bounded chunks. It ignores ETags
+entirely, including when an ETag looks like a content digest. This requires
+GetObject permission for writers, adds a full object read and associated
+transfer costs, and verifies the bytes visible at the time of that read.
+Missing, denied, truncated, oversized, or altered responses fail the upload.
+A failure after PUT may leave the immutable object present; do not delete,
+overwrite, or blindly retry it. Investigate and verify any existing object
+against trusted original digests before accepting it as retained. Keep
+sufficient temporary disk space and use trusted local temporary storage.
 
 Reads return closeable SDK-backed binary streams; listings consume all
 ListObjectsV2 pages, stripping the configured prefix. Missing keys map to
@@ -67,7 +75,8 @@ integrity. Continue independently verifying artifacts and manifests against
 retained pins. Cold-tier restores and multipart uploads are separate work.
 
 Offline SDK stub tests cover request parameters, conditional creation, streamed
-reads, truncated data, pagination, encryption, HTTPS enforcement, and error handling. No live bucket or
+reads, independent upload readback (including misleading ETags and same-size
+corruption), truncated data, pagination, encryption, HTTPS enforcement, and error handling. No live bucket or
 credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
 
