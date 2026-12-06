@@ -13,6 +13,10 @@ python tools/ledger_ingestion.py --artifact /archive/path/FFFFFFFD--2-3.xdr.zst 
 One reset-qualified Galexie batch is one database transaction. A bounded
 private copy of the compressed bytes and manifest is checked for digest,
 size, source identity, XDR structure, and exact contiguous ledger sequences.
+Each decoded header must also match its recorded SHA-256 hash before its
+ledger row can be stored. A mismatch rolls back the entire batch, including
+any earlier ledger rows. This is an internal consistency check, not an
+independent checkpoint or consensus proof.
 The transaction inserts the immutable batch identity and its raw ledger
 close metadata and its unsigned 32-bit protocol version, taken directly from
 `LedgerHeader.ledgerVersion`, not the `LedgerCloseMeta` union discriminant or
@@ -37,7 +41,52 @@ not assert consensus authenticity or independent digest pinning. The
 PostgreSQL CI service exercises real commits, rollback, overlap, and retries
 using synthetic XDR in an isolated database.
 
-## Incremental raw archive statistics
+## Publish committed batch coverage
+
+Use the same database connection configuration to export the public coverage
+snapshot from completed ingestion transactions:
+
+```sh
+python tools/publish-coverage.py --committed-database
+```
+
+This read-only snapshot uses the reset-qualified `ingested_batches` ranges,
+which are committed atomically with their decoded ledger records. A separate
+reader cannot see a partially inserted batch, and the publisher rejects
+connections already in a transaction to avoid exposing their uncommitted
+writes. Failed transactions leave the previously published coverage unchanged.
+Adjacent and overlapping committed ranges are merged per reset; gaps remain
+uncovered. The JSON shape is the same as the existing file-audit mode, which
+continues to report verified local artifacts rather than database imports.
+Use the committed-database mode for imported coverage; it does not publish
+normalized explorer records or claim independent consensus verification.
+The command emits a snapshot to stdout only after its read transaction succeeds;
+deploy it using the existing snapshot hosting mechanism.
+
+## Imported archive statistics
+
+Each newly ingested ledger stores its transaction, submitted operation, and
+committed event counts in the same row and transaction as its original XDR.
+The counts use the existing ordered projections: fee-bump operations come
+from the inner envelope, failed transaction submissions remain represented,
+and system and contract events are counted at their original positions,
+excluding diagnostic observations. Repeat or overlapping imports cannot add
+a second count for the same reset and ledger sequence. Separate resets count
+independently. A rollback leaves the previous totals unchanged. Re-run
+`--initialize` to backfill existing rows from canonical retained XDR; an
+invalid or incomplete projection aborts initialization instead of guessing.
+
+Run `python tools/ledger_ingestion.py --summary` against the initialized
+PostgreSQL database to obtain the public `stellar-testnet-import-totals-v1`
+JSON snapshot. A single SQL statement reads all four counts and its UTC
+observation timestamp consistently from the maintained per-reset statistics,
+without scanning the ledger table or decoding the archive again.
+An initialized empty archive returns actual zero counts. The command does
+not update the static web deployment; the host must atomically publish its
+successful output as `archive-summary.json` after ingestion. Never replace a
+previous snapshot if the export fails.
+
+## Incremental per-reset archive statistics
 
 Re-run initialization when upgrading a database, then read the committed
 reset-qualified totals without scanning source rows:
@@ -49,21 +98,19 @@ python tools/ledger_ingestion.py --statistics
 
 The statistics table contains one row per ingested reset. A batch contributes
 its compressed artifact size once per distinct source key; overlapping batch
-objects still count separately. A ledger contributes its raw close-meta byte
-length, transaction processing count (including failures), and submitted
-operation count (including fee-bump inner operations) once per distinct
-reset and sequence. These are raw archive counts, not effective changes,
-normalized explorer rows, event coverage, or physical PostgreSQL disk usage.
-No homepage publication is implied. An empty initialized archive returns an
-empty list; an uninitialized database fails rather than reporting zero.
+objects still count separately. A ledger contributes its retained close-meta
+byte length and projected transaction, operation, and committed event counts
+once per distinct reset and sequence. Byte totals are logical artifact and
+XDR sizes, not physical PostgreSQL disk usage. The public summary sums only
+the maintained reset rows, preserving its existing JSON contract.
 
 The writer accumulates only successful new inserts and applies one additive
 upsert per batch in the same transaction; duplicate retries do not update the
 totals. PostgreSQL serializes concurrent increments on the reset row, and
 any late failure rolls back source rows and statistics together. Initialization
 creates and backfills the statistics table once under exclusive source-table
-locks; subsequent initialization does not rescan the ledger XDR for statistics.
-The backfill validates stored canonical records and projected protocol versions.
-The table is maintained by the ingestion command, not arbitrary manual SQL
-writes. If an operator repairs or deletes source rows directly, stop writers,
-drop the statistics table, and re-run initialization before serving statistics.
+locks, after any required per-ledger count backfill. Subsequent initialization
+does not rescan source rows for statistics. The table is maintained by the
+ingestion command, not arbitrary manual SQL writes. If an operator repairs or
+deletes source rows directly, stop writers, drop the statistics table, and
+re-run initialization before serving statistics.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Persistent Stellar Testnet archive import worker
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/testnet-archive
+StateDirectory=testnet-archive
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/import-job-worker.py --continuous --database %S/testnet-archive/import-jobs.sqlite --archive %S/testnet-archive/backups
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=default.target

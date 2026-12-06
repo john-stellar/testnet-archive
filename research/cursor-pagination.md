@@ -1,0 +1,38 @@
+# Cursor pagination for archive histories
+
+`tools/archive_pagination.py` provides bounded PostgreSQL reads for ledger
+metadata, completed transactions (envelope and result), and typed account,
+asset, and contract activity. These are database readers, not new hosted HTTP
+routes. The existing indexes on reset-qualified positions and identity-first
+activity histories support reverse chronological keyset seeks.
+
+```python
+from archive_pagination import activity_page, ledger_page, transaction_page
+
+page = transaction_page(connection, limit=100)
+while page.next_cursor is not None:
+    page = transaction_page(connection, limit=100, cursor=page.next_cursor)
+    # Consume page.rows.
+```
+
+Use a Python date to restrict a reset. Activity accepts canonical 32-byte
+account/contract IDs or a canonical asset key, and defaults to transaction
+references; set transactions=False for ledger references. Every page has
+rows (tuples ordered by reset date, ledger sequence, and application position
+where applicable) and next_cursor (None at the end). Cursor objects bind to
+the original query kind, identity, and reset; do not deserialize untrusted
+Python objects. Limits are 1–1000, and only limit + 1 matching rows are fetched.
+A strict tuple comparison seeks after the last returned row, not the lookahead
+row, using the full primary key as the tie-breaker. There is no OFFSET or count
+query. Raw XDR is deliberately excluded from metadata pages.
+
+Each call uses the caller's database connection and transaction isolation.
+Separate read-committed requests may see new backfilled rows below the cursor
+and may miss rows inserted above it. For a fixed snapshot, use one bounded
+read-only repeatable-read transaction; do not hold transactions across HTTP
+requests. The cursor is not a snapshot ID or authentication token.
+
+The public SQLite source-inventory endpoint separately supports
+[scan-pinned continuation tokens](source-inventory-api.md) and retains its
+legacy offset interface. The PostgreSQL migration CI and archive-integrity
+Python matrix exercise both implementations.

@@ -13,7 +13,22 @@ import zstandard
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ledger_ingestion as ingestion
 import testnet_backref as backref
-from test_verify_ledger_records import record
+from test_verify_ledger_records import record as unhashed_record
+
+
+def hashed_metadata(meta):
+    from hashlib import sha256
+    from stellar_sdk import xdr
+
+    entry = getattr(meta, f"v{meta.v}").ledger_header
+    entry.hash = xdr.Hash(sha256(entry.header.to_xdr_bytes()).digest())
+    return meta.to_xdr_bytes()
+
+
+def record(sequence):
+    from stellar_sdk import xdr
+
+    return hashed_metadata(xdr.LedgerCloseMeta.from_xdr_bytes(unhashed_record(sequence)))
 
 DSN = os.environ.get("ARCHIVE_INGESTION_TEST_DSN")
 
@@ -51,6 +66,200 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_publish_coverage_only_after_commit(self):
+        import psycopg
+        import runpy
+        from unittest.mock import patch
+
+        publish = runpy.run_path(str(Path(ingestion.__file__).with_name(
+            "publish-coverage.py")))["build_committed_coverage"]
+        with psycopg.connect(DSN) as reader:
+            self.assertEqual(publish(reader)["resets"], [])
+            verify = ingestion.archive.verify_sequences
+            observed = []
+
+            def inspect(*args, on_record, **kwargs):
+                def store(record):
+                    on_record(record)
+                    observed.append(publish(reader)["resets"])
+                    with self.assertRaisesRegex(ValueError, "idle connection"):
+                        publish(self.db)
+                return verify(*args, on_record=store, **kwargs)
+
+            with patch.object(ingestion.archive, "verify_sequences", inspect):
+                ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+            self.assertEqual(observed, [[], []])
+            expected = [{"reset_date": "2025-06-18", "ranges": [[2, 3]]}]
+            self.assertEqual(publish(reader)["resets"], expected)
+            with self.assertRaises(ValueError):
+                ingestion.ingest(self.db, *self.batch(4, 5, [record(4), record(5)[:-1]]))
+            self.assertEqual(publish(reader)["resets"], expected)
+
+            # A deferred constraint trigger fails at commit, after all rows
+            # have been inserted. It must not publish the claimed batch.
+            with self.db.transaction():
+                self.db.execute("""
+                    CREATE FUNCTION reject_coverage_commit() RETURNS trigger
+                    LANGUAGE plpgsql AS $coverage$
+                    BEGIN RAISE EXCEPTION 'reject commit'; END;
+                    $coverage$""")
+                self.db.execute("""
+                    CREATE CONSTRAINT TRIGGER reject_coverage_commit
+                    AFTER INSERT ON ingested_batches DEFERRABLE INITIALLY DEFERRED
+                    FOR EACH ROW EXECUTE FUNCTION reject_coverage_commit()""")
+            try:
+                with self.assertRaises(psycopg.errors.RaiseException):
+                    ingestion.ingest(self.db, *self.batch(4, 4, [record(4)]))
+                self.assertEqual(publish(reader)["resets"], expected)
+            finally:
+                with self.db.transaction():
+                    self.db.execute("DROP TRIGGER reject_coverage_commit ON ingested_batches")
+                    self.db.execute("DROP FUNCTION reject_coverage_commit()")
+
+            pair = self.batch(3, 4, [record(3), record(4)])
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *self.batch(6, 6, [record(6)]))
+            ingestion.ingest(self.db, *self.batch(2, 2, [record(2)], "2025-08-14"))
+            self.assertEqual(publish(reader)["resets"], [
+                {"reset_date": "2025-06-18", "ranges": [[2, 4], [6, 6]]},
+                {"reset_date": "2025-08-14", "ranges": [[2, 2]]},
+            ])
+
+    def test_migrations_preserve_previously_ingested_batches(self):
+        from database_migrations import MIGRATION_DIRECTORY, load_migrations, migrate
+        from ledger_order import read_ordered_transactions
+        from test_ledger_order import ordered_fixture
+
+        # Use the real ingestion writer in an isolated schema, including valid XDR.
+        from psycopg import sql
+        from uuid import uuid4
+        schema = sql.Identifier("ingestion_upgrade_" + uuid4().hex)
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+        ingestion.initialize(self.db)
+        migrations = load_migrations()
+        with tempfile.TemporaryDirectory() as directory:
+            for migration in migrations[:13]:
+                (Path(directory) / migration.name).write_bytes(
+                    (MIGRATION_DIRECTORY / migration.name).read_bytes())
+            self.assertEqual(migrate(self.db, directory), list(range(1, 14)))
+            pairs = []
+            for reset, reverse in (("2025-06-18", True), ("2025-08-14", False)):
+                meta, _, order = ordered_fixture(reverse=reverse)
+                pair = self.batch(2, 2, [hashed_metadata(meta)], reset)
+                ingestion.ingest(self.db, *pair)
+                pairs.append((reset, pair, order))
+
+            def snapshot():
+                return tuple(self.db.execute(
+                    "SELECT * FROM " + table + " ORDER BY reset_date, " + key
+                ).fetchall() for table, key in (
+                    ("ingested_batches", "source_key"), ("ingested_ledgers", "sequence")))
+
+            before = snapshot()
+            self.assertEqual(tuple(map(len, before)), (2, 2))
+            self.assertEqual(migrate(self.db), [m.version for m in migrations[13:]])
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(migrate(self.db), [])
+            ingestion.initialize(self.db)
+            for reset, pair, order in pairs:
+                rows = read_ordered_transactions(self.db, reset, 2)
+                self.assertEqual([row.transaction_hash for row in rows], order)
+                ingestion.ingest(self.db, *pair)
+            self.assertEqual(snapshot(), before)
+
+    def test_extract_headers_from_ingested_reset_histories(self):
+        from hashlib import sha256
+        from ledger_headers import read_ledger_header
+        from test_ledger_header_hash import HEADER, meta_record
+
+        for reset, version, protocol in (("2025-06-18", 0, 22), ("2025-08-14", 2, 23)):
+            raw = struct.pack(">I", protocol) + HEADER[4:]
+            entry = sha256(raw).digest() + raw + bytes(4)
+            pair = self.batch(42, 42, [meta_record(version, entry)], reset)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            with self.db.transaction():
+                header = read_ledger_header(self.db, reset, 42)
+                self.assertEqual(header.header_xdr, raw)
+                self.assertEqual(header.ledger_hash, sha256(raw).digest())
+                self.assertEqual(header.ledger_version, protocol)
+                self.assertIsNone(read_ledger_header(self.db, reset, 43))
+        self.assertEqual(self.counts(), (2, 2))
+
+    def test_extract_original_changes_from_retained_reset_histories(self):
+        from ledger_changes import extract_ledger_changes, read_ledger_changes
+        from test_ledger_changes import change_fixture
+
+        for reset, version in (("2025-06-18", 0), ("2025-08-14", 2)):
+            meta = change_fixture(version=version)
+            pair = self.batch(2, 2, [hashed_metadata(meta)], reset)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            with self.db.transaction():
+                self.assertEqual(read_ledger_changes(self.db, reset, 2),
+                                 extract_ledger_changes(meta))
+                self.assertIsNone(read_ledger_changes(self.db, reset, 3))
+        self.assertEqual(self.counts(), (2, 2))
+
+    def test_archive_summary_tracks_only_committed_unique_records(self):
+        from datetime import datetime
+        from test_ledger_order import ordered_fixture
+        from test_event_order import event, diagnostic, v3, v4
+        import psycopg
+        from unittest.mock import patch
+
+        def totals():
+            with psycopg.connect(DSN) as reader:
+                summary = ingestion.archive_summary(reader)
+            self.assertEqual(summary["schema"], "stellar-testnet-import-totals-v1")
+            self.assertEqual(datetime.fromisoformat(summary["as_of"]).utcoffset().total_seconds(), 0)
+            return tuple(summary["totals"][key] for key in
+                         ("ledgers", "transactions", "operations", "contract_events"))
+
+        self.assertEqual(totals(), (0, 0, 0, 0))
+        meta, _, _ = ordered_fixture(sequence=2, version=2)
+        meta.v2.tx_processing[0].tx_apply_processing = v3(
+            [event(7), event(7)], [diagnostic(8, True)])
+        meta.v2.tx_processing[1].tx_apply_processing = v4(
+            [[event(9)]], [(0, event(10, 0))], [diagnostic(11, False)])
+        payload = hashed_metadata(meta)
+        pair = self.batch(2, 3, [payload, record(3)])
+        verify = ingestion.archive.verify_sequences
+        observed = []
+
+        def inspect(*args, on_record, **kwargs):
+            def store(record):
+                on_record(record)
+                observed.append(totals())
+                with self.assertRaisesRegex(ValueError, "idle connection"):
+                    ingestion.archive_summary(self.db)
+            return verify(*args, on_record=store, **kwargs)
+
+        with patch.object(ingestion.archive, "verify_sequences", inspect):
+            ingestion.ingest(self.db, *pair)
+        self.assertEqual(observed, [(0, 0, 0, 0), (0, 0, 0, 0)])
+        self.assertEqual(totals(), (2, 2, 3, 4))
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *self.batch(3, 4, [record(3), record(4)]))
+        self.assertEqual(totals(), (3, 2, 3, 4))
+        ingestion.ingest(self.db, *self.batch(2, 2, [payload], "2025-08-14"))
+        self.assertEqual(totals(), (4, 4, 6, 8))
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *self.batch(5, 6, [record(5), record(6)[:-1]]))
+        self.assertEqual(totals(), (4, 4, 6, 8))
+
+        # Simulate upgrading an existing database without the count columns.
+        with self.db.transaction():
+            for column in ("transaction_count", "operation_count", "contract_event_count"):
+                self.db.execute(f"ALTER TABLE ingested_ledgers DROP COLUMN {column}")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        self.assertEqual(totals(), (4, 4, 6, 8))
+
     def statistics(self):
         from archive_statistics import read_archive_statistics
         import psycopg
@@ -59,7 +268,7 @@ class TransactionTest(unittest.TestCase):
 
     def test_incremental_statistics_retry_overlap_and_backfill(self):
         from test_ledger_order import ordered_fixture
-        raw = ordered_fixture(sequence=2)[0].to_xdr_bytes()
+        raw = hashed_metadata(ordered_fixture(sequence=2)[0])
         first = self.batch(2, 3, [raw, record(3)])
         overlap = self.batch(3, 4, [record(3), record(4)])
         other = self.batch(2, 2, [raw], "2025-08-14")
@@ -70,11 +279,11 @@ class TransactionTest(unittest.TestCase):
             {"reset_date": "2025-06-18", "batch_count": 2,
              "compressed_bytes": first[0].stat().st_size + overlap[0].stat().st_size,
              "ledger_count": 3, "close_meta_bytes": len(raw) + len(record(3)) + len(record(4)),
-             "transaction_count": 2, "operation_count": 3},
+             "transaction_count": 2, "operation_count": 3, "contract_event_count": 0},
             {"reset_date": "2025-08-14", "batch_count": 1,
              "compressed_bytes": other[0].stat().st_size,
              "ledger_count": 1, "close_meta_bytes": len(raw),
-             "transaction_count": 2, "operation_count": 3},
+             "transaction_count": 2, "operation_count": 3, "contract_event_count": 0},
         ]
         self.assertEqual(self.statistics(), expected)
         # Simulate an upgrade from a populated pre-statistics database.
@@ -141,7 +350,7 @@ class TransactionTest(unittest.TestCase):
         def payload(sequence, protocol, version):
             meta, _, _ = ordered_fixture(sequence=sequence, version=version)
             getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
-            return meta.to_xdr_bytes()
+            return hashed_metadata(meta)
 
         pair = self.batch(2, 3, [payload(2, 22, 1), payload(3, 23, 2)])
         ingestion.ingest(self.db, *pair)
@@ -166,13 +375,38 @@ class TransactionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting reset-qualified ledger"):
             ingestion.ingest(self.db, *pair)
 
+    def test_reset_and_ledger_indexes_on_existing_database(self):
+        # Reinitializing an older installation adds the batch index without
+        # dropping records; the exact ledger lookup uses its existing PK.
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
+        with self.db.transaction():
+            self.db.execute("DROP INDEX ingested_batches_reset_range_idx")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.db.execute("SET LOCAL enable_seqscan = off")
+            for query, name in (
+                ("SELECT close_meta FROM ingested_ledgers "
+                 "WHERE reset_date = DATE '2025-06-18' AND sequence = 3",
+                 "ingested_ledgers_pkey"),
+                ("SELECT source_key FROM ingested_batches "
+                 "WHERE reset_date = DATE '2025-06-18' "
+                 "AND first_ledger <= 3 AND last_ledger >= 3",
+                 "ingested_batches_reset_range_idx"),
+            ):
+                plan = self.db.execute("EXPLAIN " + query).fetchall()
+                self.assertIn(name, "\n".join(row[0] for row in plan))
+                self.assertEqual(len(self.db.execute(query).fetchall()), 1)
+        self.assertEqual(self.counts(), (2, 4))
+
     def test_transaction_and_operation_order_round_trip(self):
         from ledger_order import read_ordered_transactions
         from test_ledger_order import ordered_fixture
         first, _, first_order = ordered_fixture(reverse=True)
         second, _, second_order = ordered_fixture(reverse=False)
         for reset, meta in (("2025-06-18", first), ("2025-08-14", second)):
-            ingestion.ingest(self.db, *self.batch(2, 2, [meta.to_xdr_bytes()], reset))
+            ingestion.ingest(self.db, *self.batch(2, 2, [hashed_metadata(meta)], reset))
         with self.db.transaction():
             a = read_ordered_transactions(self.db, "2025-06-18", 2)
             b = read_ordered_transactions(self.db, "2025-08-14", 2)
@@ -212,7 +446,7 @@ class TransactionTest(unittest.TestCase):
             for pair, payload in zip(meta.v0.tx_processing, (fee_bump_result, normal_result)):
                 pair.result.result = xdr.TransactionResult.from_xdr_bytes(payload)
             self.assertEqual(ingestion.ingest(
-                self.db, *self.batch(sequence, sequence, [meta.to_xdr_bytes()])
+                self.db, *self.batch(sequence, sequence, [hashed_metadata(meta)])
             )["ledger_count"], 1)
             with self.db.transaction():
                 rows = read_ordered_transactions(self.db, "2025-06-18", sequence)
@@ -230,6 +464,35 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(self.counts(), (0, 0))
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (1, 2))
+
+    def test_late_header_hash_mismatch_rolls_back_and_allows_retry(self):
+        # Both variants remain canonical XDR with correct manifest digests.
+        valid = record(3)
+        for offset in (4, 40):
+            corrupt = bytearray(valid)
+            corrupt[offset] ^= 1
+            with self.subTest(offset=offset):
+                pair = self.batch(2, 3, [record(2), bytes(corrupt)])
+                with self.assertRaisesRegex(ValueError, "ledger 3: header hash mismatch"):
+                    ingestion.ingest(self.db, *pair)
+                self.assertEqual(self.counts(), (0, 0))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), valid]))
+        self.assertEqual(self.counts(), (1, 2))
+
+    def test_header_hash_verification_all_metadata_arms(self):
+        from test_ledger_header_hash import ENTRY, meta_record
+
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                reset = ("2025-06-18", "2025-08-14", "2025-10-01")[version]
+                corrupt = bytes([ENTRY[0] ^ 1]) + ENTRY[1:]
+                pair = self.batch(42, 42, [meta_record(version, corrupt)], reset)
+                with self.assertRaisesRegex(ValueError, "ledger 42: header hash mismatch"):
+                    ingestion.ingest(self.db, *pair)
+                self.assertEqual(self.counts(), (version, version))
+                pair = self.batch(42, 42, [meta_record(version, ENTRY)], reset)
+                ingestion.ingest(self.db, *pair)
+        self.assertEqual(self.counts(), (3, 3))
 
     def test_database_failure_rolls_back_batch_and_first_ledger(self):
         import psycopg
@@ -260,6 +523,63 @@ class TransactionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "idle connection"):
                 ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (0, 0))
+
+
+
+class LedgerHeaderExtractionTest(unittest.TestCase):
+    def test_metadata_arms_and_exact_fields(self):
+        from stellar_sdk import xdr
+        from ledger_headers import LedgerHeader, extract_ledger_header
+        from test_ledger_header_hash import DIGEST, ENTRY, HEADER, meta_record
+
+        expected = LedgerHeader(42, DIGEST, bytes([17]) * 32, 1700000000, 23, HEADER)
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
+                self.assertEqual(extract_ledger_header(meta), expected)
+
+    def test_unsigned_boundaries_and_hash_mismatch(self):
+        from hashlib import sha256
+        from stellar_sdk import xdr
+        from ledger_headers import extract_ledger_header
+        from test_ledger_header_hash import HEADER, meta_record
+
+        # Hand-encode full uint64 time and uint32 version/sequence at their
+        # protocol offsets without using the extraction implementation.
+        raw = bytearray(HEADER)
+        struct.pack_into(">I", raw, 0, 2**32 - 1)
+        struct.pack_into(">Q", raw, 68, 2**64 - 1)
+        struct.pack_into(">I", raw, 148, 2**32 - 1)
+        raw = bytes(raw)
+        entry = sha256(raw).digest() + raw + bytes(4)
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(2, entry))
+        header = extract_ledger_header(meta)
+        self.assertEqual((header.close_time, header.ledger_version, header.ledger_sequence),
+                         (2**64 - 1, 2**32 - 1, 2**32 - 1))
+        self.assertEqual(header.header_xdr, raw)
+        meta.v2.ledger_header.hash = xdr.Hash(bytes(32))
+        with self.assertRaisesRegex(ValueError, "header hash mismatch"):
+            extract_ledger_header(meta)
+
+    def test_read_rejects_mismatched_or_malformed_storage(self):
+        from unittest.mock import Mock
+        from ledger_headers import read_ledger_header
+        from test_ledger_header_hash import ENTRY, meta_record
+
+        db = Mock()
+        payload = meta_record(1, ENTRY)
+        for row, sequence, error in (
+            ((payload, 23), 43, "sequence"),
+            ((payload, 24), 42, "protocol version"),
+            ((payload + bytes(4), 23), 42, "Invalid stored"),
+            ((payload[:-1], 23), 42, "Invalid stored"),
+        ):
+            with self.subTest(error=error):
+                db.execute.return_value.fetchone.return_value = row
+                with self.assertRaisesRegex(ValueError, error):
+                    read_ledger_header(db, "2025-06-18", sequence)
+        db.execute.return_value.fetchone.return_value = None
+        self.assertIsNone(read_ledger_header(db, "2025-06-18", 42))
 
 
 class SorobanIntegerTest(unittest.TestCase):

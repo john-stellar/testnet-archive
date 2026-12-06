@@ -238,7 +238,7 @@ def quarantine_conflict(parent, stage, artifact, name, key, existing, digest, so
 
 def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
             max_decoded_bytes=DEFAULT_DECODED_LIMIT, expected_sha256=None, sleep=time.sleep,
-            recheck_existing=False, expected_size=None):
+            recheck_existing=False, expected_size=None, reuse_existing=False):
     key, first, last = object_key(reset, relative)
     if type(max_bytes) is not int or max_bytes <= 0:
         raise ValueError("download limit must be positive")
@@ -249,6 +249,20 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
     root = Path(root).resolve(strict=True)
     name = Path(relative).name
     folder = parent / location.name
+    # A recovered attempt may have published the immutable folder before its
+    # queue checkpoint (or even before releasing the collector reservation).
+    # Validate without touching that reservation or contacting upstream.
+    if reuse_existing and os.path.lexists(folder):
+        existing = verified_existing(root, folder, reset, relative, max_decoded_bytes)
+        size = existing["artifact_size_bytes"]
+        digest = existing["artifact_sha256"]
+        if not 0 < size <= max_bytes or (expected_size is not None and size != expected_size):
+            raise ValueError("existing backup size differs from listing or limit")
+        if expected_sha256 is not None and digest != expected_sha256:
+            raise ValueError("existing backup does not match independent SHA-256")
+        sync_directory(folder)
+        sync_directory(parent)
+        return {"reused": True, "artifact_sha256": digest}
     lock = parent / ("." + name + ".lock")
     lock.mkdir()  # Exclusive reservation across cooperating collectors.
     stage = None

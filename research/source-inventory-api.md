@@ -15,7 +15,7 @@ server is for local use and integration. No hosted service is provisioned here.
 
 GET (and HEAD) on /api/v1/source-inventory exposes the public source-object
 catalog as JSON. Each response includes the source, latest successful scan ID
-and UTC observation timestamp, scope, objects, and next_offset (null at the end).
+and UTC observation timestamp, scope, objects, next_cursor, and legacy next_offset.
 Each object includes its reset-qualified keys, inclusive ledger bounds, last
 listed compressed size, compression, first and last observation timestamps,
 and whether it was listed in the latest complete scan.
@@ -25,11 +25,20 @@ Optional query parameters:
 - reset: an ISO reset date; omitted means all reset dates.
 - status: all (default), listed, or missing. Missing records are retained.
 - limit: 1–1000, default 100.
-- offset: nonnegative page offset, default zero.
+- cursor: opaque URL-safe continuation token from next_cursor (null at the end).
+  Keep reset and status unchanged; the page limit may change. The cursor includes
+  the scan ID, filter scope, and the last returned reset-qualified object key.
+  It is a position, not an authorization credential.
+- offset: legacy nonnegative page offset, default zero; cannot be combined
+  with cursor. Prefer cursor for large catalogs.
 - scan_id: the returned successful scan ID, required when offset is nonzero.
-  Supply the same filters, scan_id, and next_offset for the next page.
+  It is optional with cursor, but must match if provided. Legacy clients may
+  continue using the same filters, scan_id, and next_offset. next_offset is
+  null on cursor requests; follow next_cursor instead.
 
-Ordering is by reset date and exact object key. If another refresh commits
+Ordering is by reset date and exact object key. Cursor pages seek strictly
+after the previous key using the existing composite primary-key index, fetch
+at most limit + 1 matching rows, and never issue SQL OFFSET. If another refresh commits
 between requests, an outdated scan_id returns HTTP 409; restart pagination.
 A successful empty scan is HTTP 200 with an empty array. Missing or unusable
 catalogs and catalogs with no completed scan return HTTP 503, invalid queries
