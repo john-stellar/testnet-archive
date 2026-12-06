@@ -333,6 +333,62 @@ class PostgresMigrationTest(PostgresMigrationFixture):
             self.insert_result(payload=b"x")
 
 
+    def test_import_job_and_batch_constraints(self):
+        import psycopg
+
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        migrate(self.connection, self.directory)
+        db = self.connection
+        scan = db.execute(
+            "INSERT INTO source_scans (source, observed_at) "
+            "VALUES ('source-a', CURRENT_TIMESTAMP) RETURNING id").fetchone()[0]
+        job = db.execute(
+            "INSERT INTO import_jobs (scan_id, total_objects) VALUES (%s, 2) "
+            "RETURNING id, state, next_object", (scan,)).fetchone()
+        self.assertEqual(job[1:], ("queued", 0))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute("INSERT INTO import_jobs (scan_id, total_objects) VALUES (0, 1)")
+        insert = (
+            "INSERT INTO import_batches "
+            "(job_id, total_objects, batch_index, reset_date, object_key, "
+            "first_ledger, last_ledger, size_bytes) "
+            "VALUES (%s, %s, %s, '2026-01-01', %s, %s, %s, %s)")
+        db.execute(insert, (job[0], 2, 0, "batch-a", 2, 10, 100))
+        db.execute(insert, (job[0], 2, 1, "batch-b", 11, 20, 200))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            db.execute(insert, (job[0], 2, 0, "batch-c", 21, 30, 100))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            db.execute(insert, (job[0], 2, 1, "batch-a", 2, 10, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (job[0], 2, 2, "batch-c", 21, 30, 100))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute(insert, (job[0], 3, 2, "batch-c", 21, 30, 100))
+        other = db.execute(
+            "INSERT INTO import_jobs (scan_id, total_objects) VALUES (%s, 1) "
+            "RETURNING id", (scan,)).fetchone()[0]
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (other, 1, 0, "bad", 10, 2, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (other, 1, 0, "bad", 2, 10, 0))
+        db.execute(insert, (other, 1, 0, "batch-a", 2, 10, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute("UPDATE import_jobs SET state = 'completed' WHERE id = %s",
+                       (job[0],))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute("DELETE FROM import_jobs WHERE id = %s", (job[0],))
+        with db.transaction():
+            db.execute("UPDATE import_batches SET state = 'completed', attempts = 1 "
+                       "WHERE job_id = %s AND batch_index = 0", (job[0],))
+            db.execute("UPDATE import_jobs SET state = 'running', next_object = 1 "
+                       "WHERE id = %s", (job[0],))
+        self.assertEqual(db.execute(
+            "SELECT batch_index, state FROM import_batches WHERE job_id = %s "
+            "ORDER BY batch_index", (job[0],)).fetchall(),
+            [(0, "completed"), (1, "queued")])
+        self.assertEqual(migrate(db, self.directory), [])
+
+
 class LedgerHeaderMigrationTest(PostgresMigrationFixture):
     """Exercise the real migration set independently of synthetic upgrade tests."""
 
