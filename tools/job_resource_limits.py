@@ -29,6 +29,10 @@ def bounded_opener(store, job_id, token, limits, max_bytes, opener):
     def open_response(url):
         response = opener(url)
         try:
+            # A chunked response can override Content-Length in HTTP clients.
+            # Reject ambiguous framing before admitting any payload.
+            if response.headers.get("Transfer-Encoding") is not None:
+                raise ValueError("Unexpected transfer encoding")
             length = response_length(response, max_bytes)
             store.reserve_resources(job_id, token, length, length + MAX_MANIFEST_BYTES,
                                     limits.network_bytes, limits.disk_bytes)

@@ -66,6 +66,17 @@ class JobResourceLimitsTest(unittest.TestCase):
         response.read.assert_not_called()
         response.close.assert_called_once()
 
+    def test_ambiguous_transfer_framing_is_rejected(self):
+        job = self.claim()
+        response = Mock(status=200, headers={"Content-Length": "5",
+                                             "Transfer-Encoding": "chunked"})
+        opener = bounded_opener(self.store, job["id"], job["lease_token"],
+                                ResourceLimits(), 10, Mock(return_value=response))
+        with self.assertRaises(ValueError):
+            opener("url")
+        response.read.assert_not_called()
+        response.close.assert_called_once()
+
     def test_disk_limit_independently_rejects_response(self):
         job = self.claim()
         response = Mock(status=200, headers={"Content-Length": "5"})
