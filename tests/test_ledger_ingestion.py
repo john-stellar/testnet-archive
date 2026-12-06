@@ -51,6 +51,66 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_publish_coverage_only_after_commit(self):
+        import psycopg
+        import runpy
+        from unittest.mock import patch
+
+        publish = runpy.run_path(str(Path(ingestion.__file__).with_name(
+            "publish-coverage.py")))["build_committed_coverage"]
+        with psycopg.connect(DSN) as reader:
+            self.assertEqual(publish(reader)["resets"], [])
+            verify = ingestion.archive.verify_sequences
+            observed = []
+
+            def inspect(*args, on_record, **kwargs):
+                def store(record):
+                    on_record(record)
+                    observed.append(publish(reader)["resets"])
+                    with self.assertRaisesRegex(ValueError, "idle connection"):
+                        publish(self.db)
+                return verify(*args, on_record=store, **kwargs)
+
+            with patch.object(ingestion.archive, "verify_sequences", inspect):
+                ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+            self.assertEqual(observed, [[], []])
+            expected = [{"reset_date": "2025-06-18", "ranges": [[2, 3]]}]
+            self.assertEqual(publish(reader)["resets"], expected)
+            with self.assertRaises(ValueError):
+                ingestion.ingest(self.db, *self.batch(4, 5, [record(4), record(5)[:-1]]))
+            self.assertEqual(publish(reader)["resets"], expected)
+
+            # A deferred constraint trigger fails at commit, after all rows
+            # have been inserted. It must not publish the claimed batch.
+            with self.db.transaction():
+                self.db.execute("""
+                    CREATE FUNCTION reject_coverage_commit() RETURNS trigger
+                    LANGUAGE plpgsql AS $
+                    BEGIN RAISE EXCEPTION 'reject commit'; END;
+                    $""")
+                self.db.execute("""
+                    CREATE CONSTRAINT TRIGGER reject_coverage_commit
+                    AFTER INSERT ON ingested_batches DEFERRABLE INITIALLY DEFERRED
+                    FOR EACH ROW EXECUTE FUNCTION reject_coverage_commit()""")
+            try:
+                with self.assertRaises(psycopg.errors.RaiseException):
+                    ingestion.ingest(self.db, *self.batch(4, 4, [record(4)]))
+                self.assertEqual(publish(reader)["resets"], expected)
+            finally:
+                with self.db.transaction():
+                    self.db.execute("DROP TRIGGER reject_coverage_commit ON ingested_batches")
+                    self.db.execute("DROP FUNCTION reject_coverage_commit()")
+
+            pair = self.batch(3, 4, [record(3), record(4)])
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *self.batch(6, 6, [record(6)]))
+            ingestion.ingest(self.db, *self.batch(2, 2, [record(2)], "2025-08-14"))
+            self.assertEqual(publish(reader)["resets"], [
+                {"reset_date": "2025-06-18", "ranges": [[2, 4], [6, 6]]},
+                {"reset_date": "2025-08-14", "ranges": [[2, 2]]},
+            ])
+
     def test_migrations_preserve_previously_ingested_batches(self):
         from database_migrations import MIGRATION_DIRECTORY, load_migrations, migrate
         from ledger_order import read_ordered_transactions
