@@ -29,6 +29,8 @@ SCHEMA = (
         protocol_version BIGINT NOT NULL CHECK (protocol_version BETWEEN 0 AND 4294967295),
         PRIMARY KEY (reset_date, sequence)
     )""",
+    """CREATE INDEX IF NOT EXISTS ingested_batches_reset_range_idx
+        ON ingested_batches (reset_date, first_ledger, last_ledger)""",
 )
 
 
