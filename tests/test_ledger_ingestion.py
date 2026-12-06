@@ -62,6 +62,39 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_protocol_versions_across_resets_and_upgrades(self):
+        from stellar_sdk import xdr
+        from test_ledger_order import ordered_fixture
+        from ledger_order import read_ordered_transactions
+
+        def payload(sequence, protocol, version):
+            meta, _, _ = ordered_fixture(sequence=sequence, version=version)
+            getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
+            return meta.to_xdr_bytes()
+
+        pair = self.batch(2, 3, [payload(2, 22, 1), payload(3, 23, 2)])
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *self.batch(2, 2, [payload(2, 4294967295, 0)], "2025-08-14"))
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            rows = read_ordered_transactions(self.db, "2025-06-18", 3)
+            self.assertTrue(rows)
+            self.assertTrue(all(row.protocol_version == 23 for row in rows))
+            self.assertTrue(all(op.protocol_version == 23 for row in rows for op in row.operations))
+            self.db.execute("ALTER TABLE ingested_ledgers DROP COLUMN protocol_version")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            self.db.execute("UPDATE ingested_ledgers SET protocol_version = 24 WHERE sequence = 3")
+            with self.assertRaisesRegex(ValueError, "protocol version"):
+                read_ordered_transactions(self.db, "2025-06-18", 3)
+        with self.assertRaisesRegex(ValueError, "Conflicting reset-qualified ledger"):
+            ingestion.ingest(self.db, *pair)
+
     def test_reset_and_ledger_indexes_on_existing_database(self):
         # Reinitializing an older installation adds the batch index without
         # dropping records; the exact ledger lookup uses its existing PK.

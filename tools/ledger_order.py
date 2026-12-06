@@ -11,6 +11,7 @@ from stellar_sdk import Network, xdr
 class OrderedOperation:
     operation_index: int
     operation_xdr: bytes
+    protocol_version: int
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class OrderedTransaction:
     envelope_xdr: bytes
     result_xdr: bytes
     operations: tuple[OrderedOperation, ...]
+    protocol_version: int
 
     @property
     def result_code(self) -> xdr.TransactionResultCode:
@@ -80,10 +82,16 @@ def _operations(envelope):
     raise ValueError("Unsupported transaction envelope")
 
 
-def ordered_transactions(record, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
-    """Return complete zero-based positions; reject ambiguous or missing pairs."""
+def ledger_protocol_version(record):
+    """Read the ledger's uint32 protocol version, not the metadata union tag."""
     if record.v not in (0, 1, 2):
         raise ValueError("Unsupported LedgerCloseMeta version")
+    return getattr(record, f"v{record.v}").ledger_header.header.ledger_version.uint32
+
+
+def ordered_transactions(record, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
+    """Return complete zero-based positions; reject ambiguous or missing pairs."""
+    protocol_version = ledger_protocol_version(record)
     arm = getattr(record, f"v{record.v}")
     envelopes = {}
     for envelope in _envelopes(record, arm):
@@ -100,11 +108,11 @@ def ordered_transactions(record, network_passphrase=Network.TESTNET_NETWORK_PASS
         if envelope is None:
             raise ValueError("Missing or duplicate transaction processing hash")
         operations = tuple(
-            OrderedOperation(position, operation.to_xdr_bytes())
+            OrderedOperation(position, operation.to_xdr_bytes(), protocol_version)
             for position, operation in enumerate(_operations(envelope))
         )
         ordered.append(OrderedTransaction(index, digest, envelope.to_xdr_bytes(),
-                                          pair.result.to_xdr_bytes(), operations))
+                                          pair.result.to_xdr_bytes(), operations, protocol_version))
     if envelopes:
         raise ValueError("Transaction envelopes without processing results")
     return tuple(ordered)
@@ -117,7 +125,7 @@ def read_ordered_transactions(connection, reset_date, ledger_sequence):
     Transaction and operation positions are local to the requested identity.
     """
     row = connection.execute(
-        "SELECT close_meta FROM ingested_ledgers WHERE reset_date = %s AND sequence = %s",
+        "SELECT close_meta, protocol_version FROM ingested_ledgers WHERE reset_date = %s AND sequence = %s",
         (reset_date, ledger_sequence)).fetchone()
     if row is None:
         return None
@@ -129,4 +137,6 @@ def read_ordered_transactions(connection, reset_date, ledger_sequence):
         raise ValueError("Unsupported LedgerCloseMeta version")
     if getattr(record, f"v{record.v}").ledger_header.header.ledger_seq.uint32 != ledger_sequence:
         raise ValueError("Stored ledger sequence does not match requested ledger")
+    if ledger_protocol_version(record) != row[1]:
+        raise ValueError("Stored protocol version does not match ledger header")
     return ordered_transactions(record)
