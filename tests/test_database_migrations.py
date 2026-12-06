@@ -45,8 +45,8 @@ class PostgresMigrationTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
-        for path in MIGRATION_DIRECTORY.glob("*.sql"):
-            (self.directory / path.name).write_bytes(path.read_bytes())
+        first = load_migrations()[0]
+        (self.directory / first.name).write_bytes((MIGRATION_DIRECTORY / first.name).read_bytes())
 
     def test_fresh_install_and_idempotence(self):
         self.assertEqual(migrate(self.connection, self.directory), [1])
@@ -105,3 +105,73 @@ class PostgresMigrationTest(unittest.TestCase):
         ).fetchone(), (0,))
         (self.directory / "0003-broken.sql").write_text("SELECT 1;")
         self.assertEqual(migrate(self.connection, self.directory), [2, 3])
+
+    def test_repository_inventory_upgrade_and_observations(self):
+        self.assertEqual(migrate(self.connection, self.directory), [1])
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        versions = [row.version for row in load_migrations(self.directory)]
+        self.assertIn(2, versions)
+        self.assertEqual(migrate(self.connection, self.directory), versions[1:])
+        self.assertEqual(migrate(self.connection, self.directory), [])
+
+        execute = self.connection.execute
+
+        def scan(source, day):
+            return execute(
+                "INSERT INTO source_scans(source, observed_at) VALUES (%s, %s) RETURNING id",
+                (source, day + "T00:00:00Z")).fetchone()[0]
+
+        def reset(source, date, seen, populated):
+            execute(
+                "INSERT INTO discovered_resets VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (source, date, seen, seen, int(populated), 12 if populated else 0,
+                 4294967295 if populated else None, 4294967295 if populated else None))
+
+        def artifact(source, date, seen, **overrides):
+            values = dict(source=source, reset_date=date,
+                          object_key="ledgers/" + date + "/00000000--4294967295.xdr.zst",
+                          relative_key="00000000--4294967295.xdr.zst",
+                          first_ledger=4294967295, last_ledger=4294967295,
+                          size_bytes=12, compression="zstd",
+                          first_seen_scan=seen, last_seen_scan=seen)
+            values.update(overrides)
+            execute("INSERT INTO source_objects VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    tuple(values.values()))
+
+        a = scan("source-a", "2025-01-01")
+        b = scan("source-b", "2025-01-02")
+        reset("source-a", "2024-01-01", a, True)
+        reset("source-a", "2024-02-01", a, False)
+        reset("source-b", "2024-01-01", b, True)
+        artifact("source-a", "2024-01-01", a)
+        artifact("source-b", "2024-01-01", b)
+
+        import psycopg
+        for args, overrides in [
+            (("source-a", "2024-01-01", a), {}),
+            (("source-a", "2024-03-01", a), {}),
+            (("source-a", "2024-02-01", a), {"last_seen_scan": b}),
+            (("source-a", "2024-02-01", a), {"size_bytes": 0}),
+            (("source-a", "2024-02-01", a), {"last_ledger": 4294967296}),
+            (("source-a", "2024-02-01", a), {"object_key": "wrong/reset/key"}),
+            (("source-a", "2024-02-01", a), {"compression": "gzip"}),
+        ]:
+            with self.subTest(args=args, overrides=overrides):
+                with self.assertRaises(psycopg.IntegrityError):
+                    artifact(*args, **overrides)
+
+        latest = scan("source-a", "2025-01-03")
+        execute("UPDATE discovered_resets SET last_seen_scan = %s "
+                "WHERE source = 'source-a' AND reset_date = '2024-02-01'", (latest,))
+        self.assertEqual(execute(
+            "SELECT source, listed_in_latest_scan FROM source_object_status ORDER BY source"
+        ).fetchall(), [("source-a", False), ("source-b", True)])
+        self.assertEqual(execute(
+            "SELECT upstream_visible, batch_count FROM source_reset_status "
+            "WHERE source = 'source-a' ORDER BY reset_date"
+        ).fetchall(), [(False, 1), (True, 0)])
+        self.assertEqual(execute(
+            "SELECT first_seen_at < last_checked_at FROM source_reset_status "
+            "WHERE source = 'source-a' ORDER BY reset_date"
+        ).fetchall(), [(True,), (True,)])
