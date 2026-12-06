@@ -258,3 +258,36 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
   }, {width:375,height:800});
 });
+
+test("ledger details display both recorded header hashes and distinguish legacy indexes", async () => {
+  const ledgerHash = "12".repeat(32), previousHash = "34".repeat(32);
+  const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"56".repeat(32), source_uri:"s3://example/batch",
+    ledgers:[{sequence:2, transaction_hashes:[], ledger_hash:ledgerHash,
+      previous_ledger_hash:previousHash}, {sequence:3, transaction_hashes:[]}]};
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    const rows = page.locator("#search-rows tr");
+    await rows.last().getByRole("button").click();
+    const details = page.locator("section[aria-labelledby=related-record-heading]");
+    assert.equal(await details.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await details.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await details.getByRole("button", {name:"Next ledger 3"}).click();
+    assert.equal(await details.getByText("Unavailable — regenerate this index", {exact:true}).count(), 2);
+    await details.getByRole("button", {name:"Previous ledger 2"}).click();
+    await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    const dedicated = page.locator("#ledger-observations");
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 3"));
+    assert.equal(await dedicated.getByText("Unavailable — regenerate this index", {exact:true}).count(), 2);
+  }, {width:375,height:800});
+});
