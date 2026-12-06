@@ -1,5 +1,6 @@
 """PostgreSQL upgrade and lookup coverage for cross-reset contract event indexes."""
 
+from hashlib import shake_256
 import os
 from pathlib import Path
 import shutil
@@ -44,8 +45,8 @@ class ContractLookupIndexTest(unittest.TestCase):
         address = bytes([1]) * 32
         other = bytes([2]) * 32
         # Large enough to exceed a B-tree's direct index-tuple size.
-        topic = bytes(range(256)) * 32
-        different = topic[:-1] + bytes([0])
+        topic = shake_256(b"large event topic fixture").digest(8192)
+        different = topic[:-1] + bytes([topic[-1] ^ 1])
 
         def event(reset, ledger, contract, position=0):
             return db.execute(
@@ -63,6 +64,11 @@ class ContractLookupIndexTest(unittest.TestCase):
         rows = [(first, 0, topic), (first, 2, topic), (second, 1, topic),
                 (third, 0, different), (unrelated, 0, topic),
                 (no_contract, 0, different)]
+        # Selective lookup fixtures prevent a full index scan from winning
+        # merely because the matching topic occurs in most rows.
+        for position in range(1, 257):
+            event_id = event("2025-02-01", 3, other, position)
+            rows.append((event_id, 0, position.to_bytes(4, "big")))
         with db.cursor() as cursor:
             cursor.executemany(
                 "INSERT INTO archive_contract_event_topics VALUES (%s,%s,%s)", rows)
@@ -94,8 +100,7 @@ class ContractLookupIndexTest(unittest.TestCase):
             "AND sha256(t.topic_xdr) = sha256(%s::bytea) AND t.topic_xdr = %s",
             (address, "2025-02-01", topic, topic)).fetchall(), [(second, 1)])
 
-        # Force index eligibility on tiny fixtures rather than asserting a
-        # cost-based planner choice at an unrepresentative table size.
+        # Check index eligibility rather than timing tiny test tables.
         db.execute("ANALYZE archive_contract_events")
         db.execute("ANALYZE archive_contract_event_topics")
         with db.transaction():
