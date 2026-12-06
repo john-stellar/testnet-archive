@@ -120,3 +120,114 @@ class LedgerEntryChangeSchemaTest(unittest.TestCase):
             self.connection.execute("DELETE FROM ledger_entry_change_streams")
         self.assertEqual(self.connection.execute(
             "SELECT count(*) FROM ledger_entry_changes").fetchone(), (1,))
+
+    def test_attempts_and_effective_changes_are_independent(self):
+        import struct
+        from ledger_effects import read_effective_changes, read_operation_attempts
+
+        reset = "2026-01-01"
+        other_reset = "2026-02-01"
+
+        def transaction(index, code, day=reset):
+            digest = bytes([index + 1]) * 32
+            self.connection.execute(
+                "INSERT INTO transaction_envelopes VALUES (%s,2,%s,%s,%s)",
+                (day, index, digest, bytes(4)))
+            if code is not None:
+                # Structural result fixtures: feeCharged, discriminator, arm, ext.
+                if code in (1, -13):
+                    inner_code = 0 if code == 1 else -1
+                    arm = digest + struct.pack(">qiII", 100, inner_code, 0, 0)
+                else:
+                    arm = bytes(4) if code in (0, -1) else b""
+                result = struct.pack(">qi", 200, code) + arm + bytes(4)
+                self.connection.execute(
+                    "INSERT INTO transaction_results VALUES (%s,2,%s,%s)",
+                    (day, index, result))
+            return digest
+
+        def operation(index, position, digest, day=reset, result=False):
+            self.connection.execute(
+                "INSERT INTO archive_operations VALUES (%s,2,%s,%s,%s,1,%s)",
+                (day, index, position, digest, bytes(4)))
+            if result:
+                self.connection.execute(
+                    "INSERT INTO archive_operation_results VALUES (%s,2,%s,%s,0,%s)",
+                    (day, index, position, bytes(4)))
+
+        for index, code in enumerate((0, -1, None, 1, -13, -5)):
+            digest = transaction(index, code)
+            operation(index, 0, digest, result=index in (0, 1, 3, 4))
+            if index == 0:
+                operation(index, 1, digest)
+        operation(1, 1, bytes([2]) * 32)
+        operation(0, 0, transaction(0, -1, other_reset), day=other_reset)
+
+        for index in range(6):
+            self.stream(index=index, transaction=index)
+            self.change(stream=index)
+        # A state observation is not a mutation; restored entries are.
+        self.change(stream=0, index=1, kind=3,
+                    payload=bytes.fromhex("00000003") + self.key)
+        self.change(stream=0, index=2, kind=4,
+                    payload=bytes.fromhex("00000004") + self.key)
+        # Failed transactions can still produce fee or sequence effects.
+        self.stream(index=6, scope="fee_processing", transaction=1, operation=None)
+        self.change(stream=6)
+        self.stream(index=7, scope="transaction_before", transaction=1, operation=None)
+        self.change(stream=7)
+        self.stream(index=8, scope="post_transaction_fee_processing",
+                    transaction=4, operation=None)
+        self.change(stream=8)
+        self.stream(index=9, scope="upgrade", transaction=None, operation=None,
+                    upgrade=0)
+        self.change(stream=9)
+        self.stream(reset=other_reset)
+        self.change(reset=other_reset)
+
+        attempts = read_operation_attempts(self.connection, reset, 2)
+        self.assertEqual(
+            [(a.transaction_index, a.operation_index, a.transaction_succeeded,
+              a.result_code) for a in attempts],
+            [(0, 0, True, 0), (0, 1, True, None),
+             (1, 0, False, 0), (1, 1, False, None), (2, 0, None, None),
+             (3, 0, True, 0), (4, 0, False, 0), (5, 0, False, None)])
+        self.assertEqual(attempts[2].result_xdr, bytes(4))
+        self.assertEqual(attempts[2].operation_xdr, bytes(4))
+        self.assertEqual(attempts[2].transaction_hash, bytes([2]) * 32)
+        effects = read_effective_changes(self.connection, reset, 2)
+        self.assertEqual([(c.stream_index, c.change_index, c.change_type) for c in effects],
+                         [(0, 0, 2), (0, 2, 4), (3, 0, 2), (6, 0, 2),
+                          (7, 0, 2), (8, 0, 2), (9, 0, 2)])
+        self.assertEqual([c.scope for c in effects[-4:]],
+                         ["fee_processing", "transaction_before",
+                          "post_transaction_fee_processing", "upgrade"])
+        self.assertEqual(effects[0].change_xdr, self.removed)
+        self.assertEqual(effects[0].ledger_key_xdr, self.key)
+        self.assertEqual(len(read_operation_attempts(self.connection, other_reset, 2)), 1)
+        self.assertEqual(read_effective_changes(self.connection, other_reset, 2), ())
+        self.assertEqual(read_operation_attempts(self.connection, reset, 3), ())
+        self.assertEqual(read_effective_changes(self.connection, reset, 3), ())
+
+    def test_short_or_missing_transaction_result_is_not_success(self):
+        from ledger_effects import read_effective_changes, read_operation_attempts
+
+        reset = "2026-01-01"
+        self.connection.execute(
+            "INSERT INTO transaction_envelopes VALUES (%s,2,0,%s,%s)",
+            (reset, bytes(32), bytes(4)))
+        self.connection.execute(
+            "INSERT INTO archive_operations VALUES (%s,2,0,0,%s,1,%s)",
+            (reset, bytes(32), bytes(4)))
+        self.stream()
+        self.change()
+        for result in (None, bytes(4), bytes(12)):
+            with self.subTest(result=result):
+                if result is not None:
+                    self.connection.execute(
+                        "INSERT INTO transaction_results VALUES (%s,2,0,%s) "
+                        "ON CONFLICT (reset_date,ledger_sequence,transaction_index) "
+                        "DO UPDATE SET result_xdr=EXCLUDED.result_xdr", (reset, result))
+                self.assertIsNone(
+                    read_operation_attempts(self.connection, reset, 2)[0].transaction_succeeded)
+                self.assertEqual(read_effective_changes(self.connection, reset, 2), ())
