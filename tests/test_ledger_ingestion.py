@@ -121,11 +121,11 @@ class SorobanIntegerTest(unittest.TestCase):
         from soroban_values import decode_scval
         # XDR discriminants and widths, independent of the projection table.
         for name, tag, bits, signed in (
-            ("U32", 4, 32, False), ("I32", 5, 32, True),
-            ("U64", 6, 64, False), ("I64", 7, 64, True),
-            ("TIMEPOINT", 8, 64, False), ("DURATION", 9, 64, False),
-            ("U128", 10, 128, False), ("I128", 11, 128, True),
-            ("U256", 12, 256, False), ("I256", 13, 256, True),
+            ("U32", 3, 32, False), ("I32", 4, 32, True),
+            ("U64", 5, 64, False), ("I64", 6, 64, True),
+            ("TIMEPOINT", 7, 64, False), ("DURATION", 8, 64, False),
+            ("U128", 9, 128, False), ("I128", 10, 128, True),
+            ("U256", 11, 256, False), ("I256", 12, 256, True),
         ):
             maximum = (1 << (bits - int(signed))) - 1
             minimum = -(1 << (bits - 1)) if signed else 0
@@ -144,9 +144,9 @@ class SorobanIntegerTest(unittest.TestCase):
 
     def test_nested_integer_map_keys_and_vector_order(self):
         from soroban_values import decode_scval
-        key = struct.pack(">i", 12) + (2**256 - 1).to_bytes(32, "big")
-        first = struct.pack(">i", 11) + (-2**127).to_bytes(16, "big", signed=True)
-        second = struct.pack(">i", 10) + (2**128 - 1).to_bytes(16, "big")
+        key = struct.pack(">i", 11) + (2**256 - 1).to_bytes(32, "big")
+        first = struct.pack(">i", 10) + (-2**127).to_bytes(16, "big", signed=True)
+        second = struct.pack(">i", 9) + (2**128 - 1).to_bytes(16, "big")
         vector = struct.pack(">iii", 16, 1, 2) + first + second
         mapping = struct.pack(">iii", 17, 1, 1) + key + vector
         self.assertEqual(decode_scval(mapping), {
@@ -159,13 +159,13 @@ class SorobanIntegerTest(unittest.TestCase):
             }],
         })
         with self.assertRaises(ValueError):
-            decode_scval(key + b"\\x00" * 4)
+            decode_scval(key + bytes(4))
 
     def test_event_projection_from_retained_xdr(self):
         from unittest.mock import Mock
         from soroban_values import read_contract_event_values
-        topic = struct.pack(">i", 12) + (2**256 - 1).to_bytes(32, "big")
-        data = struct.pack(">i", 13) + (-2**255).to_bytes(32, "big", signed=True)
+        topic = struct.pack(">i", 11) + (2**256 - 1).to_bytes(32, "big")
+        data = struct.pack(">i", 12) + (-2**255).to_bytes(32, "big", signed=True)
         # ContractEvent: extension, optional contract ID, type, body version,
         # topic vector length, topic, and data.
         payload = struct.pack(">iiiii", 0, 0, 1, 0, 1) + topic + data
