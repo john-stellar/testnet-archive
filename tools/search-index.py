@@ -9,6 +9,8 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 import testnet_backref as backref
+from event_order import ordered_events
+from ledger_order import ordered_transactions
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
 SCHEMA = "stellar-testnet-search-v1"
@@ -54,6 +56,25 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def ledger_activity_counts(record, arm):
+    """Report counts only for streams that can be interpreted from this record."""
+    try:
+        transactions = ordered_transactions(record)
+    except ValueError:
+        # Search indexes also accept historical records with incomplete
+        # envelope/result pairs. Do not turn missing submitted operations
+        # into a misleading zero, or discard independently available events.
+        try:
+            return {"event_count": sum(len(ordered_events(tx.tx_apply_processing)[0])
+                                       for tx in arm.tx_processing)}
+        except ValueError:
+            return {}
+    return {
+        "operation_count": sum(len(tx.operations) for tx in transactions),
+        "event_count": sum(len(tx.events) for tx in transactions),
+    }
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -64,6 +85,7 @@ def ledger_entry(record):
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         **ledger_addresses(record),
+        **ledger_activity_counts(record, arm),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
         ],

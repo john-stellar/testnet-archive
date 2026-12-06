@@ -1,6 +1,6 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 
 const title = document.getElementById("ledger-title");
@@ -63,6 +63,7 @@ function render() {
       ["Reset date", reset], ["Ledger sequence", sequence],
       ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],
+      ...ledgerActivityDetails(observation),
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));

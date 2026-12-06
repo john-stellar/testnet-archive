@@ -13,6 +13,8 @@ from stellar_sdk import xdr
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
 from test_ledger_header_hash import ENTRY, meta_record
+from test_ledger_order import ordered_fixture
+from test_event_order import event, diagnostic, v3, v4
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -45,9 +47,11 @@ class SearchIndexTest(unittest.TestCase):
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "operation_count": 0, "event_count": 0,
                  "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
                 {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "event_count": 0,
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
@@ -64,6 +68,26 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["transaction_hashes"], [])
+
+    def test_activity_counts_from_legacy_and_generalized_sets(self):
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta, _, _ = ordered_fixture(version=version)
+                arm = getattr(meta, f"v{version}")
+                arm.tx_processing[0].tx_apply_processing = v3(
+                    [event(7), event(7)], [diagnostic(8, False)])
+                arm.tx_processing[1].tx_apply_processing = v4(
+                    [[event(9)]], [(0, event(10))], [diagnostic(11, True)])
+                entry = search_index.ledger_entry(
+                    xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes()))
+                self.assertEqual(entry["operation_count"], 3)
+                self.assertEqual(entry["event_count"], 4)
+                # Incomplete envelope/result pairs still expose recorded events.
+                arm.tx_processing.pop()
+                incomplete = search_index.ledger_entry(
+                    xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes()))
+                self.assertNotIn("operation_count", incomplete)
+                self.assertEqual(incomplete["event_count"], 2)
 
     def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
         def index(reset, captured, first, count, tx=True):
