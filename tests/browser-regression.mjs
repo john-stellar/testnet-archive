@@ -273,8 +273,8 @@ test("ledger explorer combines local filters and distinguishes missing historica
     await open(page, "ledgers.html");
     await page.locator("#indexes").setInputFiles([fixture("2025-06-18"), fixture("2025-08-14")]);
     await page.locator("#search-reset").fill("2025-06-18");
-    await page.locator("#ledger-from").fill(stamp);
-    await page.locator("#ledger-to").fill(stamp);
+    await page.locator("#ledger-from").fill(stamp.slice(0, 16));
+    await page.locator("#ledger-to").fill(stamp.slice(0, 16));
     await page.locator("#ledger-protocol").fill("22");
     const submit = page.locator("#search button[type=submit]");
     await submit.click();
