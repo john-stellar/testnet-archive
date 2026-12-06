@@ -44,7 +44,8 @@ function* sourceOperations(index, ordinal, cursor, filters) {
         if (filters.account && !accounts?.includes(filters.account)) continue;
         yield {
           reset: index.reset_date, sequence: ledger.sequence, ordinal, position, operation,
-          hash, type: operations[operation], source: index.source_uri, digest: index.artifact_sha256
+          hash, type: operations[operation], protocolVersion: ledger.protocol_version ?? null,
+          source: index.source_uri, digest: index.artifact_sha256
         };
       }
     }

@@ -98,7 +98,7 @@ export function validateIndex(index) {
       }
     }
     // These XDR uint32 values are exact JavaScript integers. Legacy indexes omit them.
-    for (const field of ["base_fee", "base_reserve", "max_tx_set_size"]) {
+    for (const field of ["base_fee", "base_reserve", "max_tx_set_size", "protocol_version"]) {
       if (Object.hasOwn(ledger, field) &&
           (!Number.isInteger(ledger[field]) || ledger[field] < 0 || ledger[field] > maxLedger)) {
         throw new Error("Invalid ledger header parameter in search index.");
