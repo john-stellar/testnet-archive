@@ -785,3 +785,30 @@ test("operation explorer renders trustline limits and authorization changes", as
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("operation explorer renders claimable balance predicates and recorded outcomes", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const balance_id = "00000000" + hash;
+  const details = [{source,asset:{kind:"native"},amount:"7",claimants:[
+    {destination:source,predicate:{kind:"relative",seconds:"9007199254740993"}}],
+    result:{code:"CREATE_CLAIMABLE_BALANCE_SUCCESS",status:"rolled-back",balance_id}},
+    {source,balance_id,result:{code:"CLAIM_CLAIMABLE_BALANCE_DOES_NOT_EXIST",status:"failed",balance_id:null}},
+    {source,balance_id,result:{code:"CLAWBACK_CLAIMABLE_BALANCE_SUCCESS",status:"success",balance_id:null}}];
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["CREATE_CLAIMABLE_BALANCE","CLAIM_CLAIMABLE_BALANCE","CLAWBACK_CLAIMABLE_BALANCE"]},
+      transaction_operation_claimable_balances:{[hash]:details}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"balances.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    assert.match(await rows.nth(0).locator("td").last().textContent(),/9007199254740993 seconds.*Rolled back.*Uncommitted result balance ID/);
+    assert.match(await rows.nth(1).locator("td").last().textContent(),/Claim request.*Operation failed/);
+    assert.match(await rows.nth(2).locator("td").last().textContent(),/Clawback request.*Recorded operation success/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
