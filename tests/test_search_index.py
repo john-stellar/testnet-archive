@@ -33,6 +33,9 @@ class SearchIndexTest(unittest.TestCase):
             struct.pack(">Q", 1786665600))
         ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
         ledger.v0.ledger_header.header.tx_set_result_hash = xdr.Hash(bytes.fromhex("34" * 32))
+        ledger.v0.ledger_header.header.base_fee = xdr.Uint32(100)
+        ledger.v0.ledger_header.header.base_reserve = xdr.Uint32(5000000)
+        ledger.v0.ledger_header.header.max_tx_set_size = xdr.Uint32(4294967295)
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
             artifact = Path(folder) / "batch.xdr.zst"
@@ -49,10 +52,12 @@ class SearchIndexTest(unittest.TestCase):
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "close_time": "0", "protocol_version": 0,
                  "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
                 {"sequence": 3, "close_time": "1786665600", "protocol_version": 23,
                  "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
@@ -68,6 +73,9 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(entry["sequence"], 42)
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
+                self.assertEqual(entry["base_fee"], 100)
+                self.assertEqual(entry["base_reserve"], 5000000)
+                self.assertEqual(entry["max_tx_set_size"], 1000)
                 self.assertEqual(entry["transaction_hashes"], [])
 
     def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
