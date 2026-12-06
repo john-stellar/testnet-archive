@@ -8,6 +8,7 @@ import {validateTransactionSignatures} from "./transaction-signatures.mjs";
 import {validateTransactionResults} from "./transaction-results.mjs";
 import {validateTransactionOperations} from "./transaction-operations.mjs";
 import {validateOperationOffers} from "./operation-offers.mjs";
+import {validateOperationTrustlines} from "./operation-trustlines.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -120,6 +121,7 @@ export function validateIndex(index) {
     validateTransactionResults(ledger);
     validateTransactionOperations(ledger, validAddress);
     validateOperationOffers(ledger, validAddress);
+    validateOperationTrustlines(ledger, validAddress);
     validateTransactionChanges(ledger);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
