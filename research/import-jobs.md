@@ -144,3 +144,29 @@ is idle, processing an object, or draining during graceful shutdown.
 It stops when the worker exits. This is a process liveness check, not
 proof of database readiness, recent progress, upstream availability,
 or successful imports; monitor queue progress and failures separately.
+
+## Processing metrics
+
+Each worker claim records its latest measurement in the private SQLite queue,
+in `import_job_metrics` (one row per job). The measurement is written in
+the same transaction as each whole-object boundary, including failure,
+pause, cancellation, and graceful requeue. Read it without modifying the
+queue through `JobStore(database).metrics(job_id)`; old jobs without
+measurements return None. No public endpoint is added.
+
+Throughput is checkpointed objects per elapsed monotonic second during the
+current claim, including lock waits and retries. Estimated remaining seconds
+are available only after a positive rate is observed while running, or zero
+when completed. This is a projection, not a deadline. Resuming starts a new
+measurement at the existing cursor; previous completed objects are not
+credited to the new claim. Snapshots describe the last persisted boundary,
+not live activity or current queue state after a separate control request.
+
+Resource measurements include received object response payload bytes (including
+chunks returned during failed/retried downloads), checkpointed listed
+compressed bytes (including reused objects), job-thread CPU seconds and
+filesystem input/output block counts when supported, and process-wide peak RSS
+in bytes on Linux/macOS. The RSS is shared by parallel jobs, not attributable
+to one job. Block counts are not disk-space usage; payload bytes exclude
+HTTP headers, transport overhead, and bytes not returned by a read. No
+source URLs, file paths, errors, or lease credentials are recorded.
