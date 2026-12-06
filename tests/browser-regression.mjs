@@ -734,3 +734,28 @@ test("operation explorer renders offer outcomes and recorded claims", async () =
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("operation explorer shows account creation and submitted configuration", async () => {
+  const hash = "ab".repeat(32), account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["CREATE_ACCOUNT","SET_OPTIONS","MANAGE_DATA","BUMP_SEQUENCE","SET_OPTIONS"]},
+      transaction_operation_transfers:{[hash]:[
+        {source:account,destination:account,asset:{kind:"native"},amount:"20000000"},null,null,null,null]},
+      transaction_operation_configuration:{[hash]:[null,{source:account,master_weight:0,home_domain_hex:"6578616d706c652e6f7267"},
+        {source:account,name_hex:"6b",value_hex:null},{source:account,bump_to:"9223372036854775807"},null]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"configuration.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.match(await rows.nth(0).locator("td").nth(9).textContent(),/Starting balance: 2\.0000000 XLM/);
+    assert.match(await rows.nth(1).locator("td").nth(10).textContent(),/Master weight: 0; Home domain: "example\.org"/);
+    assert.match(await rows.nth(2).locator("td").nth(10).textContent(),/Delete data entry/);
+    assert.match(await rows.nth(3).locator("td").nth(10).textContent(),/9223372036854775807/);
+    assert.match(await rows.nth(4).locator("td").nth(10).textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
