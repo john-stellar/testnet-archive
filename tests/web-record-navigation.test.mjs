@@ -89,7 +89,7 @@ test("result controls open ledger, transaction, containing and adjacent ledgers 
 });
 
 test("header commitments remain source-specific and legacy indexes remain readable", () => {
-  const set = "12".repeat(32), result = "34".repeat(32), zero = "00".repeat(32);
+  const set = "ab".repeat(32), result = "34".repeat(32), zero = "00".repeat(32);
   const index = batch(reset, "header", [[3, []]]);
   Object.assign(index.ledgers[0], {tx_set_hash: set.toUpperCase(), tx_set_result_hash: result});
   validateIndex(index);

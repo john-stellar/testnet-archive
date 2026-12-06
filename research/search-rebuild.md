@@ -33,8 +33,8 @@ references. Each ledger also records the 32-byte hexadecimal commitments
 for each source observation. These are recorded header values, not independently
 recomputed commitments or a consensus proof. Existing v1 indexes without them
 remain readable and display an unavailable message; regenerate from retained
-XDR to populate the missing values. Identical source keys or transaction hashes in different resets
-remain separate. Overlapping batches retain their separate provenance; the
+XDR to populate the missing values. Identical source keys or transaction hashes
+in different resets remain separate. Overlapping batches retain their separate provenance; the
 report counts ledger occurrences, not unique ledgers, and does not resolve
 conflicting historical observations. It does not assert consensus authenticity.
 
