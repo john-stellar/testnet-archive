@@ -62,6 +62,21 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_transaction_and_operation_order_round_trip(self):
+        from ledger_order import read_ordered_transactions
+        from test_ledger_order import ordered_fixture
+        first, _, first_order = ordered_fixture(reverse=True)
+        second, _, second_order = ordered_fixture(reverse=False)
+        for reset, meta in (("2025-06-18", first), ("2025-08-14", second)):
+            ingestion.ingest(self.db, *self.batch(2, 2, [meta.to_xdr_bytes()], reset))
+        with self.db.transaction():
+            a = read_ordered_transactions(self.db, "2025-06-18", 2)
+            b = read_ordered_transactions(self.db, "2025-08-14", 2)
+            self.assertEqual([row.transaction_hash for row in a], first_order)
+            self.assertEqual([row.transaction_hash for row in b], second_order)
+            self.assertEqual([op.operation_index for op in a[1].operations], [0, 1])
+            self.assertIsNone(read_ordered_transactions(self.db, "2025-06-18", 3))
+
     def test_late_invalid_xdr_rolls_back_earlier_record(self):
         pair = self.batch(2, 3, [record(2), record(3)[:-1]])
         with self.assertRaises(ValueError):
