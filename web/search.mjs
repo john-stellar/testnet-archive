@@ -1,5 +1,6 @@
 import {strictManifest, validDate} from "./manifest.mjs";
 import {validateContractActivity} from "./contract-activity.mjs";
+import {validateContractAuthorization} from "./contract-authorization.mjs";
 import {validateTransactionXdr} from "./transaction-xdr.mjs";
 import {validateTransactionChanges} from "./transaction-changes.mjs";
 import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
@@ -125,6 +126,7 @@ export function validateIndex(index) {
     validateTransactionSignatures(ledger);
     validateTransactionResults(ledger);
     validateTransactionOperations(ledger, validAddress);
+    validateContractAuthorization(ledger, validAddress);
     validateOperationOffers(ledger, validAddress);
     validateOperationResults(ledger);
     validateInvocationResults(ledger);
