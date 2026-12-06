@@ -1,7 +1,8 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, MAX_TOTAL_BYTES} from "./search.mjs";
+import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, ledgerFilter, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
+import {ledgerPage} from "./ledger-listing.mjs";
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -14,11 +15,24 @@ const status = document.getElementById("search-status");
 const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
+const browse = document.getElementById("browse-ledgers");
+const pagination = document.getElementById("ledger-pagination");
+const previous = document.getElementById("previous-ledgers");
+const next = document.getElementById("next-ledgers");
+const heading = output.querySelector("h2");
+const pageSize = 50;
+let cursors = [], continuation = null, pageNumber = 0;
+let browseIndexes = [], browseFilter = () => true, browseMissing = 0;
 prepareResultTables();
 const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
   output.hidden = true;
+  if (pagination) pagination.hidden = true;
+  heading.textContent = "Matching ledger records";
+  cursors = [];
+  continuation = null;
+  pageNumber = 0;
   navigator.clear();
   rows.replaceChildren();
   status.textContent = "";
@@ -37,8 +51,66 @@ try {
   status.textContent = error.message;
 }
 
-form.addEventListener("submit", async event => {
+function renderMatches(matches) {
+  const fragment = document.createDocumentFragment();
+  for (const match of matches) {
+    const tr = document.createElement("tr");
+    for (const value of [match.reset,
+      navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
+      ...(ledgerFilters ? [match.closeTime, match.protocol] : [match.hash
+        ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—")]),
+      match.transactions, match.source, match.digest, match.verification]) {
+      const td = document.createElement("td");
+      if (typeof value === "object") td.append(value);
+      else td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  rows.replaceChildren(fragment);
+  output.hidden = !matches.length;
+}
+
+function renderLedgerPage() {
+  navigator.clear();
+  const page = ledgerPage(browseIndexes, cursors[pageNumber], pageSize, browseFilter);
+  continuation = page.nextCursor;
+  heading.textContent = "Historical ledger observations";
+  renderMatches(page.rows);
+  pagination.hidden = !page.rows.length;
+  previous.disabled = pageNumber === 0;
+  next.disabled = continuation === null;
+  const start = pageNumber * pageSize + 1;
+  status.textContent = page.rows.length
+    ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1)
+      + " from " + browseIndexes.length + " selected index(es)." + (next.disabled ? " End of selected history." : "")
+    : "No matching ledger observations in the selected indexes.";
+  noteMissing(browseMissing);
+}
+
+function noteMissing(count) {
+  if (count) status.textContent += " " + count + " potentially matching observation(s) lack required metadata; regenerate those indexes.";
+}
+
+function movePage(direction) {
+  if (pagination.hidden || (direction > 0 ? continuation === null : pageNumber === 0)) return;
+  if (direction > 0) cursors[++pageNumber] = continuation;
+  else pageNumber--;
+  renderLedgerPage();
+  // A button may become disabled on the new page; retain a useful focus target.
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+previous?.addEventListener("click", () => movePage(-1));
+next?.addEventListener("click", () => movePage(1));
+browse?.addEventListener("click", () => loadResults(true));
+form.addEventListener("submit", event => {
   event.preventDefault();
+  loadResults(false);
+});
+
+async function loadResults(listing) {
   const previousFocus = document.activeElement;
   clear();
   const fieldset = form.querySelector("fieldset");
@@ -61,39 +133,30 @@ form.addEventListener("submit", async event => {
     }
     const scope = reset?.value || "";
     const scopedIndexes = indexesForReset(indexes, scope);
-    const filtered = ledgerFilters ? filterLedgers(scopedIndexes, {
-      sequence: query.value, from: from.value, to: to.value, protocol: ledgerFilters.value
-    }) : null;
+    const filters = ledgerFilters ? {sequence: query.value, from: from.value,
+      to: to.value, protocol: ledgerFilters.value} : null;
+    const filtered = filters ? filterLedgers(scopedIndexes, filters) : null;
+    if (listing) {
+      const classify = ledgerFilter(filters);
+      browseIndexes = scopedIndexes;
+      browseFilter = ledger => classify(ledger) === "match";
+      browseMissing = filtered.missing;
+      cursors = [null];
+      renderLedgerPage();
+      return;
+    }
     const matches = filtered ? filtered.matches : searchIndexes(scopedIndexes, query.value);
     const scopeLabel = scope ? " for reset " + scope : "";
-    const fragment = document.createDocumentFragment();
-    for (const match of matches) {
-      const tr = document.createElement("tr");
-      for (const value of [match.reset,
-        navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
-        ...(filtered ? [match.closeTime, match.protocol] : [match.hash
-          ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—")]),
-        match.transactions, match.source, match.digest, match.verification]) {
-        const td = document.createElement("td");
-        if (typeof value === "object") td.append(value);
-        else td.textContent = value;
-        tr.append(td);
-      }
-      fragment.append(tr);
-    }
-    rows.replaceChildren(fragment);
-    output.hidden = !matches.length;
+    renderMatches(matches);
     status.textContent = matches.length
       ? matches.length + " match(es) in " + scopedIndexes.length + " loaded index(es)" + scopeLabel + "."
       : scope && !scopedIndexes.length
         ? "No loaded indexes for reset " + scope + ". Other archived batches may contain this identifier."
         : "No matches in the loaded indexes" + scopeLabel + ". Other archived batches may contain this identifier.";
     if (filtered && filtered.total > matches.length) {
-      status.textContent += " Showing the first " + matches.length + " of " + filtered.total + " matching observations; narrow the filters.";
+      status.textContent += " Showing the first " + matches.length + " of " + filtered.total + " matching observations; narrow filters or browse pages.";
     }
-    if (filtered?.missing) {
-      status.textContent += " " + filtered.missing + " potentially matching observation(s) lack required metadata; regenerate those indexes.";
-    }
+    noteMissing(filtered?.missing);
     if (parsed?.address && scopedIndexes.some(index => index.ledgers.some(ledger =>
       !Object.hasOwn(ledger, addressField(parsed.address))))) {
       status.textContent += " Some loaded ledgers lack address metadata; regenerate those indexes for address searches.";
@@ -104,4 +167,4 @@ form.addEventListener("submit", async event => {
     fieldset.disabled = false;
     restoreFormFocus(previousFocus, form);
   }
-});
+}

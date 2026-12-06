@@ -42,7 +42,7 @@
     </form>
     <section class="intro">
       <h1>Ledgers</h1>
-      <p>Filter ledger observations by reset, sequence, UTC close time, and protocol version. A hosted search index is not yet available; the local index search below works offline.</p>
+      <p>Browse historical ledger records newest first or filter by reset, sequence, UTC close time, and protocol version. A hosted search index is not yet available; both tools below work offline.</p>
     </section>
     <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
     <section class="panel">
@@ -61,17 +61,23 @@
           <input id="ledger-to" type="datetime-local" step="1">
           <label for="ledger-protocol">Protocol version (optional)</label>
           <input id="ledger-protocol" type="text" inputmode="numeric" pattern="[0-9]{1,10}">
-          <p class="hint">All filters are optional and combined. Older indexes may lack close time or protocol version; regenerate them to use those filters. Up to 500 matching observations are displayed.</p>
+          <p class="hint">All filters are optional and combined. Older indexes may lack close time or protocol version; regenerate them to use those filters. Search displays up to 500 matching observations; use Browse to page through all matches.</p>
           <button class="primary" type="submit">Search</button>
+          <button id="browse-ledgers" type="button">Browse historical ledgers</button>
+          <p class="hint">Browsing needs only the selected indexes and applies any entered filters. Each page shows up to 50 index observations; overlapping sources remain separate.</p>
         </fieldset>
       </form>
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <section id="search-output" class="result" hidden>
-        <h2>Matching ledger records</h2>
+        <h2 id="search-heading">Matching ledger records</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>Reset date</th><th>Ledger</th><th>Close time (UTC)</th><th>Protocol version</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
           <tbody id="search-rows"></tbody>
         </table></div>
+        <div id="ledger-pagination" class="record-actions" role="group" aria-label="Ledger pages" hidden>
+          <button id="previous-ledgers" type="button" disabled>Previous page</button>
+          <button id="next-ledgers" type="button" disabled>Next page</button>
+        </div>
       </section>
     </section>
   </main>

@@ -163,6 +163,50 @@ test("global search hands off every identifier and finds reset-qualified local m
   }, {width:375,height:800});
 });
 
+test("historical ledger browsing paginates selected indexes and preserves reset-qualified navigation", async () => {
+  const fixture = (reset, first, last) => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[]}))}))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    const files = page.locator("#indexes");
+    const browse = page.getByRole("button", {name:"Browse historical ledgers"});
+    const previous = page.getByRole("button", {name:"Previous page"});
+    const next = page.getByRole("button", {name:"Next page"});
+    const rows = page.locator("#search-rows tr");
+    await files.setInputFiles([fixture("2025-06-18", 2, 5), fixture("2025-12-18", 2, 52)]);
+    await browse.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 50);
+    assert.match(await rows.first().textContent(), /2025-12-18/);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    assert.equal(await previous.isDisabled(), true);
+    await next.click();
+    assert.equal(await rows.count(), 5);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "2");
+    assert.match(await rows.last().textContent(), /2025-06-18/);
+    assert.equal(await next.isDisabled(), true);
+    assert.match(await page.locator("#search-status").textContent(), /End of selected history/);
+    await rows.last().getByRole("button").click();
+    assert.match(await page.locator("#related-record-heading").textContent(), /Ledger 2 · Reset 2025-06-18/);
+    await previous.click();
+    assert.equal(await rows.count(), 50);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    await page.locator("#query").fill("2");
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 2);
+    assert.equal(await next.isVisible(), false);
+    await files.setInputFiles(fixture("2025-06-18", 2, 2));
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+    await browse.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    assert.equal(await next.isDisabled(), true);
+  }, {width:375,height:800});
+});
+
 test("ledger explorer combines local filters and distinguishes missing historical metadata", async () => {
   const stamp = "2025-06-18T12:00:00";
   const seconds = String(Date.parse(stamp + "Z") / 1000);

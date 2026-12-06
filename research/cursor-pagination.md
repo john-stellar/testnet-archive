@@ -36,3 +36,17 @@ The public SQLite source-inventory endpoint separately supports
 [scan-pinned continuation tokens](source-inventory-api.md) and retains its
 legacy offset interface. The PostgreSQL migration CI and archive-integrity
 Python matrix exercise both implementations.
+
+## Offline historical ledger explorer
+
+On `web/ledgers.html`, select local search index JSON files and choose
+**Browse historical ledgers** without entering a ledger sequence. The page
+merges the validated indexes in descending reset-date and ledger-sequence
+order, displaying at most 50 observations at a time. Overlapping sources
+remain separate observations, ordered by the selected file ordinal for
+ties, and every ledger link retains its reset date. Previous and Next
+reuse in-memory keyset cursors and do not reload files; selecting new
+files or editing the exact-sequence query clears the listing. No network
+requests, offset scans across all ledger rows, or claims of complete
+archive coverage are involved. The browser does not verify original XDR.
+The PostgreSQL reader above is separate and is not yet a hosted endpoint.

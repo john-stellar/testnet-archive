@@ -160,24 +160,34 @@ export function formatCloseTime(value) {
   return new Date(Number(seconds) * 1000).toISOString();
 }
 
-export function filterLedgers(indexes, {reset = "", sequence = "", from = "", to = "", protocol = ""} = {}) {
-  const scoped = indexesForReset(indexes, reset);
+export function ledgerFilter({sequence = "", from = "", to = "", protocol = ""} = {}) {
   const seq = optionalInteger(sequence, 2, "ledger sequence");
   const version = optionalInteger(protocol, 0, "protocol version");
   const start = utcSeconds(from), end = utcSeconds(to);
   if (start !== null && end !== null && start > end) throw new Error("UTC close-time range must be ordered.");
+  return ledger => {
+    if (seq !== null && ledger.sequence !== seq) return "excluded";
+    const time = ledger.close_time === undefined ? null : BigInt(ledger.close_time);
+    if (version !== null && ledger.protocol_version !== undefined && ledger.protocol_version !== version) return "excluded";
+    if (time !== null && ((start !== null && time < start) || (end !== null && time > end))) return "excluded";
+    if ((version !== null && ledger.protocol_version === undefined) ||
+        ((start !== null || end !== null) && time === null)) return "unknown";
+    return "match";
+  };
+}
+
+export function filterLedgers(indexes, {reset = "", ...filters} = {}) {
+  const scoped = indexesForReset(indexes, reset);
+  const classify = ledgerFilter(filters);
   const matches = [];
   let missing = 0, total = 0;
   // Bound the rendered rows and retain a count of omitted observations.
   // Ordering is deterministic by reset and input index, then ledger sequence.
   for (const index of [...scoped].sort((a, b) => a.reset_date.localeCompare(b.reset_date))) {
     for (const ledger of index.ledgers) {
-      if (seq !== null && ledger.sequence !== seq) continue;
-      const time = ledger.close_time === undefined ? null : BigInt(ledger.close_time);
-      if (version !== null && ledger.protocol_version !== undefined && ledger.protocol_version !== version) continue;
-      if (time !== null && ((start !== null && time < start) || (end !== null && time > end))) continue;
-      if ((version !== null && ledger.protocol_version === undefined) ||
-          ((start !== null || end !== null) && time === null)) {
+      const classification = classify(ledger);
+      if (classification === "excluded") continue;
+      if (classification === "unknown") {
         missing++;
         continue;
       }
