@@ -58,7 +58,7 @@ Queue writers must insert the complete plan and its job in one transaction,
 and advance the job checkpoint together with successful batch processing in
 one transaction. The database does not infer completion from batch rows or
 enforce state-transition sequences; worker code must enforce these semantics.
-Scan IDs are recorded as positive identifiers without a cross-table foreign
-key until the PostgreSQL inventory schema is integrated. Runtime SQLite
+Scan IDs reference the PostgreSQL source inventory, while batches retain
+snapshot metadata independently of subsequent inventory observations. Runtime SQLite
 stores are unchanged; this migration does not backfill them or switch workers
 to PostgreSQL. The migration service tests these constraints and repeat runs.

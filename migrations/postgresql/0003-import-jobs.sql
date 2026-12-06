@@ -1,7 +1,7 @@
 -- Durable import queue and ordered whole-object processing checkpoints.
 CREATE TABLE import_jobs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    scan_id BIGINT NOT NULL CHECK (scan_id > 0),
+    scan_id BIGINT NOT NULL REFERENCES source_scans(id),
     total_objects INTEGER NOT NULL CHECK (total_objects > 0),
     next_object INTEGER NOT NULL DEFAULT 0
         CHECK (next_object >= 0 AND next_object <= total_objects),
@@ -21,7 +21,7 @@ CREATE TABLE import_batches (
     job_id BIGINT NOT NULL,
     total_objects INTEGER NOT NULL,
     batch_index INTEGER NOT NULL CHECK (batch_index >= 0 AND batch_index < total_objects),
-    reset_date DATE NOT NULL,
+    reset_date DATE NOT NULL CHECK (reset_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     object_key TEXT NOT NULL CHECK (object_key <> ''),
     first_ledger BIGINT NOT NULL CHECK (first_ledger >= 2),
     last_ledger BIGINT NOT NULL
