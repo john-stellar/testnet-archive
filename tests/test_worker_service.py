@@ -161,6 +161,14 @@ class WorkerServiceTest(unittest.TestCase):
             captured.assert_called_once()
         self.assertEqual({sig: signal.getsignal(sig) for sig in previous}, previous)
 
+    def test_continuous_mode_invokes_health_wrapper(self):
+        with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
+            with patch.object(worker, "serve") as serve:
+                self.assertEqual(worker.main(["--continuous", "--database", str(self.store.database),
+                                             "--archive", str(self.store.database.parent / "archive")]), 0)
+            health.assert_called_once()
+            serve.assert_called_once()
+
     def test_service_config(self):
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read(ROOT / "deploy/systemd/testnet-archive-worker.service")

@@ -11,6 +11,7 @@ import time
 import testnet_archive as archive
 from collection_ingestion import collect_object
 from import_jobs import JobStore, run_next
+from worker_health import run_with_health
 
 
 def collect_locked(root, obj, max_bytes, max_decoded_bytes):
@@ -88,8 +89,9 @@ def main(argv=None):
             previous = {sig: signal.signal(sig, request_stop)
                         for sig in (signal.SIGTERM, signal.SIGINT)}
             try:
-                serve(store, process, stop, args.poll_seconds,
-                      lambda job: print(json.dumps(job), flush=True))
+                run_with_health(lambda: serve(
+                    store, process, stop, args.poll_seconds,
+                    lambda job: print(json.dumps(job), flush=True)))
             finally:
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)
