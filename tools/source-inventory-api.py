@@ -2,6 +2,8 @@
 """Serve read-only, paginated public source-object observations from SQLite."""
 
 import argparse
+import base64
+import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -26,10 +28,42 @@ def number(value, minimum, maximum):
     return value
 
 
+def encode_cursor(scan, reset, status, row):
+    payload = [1, scan, reset, status, row["reset_date"], row["object_key"]]
+    return base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+
+
+def decode_cursor(token, reset, status):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,2048}", token):
+        raise ValueError("invalid inventory cursor")
+    try:
+        payload = json.loads(base64.b64decode(
+            token + "=" * (-len(token) % 4), altchars=b"-_", validate=True))
+    except (ValueError, UnicodeError, binascii.Error) as exc:
+        raise ValueError("invalid inventory cursor") from exc
+    if (not isinstance(payload, list) or len(payload) != 6
+            or type(payload[0]) is not int or payload[0] != 1
+            or type(payload[1]) is not int or not 1 <= payload[1] <= 2**63 - 1
+            or payload[2:4] != [reset, status]
+            or not isinstance(payload[4], str) or not isinstance(payload[5], str)):
+        raise ValueError("invalid inventory cursor scope")
+    _, scan, _, _, last_reset, key = payload
+    archive.backref.validate_reset_date(last_reset)
+    prefix = archive.PREFIX + last_reset + "/"
+    if (reset is not None and last_reset != reset) or not key.startswith(prefix):
+        raise ValueError("invalid inventory cursor position")
+    canonical, _, _ = archive.object_key(last_reset, key[len(prefix):])
+    if key != canonical:
+        raise ValueError("invalid inventory cursor key")
+    return scan, (last_reset, key)
+
+
 def parameters(query):
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
-                      max_num_fields=5, errors="strict") if query else {}
-    if any(key not in {"reset", "status", "limit", "offset", "scan_id"}
+                      max_num_fields=6, errors="strict") if query else {}
+    if any(key not in {"reset", "status", "limit", "offset", "scan_id", "cursor"}
            or len(value) != 1 for key, value in values.items()):
         raise ValueError("unknown or repeated parameter")
     values = {key: value[0] for key, value in values.items()}
@@ -44,11 +78,48 @@ def parameters(query):
     scan = number(values["scan_id"], 1, 2**63 - 1) if "scan_id" in values else None
     if offset and scan is None:
         raise ValueError("scan_id required for subsequent pages")
-    return reset, status, limit, offset, scan
+    after = None
+    if "cursor" in values:
+        if "offset" in values:
+            raise ValueError("cursor and offset are mutually exclusive")
+        cursor_scan, after = decode_cursor(values["cursor"], reset, status)
+        if scan is not None and scan != cursor_scan:
+            raise ValueError("scan_id does not match cursor")
+        scan = cursor_scan
+    return reset, status, limit, offset, scan, after
+
+
+def page_statement(reset, status, limit, offset, after):
+    clauses, args = ["source = ?"], [SOURCE]
+    if reset is not None:
+        clauses.append("reset_date = ?")
+        args.append(reset)
+    if status != "all":
+        clauses.append("listed_in_latest_scan = ?")
+        args.append(int(status == "listed"))
+    if after is not None:
+        if reset is None:
+            clauses.append("(reset_date, object_key) > (?, ?)")
+            args.extend(after)
+        else:
+            clauses.append("object_key > ?")
+            args.append(after[1])
+    statement = (
+        "SELECT reset_date, object_key, relative_key, first_ledger, last_ledger, "
+        "size_bytes, compression, first_seen_at, last_seen_at, listed_in_latest_scan "
+        "FROM source_object_status WHERE " + " AND ".join(clauses) +
+        " ORDER BY reset_date, object_key LIMIT ?"
+    )
+    args.append(limit + 1)
+    # Retain legacy offset requests without using OFFSET on cursor requests.
+    if offset:
+        statement += " OFFSET ?"
+        args.append(offset)
+    return statement, args
 
 
 def inventory(database, query):
-    reset, status, limit, offset, expected = parameters(query)
+    reset, status, limit, offset, expected, after = parameters(query)
     uri = Path(database).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
@@ -63,27 +134,16 @@ def inventory(database, query):
             return 503, {"error": "No completed source inventory"}
         if expected is not None and expected != scan["id"]:
             return 409, {"error": "Inventory changed; restart pagination"}
-        clauses, args = ["source = ?"], [SOURCE]
-        if reset is not None:
-            clauses.append("reset_date = ?")
-            args.append(reset)
-        if status != "all":
-            clauses.append("listed_in_latest_scan = ?")
-            args.append(int(status == "listed"))
-        where = " AND ".join(clauses)
-        rows = connection.execute(
-            "SELECT reset_date, object_key, relative_key, first_ledger, last_ledger, "
-            "size_bytes, compression, first_seen_at, last_seen_at, listed_in_latest_scan "
-            "FROM source_object_status WHERE " + where +
-            " ORDER BY reset_date, object_key LIMIT ? OFFSET ?",
-            (*args, limit + 1, offset),
-        ).fetchall()
+        statement, args = page_statement(reset, status, limit, offset, after)
+        rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
                  for row in rows[:limit]]
         return 200, {
             "source": SOURCE, "scope": SCOPE, "scan_id": scan["id"],
             "observed_at": scan["observed_at"], "objects": items,
-            "next_offset": offset + limit if len(rows) > limit else None,
+            "next_offset": offset + limit if after is None and len(rows) > limit else None,
+            "next_cursor": encode_cursor(scan["id"], reset, status, items[-1])
+            if len(rows) > limit else None,
         }
 
 
