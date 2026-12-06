@@ -23,6 +23,19 @@ class OrderedTransaction:
     result_xdr: bytes
     operations: tuple[OrderedOperation, ...]
 
+    @property
+    def result_code(self) -> xdr.TransactionResultCode:
+        """The outer transaction result code, including fee-bump outcomes."""
+        return xdr.TransactionResult.from_xdr_bytes(self.result_xdr).result.code
+
+    @property
+    def successful(self) -> bool:
+        """Only the two protocol success codes denote successful application."""
+        return self.result_code in (
+            xdr.TransactionResultCode.txSUCCESS,
+            xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS,
+        )
+
 
     @property
     def fee_bid_stroops(self):
