@@ -1,0 +1,13 @@
+[Unit]
+Description=Create and verify PostgreSQL archive database backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/testnet-archive
+EnvironmentFile=%h/.config/testnet-archive/db-backup.conf
+StateDirectory=testnet-archive-db-backups
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=12h
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/database_backup.py --output %S/testnet-archive-db-backups

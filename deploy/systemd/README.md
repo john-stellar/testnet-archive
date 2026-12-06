@@ -104,3 +104,11 @@ costs. Monitor failed runs, report age, runtime, and journal retention.
 No objects are repaired or removed. To stop future runs, disable the timer
 with `systemctl --user disable --now testnet-archive-object-audit.timer`.
 For offline verification, use the same CLI with `--local-root`.
+
+## Automated PostgreSQL backups
+
+The separate persistent database-backup timer creates private daily logical
+snapshots, independent of raw Galexie collection. See the [database backup
+runbook](../../research/database-backups.md) for configuration, verification,
+offsite preservation, and recovery. Enable this timer only after configuring
+an authorized backup identity and durable private storage.
