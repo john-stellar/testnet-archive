@@ -2,6 +2,10 @@
 
 A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
 
+## Local PostgreSQL environments
+
+Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
+
 ## Administrator authentication
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator-authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
