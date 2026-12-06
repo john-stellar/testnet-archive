@@ -51,6 +51,51 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_migrations_preserve_previously_ingested_batches(self):
+        from database_migrations import MIGRATION_DIRECTORY, load_migrations, migrate
+        from ledger_order import read_ordered_transactions
+        from test_ledger_order import ordered_fixture
+
+        # Use the real ingestion writer in an isolated schema, including valid XDR.
+        from psycopg import sql
+        from uuid import uuid4
+        schema = sql.Identifier("ingestion_upgrade_" + uuid4().hex)
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+        ingestion.initialize(self.db)
+        migrations = load_migrations()
+        with tempfile.TemporaryDirectory() as directory:
+            for migration in migrations[:13]:
+                (Path(directory) / migration.name).write_bytes(
+                    (MIGRATION_DIRECTORY / migration.name).read_bytes())
+            self.assertEqual(migrate(self.db, directory), list(range(1, 14)))
+            pairs = []
+            for reset, reverse in (("2025-06-18", True), ("2025-08-14", False)):
+                meta, _, order = ordered_fixture(reverse=reverse)
+                pair = self.batch(2, 2, [meta.to_xdr_bytes()], reset)
+                ingestion.ingest(self.db, *pair)
+                pairs.append((reset, pair, order))
+
+            def snapshot():
+                return tuple(self.db.execute(
+                    "SELECT * FROM " + table + " ORDER BY reset_date, " + key
+                ).fetchall() for table, key in (
+                    ("ingested_batches", "source_key"), ("ingested_ledgers", "sequence")))
+
+            before = snapshot()
+            self.assertEqual(tuple(map(len, before)), (2, 2))
+            self.assertEqual(migrate(self.db), [m.version for m in migrations[13:]])
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(migrate(self.db), [])
+            ingestion.initialize(self.db)
+            for reset, pair, order in pairs:
+                rows = read_ordered_transactions(self.db, reset, 2)
+                self.assertEqual([row.transaction_hash for row in rows], order)
+                ingestion.ingest(self.db, *pair)
+            self.assertEqual(snapshot(), before)
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
