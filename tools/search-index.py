@@ -68,6 +68,15 @@ def ledger_entry(record):
         "base_fee": header.base_fee.uint32,
         "base_reserve": header.base_reserve.uint32,
         "max_tx_set_size": header.max_tx_set_size.uint32,
+        "soroban_resources": (
+            {"state": "unsupported"} if record.v == 0 else {
+                "state": "available",
+                # Preserve the full unsigned 64-bit value in JSON.
+                "live_state_bytes": str(int.from_bytes(
+                    arm.total_byte_size_of_live_soroban_state.to_xdr_bytes(), "big")),
+                "evicted_key_count": len(arm.evicted_keys),
+            }
+        ),
         **ledger_addresses(record),
         **indexed_transaction_conditions(record, arm),
         "transaction_fees": transaction_fee_rows(record),

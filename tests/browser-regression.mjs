@@ -371,3 +371,39 @@ test("transaction explorer distinguishes fee bids, charged fees, and legacy omis
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("ledger explorer displays recorded Soroban resource observations", async () => {
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[], soroban_resources:{
+      state:"available", live_state_bytes:"18446744073709551615", evicted_key_count:0}}]};
+  const fixture = (name, resources) => {
+    const ledger = {sequence:2, transaction_hashes:[], ...resources};
+    return {name:name + ".json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({...index, source_uri:"s3://example/" + name,
+        ledgers:[ledger]}))};
+  };
+  const files = [fixture("current", {soroban_resources:index.ledgers[0].soroban_resources}),
+    fixture("classic", {soroban_resources:{state:"unsupported"}}), fixture("legacy", {})];
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button").click();
+    async function checkResources(details) {
+      const values = await details.allTextContents();
+      assert.equal(values.length, 3);
+      assert.ok(values.some(text => text.includes("Live Soroban state (bytes)18446744073709551615") &&
+        text.includes("Recorded Soroban eviction keys0")));
+      assert.ok(values.some(text => text.includes("Not exposed by this metadata version")));
+      assert.ok(values.some(text => text.includes("Live Soroban state (bytes)Unavailable in this index")));
+    }
+    await checkResources(page.locator('section[aria-labelledby="related-record-heading"] dl'));
+    await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.locator("#ledger-indexes").setInputFiles(files);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    await checkResources(page.locator("#ledger-observations dl"));
+  }, {width:375,height:800});
+});
