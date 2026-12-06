@@ -63,11 +63,12 @@
         </fieldset>
       </form>
       <p class="hint">Each page shows up to 50 submitted operation observations, with zero-based transaction and operation positions. Overlapping sources remain separate. Older indexes may omit operation vectors; regenerate from XDR. Submitted operations are not necessarily applied effects. Classic type codes and introduction or retirement versions are interpreted against each recorded closing ledger header, not the reset date or the current network. A closing header can reflect an upgrade after transaction execution; this context does not establish that an operation was valid or executed. Transfer amounts are submitted amounts or bounds, not verified delivered amounts; older indexes may lack transfer details. Contract-token transfers require event metadata and are not inferred from invocation arguments.</p>
+      <p class="hint">Offer details separate submitted intent from the recorded result. Trade claims are shown from the counterparty perspective; claims in unsuccessful transactions are not committed trades. A deleted result with a zero submitted offer ID can mean no residual offer, not deletion of an existing offer. Older indexes may lack these details.</p>
       <p id="operation-status" class="status" role="status" aria-live="polite"></p>
       <section id="operation-output" class="result" hidden>
         <h2 tabindex="-1">Historical operation observations</h2>
         <div class="table-wrap"><table aria-label="Historical operation observations">
-          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Transaction position</th><th scope="col">Operation position</th><th scope="col">Operation type</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Protocol and type context</th><th scope="col">Submitted transfer details</th></tr></thead>
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Transaction position</th><th scope="col">Operation position</th><th scope="col">Operation type</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Protocol and type context</th><th scope="col">Submitted transfer details</th><th scope="col">Offer and recorded trade results</th></tr></thead>
           <tbody id="operation-rows"></tbody>
         </table></div>
         <div class="record-actions" role="group" aria-label="Operation pages">

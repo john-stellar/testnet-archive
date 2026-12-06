@@ -10,6 +10,7 @@ from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
 from transaction_xdr import indexed_transaction_xdr
+from operation_offers import indexed_operation_offers
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
 from transaction_conditions import indexed_transaction_conditions
@@ -109,6 +110,7 @@ def ledger_entry(record):
         **indexed_transaction_changes(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
+        **indexed_operation_offers(record, arm),
         **indexed_transaction_signatures(record, arm),
         **indexed_transaction_envelopes(record, arm),
         **({"transaction_results": results} if results else {}),
