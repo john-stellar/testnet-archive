@@ -42,7 +42,7 @@ class TransactionTest(unittest.TestCase):
         # CI supplies an isolated, disposable database.
         ingestion.initialize(self.db)
         with self.db.transaction():
-            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers")
+            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics")
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
@@ -259,6 +259,77 @@ class TransactionTest(unittest.TestCase):
         ingestion.initialize(self.db)
         ingestion.initialize(self.db)
         self.assertEqual(totals(), (4, 4, 6, 8))
+
+    def statistics(self):
+        from archive_statistics import read_archive_statistics
+        import psycopg
+        with psycopg.connect(DSN) as reader:
+            return read_archive_statistics(reader)
+
+    def test_incremental_statistics_retry_overlap_and_backfill(self):
+        from test_ledger_order import ordered_fixture
+        raw = hashed_metadata(ordered_fixture(sequence=2)[0])
+        first = self.batch(2, 3, [raw, record(3)])
+        overlap = self.batch(3, 4, [record(3), record(4)])
+        other = self.batch(2, 2, [raw], "2025-08-14")
+        self.assertEqual(self.statistics(), [])
+        for pair in (first, first, overlap, other):
+            ingestion.ingest(self.db, *pair)
+        expected = [
+            {"reset_date": "2025-06-18", "batch_count": 2,
+             "compressed_bytes": first[0].stat().st_size + overlap[0].stat().st_size,
+             "ledger_count": 3, "close_meta_bytes": len(raw) + len(record(3)) + len(record(4)),
+             "transaction_count": 2, "operation_count": 3, "contract_event_count": 0},
+            {"reset_date": "2025-08-14", "batch_count": 1,
+             "compressed_bytes": other[0].stat().st_size,
+             "ledger_count": 1, "close_meta_bytes": len(raw),
+             "transaction_count": 2, "operation_count": 3, "contract_event_count": 0},
+        ]
+        self.assertEqual(self.statistics(), expected)
+        # Simulate an upgrade from a populated pre-statistics database.
+        with self.db.transaction():
+            self.db.execute("DROP TABLE ingested_archive_statistics")
+        ingestion.initialize(self.db)
+        self.assertEqual(self.statistics(), expected)
+        ingestion.initialize(self.db)
+        self.assertEqual(self.statistics(), expected)
+        ingestion.ingest(self.db, *first)
+        self.assertEqual(self.statistics(), expected)
+
+    def test_incremental_statistics_rollback_and_concurrent_overlap(self):
+        import psycopg
+        from concurrent.futures import ThreadPoolExecutor
+        first = self.batch(2, 3, [record(2), record(3)])
+        second = self.batch(3, 4, [record(3), record(4)])
+
+        def ingest_pair(pair):
+            with psycopg.connect(DSN) as connection:
+                return ingestion.ingest(connection, *pair)
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            futures = [workers.submit(ingest_pair, pair) for pair in (first, second)]
+            for future in futures:
+                future.result(timeout=30)
+        before = self.statistics()
+        self.assertEqual(before[0]["ledger_count"], 3)
+        self.assertEqual(before[0]["batch_count"], 2)
+        self.assertEqual(before[0]["compressed_bytes"],
+                         first[0].stat().st_size + second[0].stat().st_size)
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *self.batch(5, 6, [record(5), record(6)[:-1]]))
+        self.assertEqual(self.statistics(), before)
+        # Fail after the source rows have been inserted, during the final upsert.
+        with self.db.transaction():
+            self.db.execute("ALTER TABLE ingested_archive_statistics ADD CONSTRAINT "
+                            "reject_four CHECK (ledger_count < 4)")
+        try:
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                ingestion.ingest(self.db, *self.batch(5, 5, [record(5)]))
+            self.assertEqual(self.statistics(), before)
+            self.assertEqual(self.counts(), (2, 3))
+        finally:
+            with self.db.transaction():
+                self.db.execute("ALTER TABLE ingested_archive_statistics DROP CONSTRAINT reject_four")
 
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])

@@ -79,8 +79,38 @@ invalid or incomplete projection aborts initialization instead of guessing.
 Run `python tools/ledger_ingestion.py --summary` against the initialized
 PostgreSQL database to obtain the public `stellar-testnet-import-totals-v1`
 JSON snapshot. A single SQL statement reads all four counts and its UTC
-observation timestamp consistently, without decoding the archive again.
+observation timestamp consistently from the maintained per-reset statistics,
+without scanning the ledger table or decoding the archive again.
 An initialized empty archive returns actual zero counts. The command does
 not update the static web deployment; the host must atomically publish its
 successful output as `archive-summary.json` after ingestion. Never replace a
 previous snapshot if the export fails.
+
+## Incremental per-reset archive statistics
+
+Re-run initialization when upgrading a database, then read the committed
+reset-qualified totals without scanning source rows:
+
+```sh
+python tools/ledger_ingestion.py --initialize
+python tools/ledger_ingestion.py --statistics
+```
+
+The statistics table contains one row per ingested reset. A batch contributes
+its compressed artifact size once per distinct source key; overlapping batch
+objects still count separately. A ledger contributes its retained close-meta
+byte length and projected transaction, operation, and committed event counts
+once per distinct reset and sequence. Byte totals are logical artifact and
+XDR sizes, not physical PostgreSQL disk usage. The public summary sums only
+the maintained reset rows, preserving its existing JSON contract.
+
+The writer accumulates only successful new inserts and applies one additive
+upsert per batch in the same transaction; duplicate retries do not update the
+totals. PostgreSQL serializes concurrent increments on the reset row, and
+any late failure rolls back source rows and statistics together. Initialization
+creates and backfills the statistics table once under exclusive source-table
+locks, after any required per-ledger count backfill. Subsequent initialization
+does not rescan source rows for statistics. The table is maintained by the
+ingestion command, not arbitrary manual SQL writes. If an operator repairs or
+deletes source rows directly, stop writers, drop the statistics table, and
+re-run initialization before serving statistics.

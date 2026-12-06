@@ -12,6 +12,7 @@ import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
+from archive_statistics import add_counts, initialize_statistics, read_archive_statistics
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
@@ -58,11 +59,11 @@ def archive_summary(connection):
     require_idle(connection)
     with connection.transaction():
         as_of, *counts = connection.execute("""
-            SELECT statement_timestamp(), count(*),
+            SELECT statement_timestamp(), coalesce(sum(ledger_count), 0),
                    coalesce(sum(transaction_count), 0),
                    coalesce(sum(operation_count), 0),
                    coalesce(sum(contract_event_count), 0)
-            FROM ingested_ledgers
+            FROM ingested_archive_statistics
         """).fetchone()
         totals = dict(zip(("ledgers", "transactions", "operations", "contract_events"),
                           map(int, counts)))
@@ -80,7 +81,7 @@ def initialize(connection):
             connection.execute(statement)
         # Existing installations predate the projected version. Lock before
         # backfilling from canonical XDR; never infer versions from dates.
-        connection.execute("LOCK TABLE ingested_ledgers IN ACCESS EXCLUSIVE MODE")
+        connection.execute("LOCK TABLE ingested_batches, ingested_ledgers IN ACCESS EXCLUSIVE MODE")
         connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
             protocol_version BIGINT CHECK (protocol_version BETWEEN 0 AND 4294967295)""")
         for column in ("transaction_count", "operation_count", "contract_event_count"):
@@ -109,6 +110,7 @@ def initialize(connection):
         for column in ("protocol_version", "transaction_count", "operation_count",
                        "contract_event_count"):
             connection.execute(f"ALTER TABLE ingested_ledgers ALTER COLUMN {column} SET NOT NULL")
+        initialize_statistics(connection)
 
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
@@ -152,16 +154,18 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
         identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
         with connection.transaction():
             # Claim the immutable batch identity before writing ledger rows.
-            connection.execute(
+            inserted_batch = connection.execute(
                 """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
                    ON CONFLICT (reset_date, source_key) DO NOTHING""",
-                (reset, key, *identity))
+                (reset, key, *identity)).rowcount
             current = connection.execute(
                 """SELECT first_ledger, last_ledger, artifact_sha256, artifact_size
                    FROM ingested_batches WHERE reset_date = %s AND source_key = %s
                    FOR UPDATE""", (reset, key)).fetchone()
             if current != identity:
                 raise ValueError("Conflicting ingested batch identity")
+
+            delta = [inserted_batch, identity[3] * inserted_batch, 0, 0, 0, 0, 0]
 
             def store(record):
                 validate_ledger_hash(record)
@@ -170,13 +174,13 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 payload = record.to_xdr_bytes()
                 version = ledger_protocol_version(record)
                 counts = ledger_counts(record)
-                connection.execute(
+                inserted = connection.execute(
                     """INSERT INTO ingested_ledgers
                        (reset_date, sequence, close_meta, protocol_version,
                         transaction_count, operation_count, contract_event_count)
                        VALUES (%s, %s, %s, %s, %s, %s, %s)
                        ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload, version, *counts))
+                    (reset, sequence, payload, version, *counts)).rowcount
                 saved = connection.execute(
                     """SELECT close_meta, protocol_version, transaction_count,
                               operation_count, contract_event_count FROM ingested_ledgers
@@ -185,9 +189,13 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 if (saved is None or bytes(saved[0]) != payload
                         or tuple(saved[1:]) != (version, *counts)):
                     raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+                if inserted:
+                    for i, value in enumerate((1, len(payload), *counts), 2):
+                        delta[i] += value
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
                                      on_record=store)
+            add_counts(connection, reset, delta)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
                 "ledger_count": last - first + 1, "independent_verification": evidence}
@@ -198,6 +206,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--initialize", action="store_true")
     mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
+    mode.add_argument("--statistics", action="store_true", help="Emit per-reset statistics as JSON")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--pin-catalog", type=Path)
@@ -214,7 +223,7 @@ def main(argv=None):
         checkpoint = None
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
-    if args.initialize or args.summary:
+    if args.initialize or args.summary or args.statistics:
         if args.artifact or args.manifest or args.pin_catalog or checkpoint:
             parser.error("Initialize or read summary separately from ingestion")
     elif not args.artifact or not args.manifest:
@@ -228,6 +237,8 @@ def main(argv=None):
                 initialize(connection)
             elif args.summary:
                 print(json.dumps(archive_summary(connection)))
+            elif args.statistics:
+                print(json.dumps(read_archive_statistics(connection)))
             else:
                 print(json.dumps(ingest(connection, args.artifact, args.manifest,
                                         pin_catalog=args.pin_catalog,
