@@ -1,6 +1,6 @@
 # Archival objects and capture provenance
 
-Migration 0002 adds two logical PostgreSQL tables to the existing
+Migration 0003 adds two logical PostgreSQL tables to the existing
 migration-managed schema. Run the normal database migration command before
 using them; it preserves existing physical storage location rows.
 

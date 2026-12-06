@@ -2,9 +2,9 @@
 -- Physical replicas remain in archive_storage_objects (migration 0001).
 CREATE TABLE archival_objects (
     archive_key TEXT PRIMARY KEY,
-    reset_date DATE NOT NULL CHECK (isfinite(reset_date)),
+    reset_date DATE NOT NULL CHECK (reset_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     relative_key TEXT NOT NULL CHECK (
-        relative_key ~ '^([A-Fa-f0-9]{8}--[0-9]+-[0-9]+/)?[A-Fa-f0-9]{8}--[0-9]+(-[0-9]+)?[.]xdr[.]zstd?$'
+        length(relative_key) BETWEEN 1 AND 128 AND relative_key ~ '^([A-Fa-f0-9]{8}--[0-9]+-[0-9]+/)?[A-Fa-f0-9]{8}--[0-9]+(-[0-9]+)?[.]xdr[.]zstd?$'
     ),
     first_ledger BIGINT NOT NULL,
     last_ledger BIGINT NOT NULL,
