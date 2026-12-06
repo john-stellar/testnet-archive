@@ -15,7 +15,7 @@ from botocore.stub import ANY, Stubber
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from object_storage import LocalObjectStorage, ObjectInfo, copy_objects
-from s3_object_storage import S3ObjectStorage, _require_encrypted_transport
+from s3_object_storage import MIN_PART_BYTES, S3ObjectStorage, _require_encrypted_transport
 
 
 class S3ObjectStorageTest(unittest.TestCase):
@@ -221,7 +221,7 @@ class S3ObjectStorageTest(unittest.TestCase):
             list(self.store.list("../"))
         with self.assertRaises(ValueError):
             S3ObjectStorage(self.client, "test-bucket", prefix="../")
-        limited = S3ObjectStorage(self.client, "test-bucket", max_put_bytes=1)
+        limited = S3ObjectStorage(self.client, "test-bucket", max_object_bytes=1)
         with self.assertRaises(ValueError):
             limited.put(self.key, io.BytesIO(b"xx"))
 
@@ -231,6 +231,130 @@ class S3ObjectStorageTest(unittest.TestCase):
 
         with self.assertRaises(OSError):
             self.store.put(self.key, Broken())
+
+    def multipart_store(self, **kwargs):
+        return S3ObjectStorage(
+            self.client, "test-bucket", prefix="archive",
+            max_put_bytes=MIN_PART_BYTES, part_bytes=MIN_PART_BYTES, **kwargs,
+        )
+
+    def expect_multipart_start(self, encryption="AES256"):
+        self.stub.add_response("create_multipart_upload",
+                               {"UploadId": "upload", "ServerSideEncryption": encryption},
+                               {**self.params, "ServerSideEncryption": "AES256"})
+        return {**self.params, "UploadId": "upload"}
+
+    def expect_multipart_parts(self, upload):
+        parts = []
+        for number, data in enumerate((b"x" * MIN_PART_BYTES, b"y"), 1):
+            etag = f'"part-{number}"'
+            self.stub.add_response("upload_part", {"ETag": etag},
+                                   {**upload, "PartNumber": number, "Body": data,
+                                    "ContentLength": len(data)})
+            parts.append({"PartNumber": number, "ETag": etag})
+        return {**upload, "MultipartUpload": {"Parts": parts}, "IfNoneMatch": "*"}
+
+    def test_multipart_boundary_and_nonseekable_stream(self):
+        store = self.multipart_store()
+        self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"},
+                               {**self.params, "Body": ANY, "ContentLength": MIN_PART_BYTES,
+                                "IfNoneMatch": "*", "ServerSideEncryption": "AES256"})
+        self.stub.add_response("get_object", {
+            "Body": StreamingBody(io.BytesIO(b"x" * MIN_PART_BYTES), MIN_PART_BYTES),
+        }, self.params)
+        self.assertEqual(store.put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES)),
+                         ObjectInfo(self.key, MIN_PART_BYTES))
+        upload = self.expect_multipart_start()
+        complete = self.expect_multipart_parts(upload)
+        self.stub.add_response("complete_multipart_upload",
+                               {"ServerSideEncryption": "AES256"}, complete)
+        self.stub.add_response("get_object", {
+            "Body": StreamingBody(io.BytesIO(b"x" * MIN_PART_BYTES + b"y"), MIN_PART_BYTES + 1),
+        }, self.params)
+
+        class Source:
+            def __init__(self):
+                self.data = io.BytesIO(b"x" * MIN_PART_BYTES + b"y")
+
+            def read(self, count):
+                if count > 1024 * 1024:
+                    raise AssertionError("Unbounded source read")
+                return self.data.read(min(count, 65536))
+
+        self.assertEqual(store.put(self.key, Source()), ObjectInfo(self.key, MIN_PART_BYTES + 1))
+
+    def test_multipart_completion_conflicts_abort_without_overwrite(self):
+        for code, status, error in (("PreconditionFailed", 412, FileExistsError),
+                                    ("ConditionalRequestConflict", 409, ClientError),
+                                    ("NotImplemented", 501, ClientError)):
+            with self.subTest(code=code):
+                upload = self.expect_multipart_start()
+                complete = self.expect_multipart_parts(upload)
+                self.stub.add_client_error("complete_multipart_upload", code,
+                                           http_status_code=status, expected_params=complete)
+                self.stub.add_response("abort_multipart_upload", {}, upload)
+                with self.assertRaises(error):
+                    self.multipart_store().put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"))
+
+    def test_multipart_part_failure_preserves_error_even_if_abort_fails(self):
+        upload = self.expect_multipart_start()
+        self.stub.add_client_error("upload_part", "ServiceUnavailable", http_status_code=503,
+                                   expected_params={**upload, "PartNumber": 1, "Body": ANY,
+                                                    "ContentLength": MIN_PART_BYTES})
+        self.stub.add_client_error("abort_multipart_upload", "AccessDenied", http_status_code=403,
+                                   expected_params=upload)
+        with self.assertLogs("s3_object_storage", level="WARNING"):
+            with self.assertRaises(ClientError) as error:
+                self.multipart_store().put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"))
+        self.assertEqual(error.exception.response["Error"]["Code"], "ServiceUnavailable")
+
+    def test_multipart_encryption_confirmation(self):
+        upload = self.expect_multipart_start("aws:kms")
+        self.stub.add_response("abort_multipart_upload", {}, upload)
+        with self.assertRaisesRegex(ValueError, "did not confirm"):
+            self.multipart_store().put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"))
+        upload = self.expect_multipart_start()
+        complete = self.expect_multipart_parts(upload)
+        self.stub.add_response("complete_multipart_upload", {}, complete)
+        # Completion may already have published; never delete or retry it.
+        with self.assertRaisesRegex(ValueError, "did not confirm"):
+            self.multipart_store().put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"))
+
+    def test_multipart_input_and_size_limits_before_network(self):
+        for kwargs in ({"part_bytes": MIN_PART_BYTES - 1}, {"part_bytes": 65 * 1024 * 1024},
+                       {"max_object_bytes": -1}, {"max_object_bytes": 10_001 * 64 * 1024 * 1024}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                S3ObjectStorage(self.client, "test-bucket", **kwargs)
+        with self.assertRaisesRegex(ValueError, "size limit"):
+            self.multipart_store(max_object_bytes=MIN_PART_BYTES).put(
+                self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"),
+            )
+
+        class Broken:
+            def __init__(self):
+                self.data = io.BytesIO(b"x" * (MIN_PART_BYTES + 1))
+
+            def read(self, size):
+                chunk = self.data.read(size)
+                if not chunk:
+                    raise OSError("source truncated")
+                return chunk
+
+        with self.assertRaisesRegex(OSError, "source truncated"):
+            self.multipart_store().put(self.key, Broken())
+
+    def test_multipart_readback_rejects_same_size_corruption(self):
+        upload = self.expect_multipart_start()
+        complete = self.expect_multipart_parts(upload)
+        self.stub.add_response("complete_multipart_upload",
+                               {"ServerSideEncryption": "AES256"}, complete)
+        raw = io.BytesIO(b"x" * MIN_PART_BYTES + b"z")
+        self.stub.add_response("get_object", {
+            "Body": StreamingBody(raw, MIN_PART_BYTES + 1),
+        }, self.params)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            self.multipart_store().put(self.key, io.BytesIO(b"x" * MIN_PART_BYTES + b"y"))
+        self.assertTrue(raw.closed)
 
     def test_connection_configuration(self):
         with patch("boto3.client", return_value=self.client) as factory:
