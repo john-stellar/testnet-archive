@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateSorobanResources} from "./ledger-soroban.mjs";
 import {validateTransactionConditions} from "./transaction-conditions.mjs";
 import {validateTransactionSignatures} from "./transaction-signatures.mjs";
 
@@ -108,6 +109,7 @@ export function validateIndex(index) {
     }
     validateTransactionConditions(ledger);
     validateTransactionSignatures(ledger);
+    if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
   }
   return index;
