@@ -1,7 +1,8 @@
-"""S3-compatible object storage using conditional, single-request publication."""
+"""S3-compatible object storage using conditional publication."""
 
 from contextlib import contextmanager
 import io
+import logging
 import tempfile
 from urllib.parse import urlsplit
 
@@ -12,9 +13,11 @@ if __package__:
 else:
     from object_storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
 
-# A conservative portable single-PUT ceiling; larger objects need a separate
-# conditional multipart implementation. Never silently use an overwrite upload.
+# Portable single-PUT ceiling and bounded, sequential multipart limits.
 MAX_PUT_BYTES = 5_000_000_000
+MIN_PART_BYTES = 5 * 1024 * 1024
+DEFAULT_PART_BYTES = 64 * 1024 * 1024
+MAX_PARTS = 10_000
 SPOOL_BYTES = 8 * 1024 * 1024
 SERVER_SIDE_ENCRYPTION = "AES256"
 
@@ -70,12 +73,20 @@ class S3ObjectStorage:
     The endpoint must honor If-None-Match and AES256 encryption.
     """
 
-    def __init__(self, client, bucket, *, prefix="", max_put_bytes=MAX_PUT_BYTES):
+    def __init__(self, client, bucket, *, prefix="", max_put_bytes=DEFAULT_PART_BYTES,
+                 part_bytes=DEFAULT_PART_BYTES, max_object_bytes=None):
         if (not isinstance(bucket, str) or not bucket or "/" in bucket
                 or any(char.isspace() or ord(char) < 32 for char in bucket)):
             raise ValueError("Invalid storage bucket")
         if type(max_put_bytes) is not int or not 0 <= max_put_bytes <= MAX_PUT_BYTES:
             raise ValueError("Invalid single-PUT size limit")
+        if type(part_bytes) is not int or not MIN_PART_BYTES <= part_bytes <= DEFAULT_PART_BYTES:
+            raise ValueError("Invalid multipart part size")
+        multipart_limit = part_bytes * MAX_PARTS
+        if max_object_bytes is None:
+            max_object_bytes = multipart_limit
+        if type(max_object_bytes) is not int or not 0 <= max_object_bytes <= multipart_limit:
+            raise ValueError("Invalid object size limit")
         _require_https(client.meta.endpoint_url)
         # Botocore's pinned HTTP transport exposes the effective verification
         # setting here, including for explicitly injected clients.
@@ -89,10 +100,13 @@ class S3ObjectStorage:
         if self.prefix and not self.prefix.endswith("/"):
             self.prefix += "/"
         self.max_put_bytes = max_put_bytes
+        self.part_bytes = part_bytes
+        self.max_object_bytes = max_object_bytes
 
     @classmethod
     def connect(cls, bucket, *, endpoint_url=None, region_name="us-east-1",
-                prefix="", addressing_style="path", max_put_bytes=MAX_PUT_BYTES):
+                prefix="", addressing_style="path", max_put_bytes=DEFAULT_PART_BYTES,
+                part_bytes=DEFAULT_PART_BYTES, max_object_bytes=None):
         """Use the SDK credential chain and standard TLS verification."""
         import boto3
         from botocore.config import Config
@@ -108,7 +122,8 @@ class S3ObjectStorage:
                           request_checksum_calculation="when_required",
                           response_checksum_validation="when_required"),
         )
-        return cls(client, bucket, prefix=prefix, max_put_bytes=max_put_bytes)
+        return cls(client, bucket, prefix=prefix, max_put_bytes=max_put_bytes,
+                   part_bytes=part_bytes, max_object_bytes=max_object_bytes)
 
     def _remote_key(self, key):
         return self.prefix + validate_key(key)
@@ -155,26 +170,76 @@ class S3ObjectStorage:
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > self.max_put_bytes:
-                    raise ValueError("Object exceeds single-PUT size limit")
+                if len(chunk) > COPY_BUFFER:
+                    raise ValueError("Object source exceeded requested read size")
+                if size > self.max_object_bytes:
+                    raise ValueError("Object exceeds configured size limit")
                 stage.write(chunk)
             stage.seek(0)
-            try:
-                result = self.client.put_object(
-                    Bucket=self.bucket, Key=remote_key, Body=stage,
-                    ContentLength=size, IfNoneMatch="*",
+            if size <= self.max_put_bytes:
+                result = self._conditional_write(
+                    key, self.client.put_object, Bucket=self.bucket, Key=remote_key,
+                    Body=stage, ContentLength=size, IfNoneMatch="*",
                     ServerSideEncryption=SERVER_SIDE_ENCRYPTION,
                 )
-                if result.get("ServerSideEncryption") != SERVER_SIDE_ENCRYPTION:
-                    raise ValueError("S3 did not confirm requested server-side encryption")
-            except ClientError as exc:
-                code = exc.response.get("Error", {}).get("Code")
-                if code in ("PreconditionFailed", "412"):
-                    raise FileExistsError(key) from exc
-                # A 409 conflict, unsupported condition, or ambiguous failure
-                # must not fall back to an unconditional upload.
-                raise
+            else:
+                result = self._put_multipart(key, remote_key, stage, size)
+            self._require_encryption(result)
         return ObjectInfo(key, size)
+
+    @staticmethod
+    def _require_encryption(result):
+        if result.get("ServerSideEncryption") != SERVER_SIDE_ENCRYPTION:
+            raise ValueError("S3 did not confirm requested server-side encryption")
+
+    @staticmethod
+    def _conditional_write(key, operation, **kwargs):
+        try:
+            return operation(**kwargs)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code")
+            if code in ("PreconditionFailed", "412"):
+                raise FileExistsError(key) from exc
+            # Never retry an ambiguous conflict as an unconditional upload.
+            raise
+
+    def _put_multipart(self, key, remote_key, stage, size):
+        params = {"Bucket": self.bucket, "Key": remote_key}
+        created = self.client.create_multipart_upload(
+            **params, ServerSideEncryption=SERVER_SIDE_ENCRYPTION,
+        )
+        upload = {**params, "UploadId": created["UploadId"]}
+        try:
+            self._require_encryption(created)
+            parts = []
+            remaining = size
+            while remaining:
+                length = min(remaining, self.part_bytes)
+                data = stage.read(length)
+                if len(data) != length:
+                    raise OSError("Staged object ended before expected size")
+                number = len(parts) + 1
+                result = self.client.upload_part(
+                    **upload, PartNumber=number, Body=data, ContentLength=length,
+                )
+                # ETags are completion tokens, not independent integrity proofs.
+                parts.append({"PartNumber": number, "ETag": result["ETag"]})
+                del data
+                remaining -= length
+            return self._conditional_write(
+                key, self.client.complete_multipart_upload, **upload,
+                MultipartUpload={"Parts": parts}, IfNoneMatch="*",
+            )
+        except BaseException:
+            # Abort only this upload ID, never an existing or completed object.
+            # Preserve the original error if the cleanup request also fails.
+            try:
+                self.client.abort_multipart_upload(**upload)
+            except Exception:
+                logging.getLogger(__name__).warning(
+                    "Unable to abort S3 multipart upload; check lifecycle cleanup"
+                )
+            raise
 
     def list(self, prefix=""):
         requested = self.prefix + validate_prefix(prefix)

@@ -47,15 +47,30 @@ provision an encrypted local volume for the system temporary directory.
 No live bucket, key, or deployment policy is configured by this repository.
 
 Uploads are staged from the current stream position (8 MiB memory threshold,
-then temporary disk), and use one PutObject with ContentLength and
-If-None-Match: *. The endpoint must enforce this condition atomically; never
-use an endpoint that ignores it. A precondition failure is a FileExistsError;
-a conflict or unsupported conditional request propagates, without an
-unconditional fallback. The conservative single-PUT ceiling is 5 billion bytes;
-larger objects require conditional multipart support, which is not implemented.
-If the outcome of a network failure is ambiguous, independently verify any
-existing object before treating it as retained. Keep sufficient temporary disk
-space and use trusted local temporary storage.
+then temporary disk). By default, objects through 64 MiB use one PutObject
+with ContentLength and If-None-Match: *; larger objects use sequential multipart
+uploads, with the same condition on CompleteMultipartUpload. The endpoint must
+enforce both conditions atomically; never use an endpoint that ignores them.
+A precondition failure is a FileExistsError; a conflict or unsupported
+conditional request propagates, without an unconditional fallback.
+
+The default part size is 64 MiB (configurable from 5 to 64 MiB), with at most
+10,000 parts and one part buffered for upload at a time. The default total
+object limit is part size multiplied by 10,000 (625 GiB with default parts).
+Set max_object_bytes to a smaller hard limit if needed; max_put_bytes now
+controls the single-PUT threshold (maximum 5 billion bytes), not the total
+object limit. The entire source is staged before any remote request, so
+oversized objects and input read failures cannot initiate an upload. Allow
+sufficient trusted temporary disk space for the configured object limit.
+
+Multipart initiation requests SSE-S3; both initiation and completion must
+confirm encryption. Part ETags are opaque completion tokens, not integrity
+proofs. On a failed part or completion, the adapter attempts to abort only
+the in-progress upload ID and preserves the original failure if cleanup also
+fails. Grant the publishing identity AbortMultipartUpload in addition to
+PutObject, and configure lifecycle cleanup for incomplete uploads left by
+crashes or failed aborts. If completion is ambiguous, independently verify
+any existing object before treating it as retained; do not delete it.
 
 Reads return closeable SDK-backed binary streams; listings consume all
 ListObjectsV2 pages, stripping the configured prefix. Missing keys map to
@@ -64,10 +79,10 @@ propagate. A bucket must exist and permit the required operations; a generic
 HEAD 404 may be ambiguous for a misconfigured bucket. Empty listings do not
 prove durable retention, and neither a size nor an ETag proves archive
 integrity. Continue independently verifying artifacts and manifests against
-retained pins. Cold-tier restores and multipart uploads are separate work.
+retained pins. Cold-tier restores are separate work.
 
 Offline SDK stub tests cover request parameters, conditional creation, streamed
-reads, truncated data, pagination, encryption, HTTPS enforcement, and error handling. No live bucket or
+reads, truncated data, pagination, encryption, HTTPS enforcement, multipart boundaries, bounded input, conditional completion, aborts, and error handling. No live bucket or
 credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
 
