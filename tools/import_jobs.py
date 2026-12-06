@@ -1,6 +1,8 @@
 """Persistent import job controls; workers stop at whole-object boundaries."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+import fcntl
 import json
 import re
 import sqlite3
@@ -161,12 +163,13 @@ class JobStore:
         with self.connection(write=True) as db:
             return self._recover(db, self.clock())
 
-    def claim(self):
+    def claim(self, *, recover=True):
         if not self.database.exists():
             return None
         with self.connection(write=True) as db:
             now = self.clock()
-            self._recover(db, now)
+            if recover:
+                self._recover(db, now)
             row = db.execute("SELECT * FROM import_jobs WHERE state = 'queued' ORDER BY id LIMIT 1").fetchone()
             if row is None:
                 return None
@@ -219,59 +222,91 @@ class JobStore:
             return {**self.public(row), "state": state, "next_object": cursor}
 
 
-def run_next(store, process_object, *, stop_requested=lambda: False):
-    """Process one FIFO job, renewing its lease during whole-object work."""
-    import fcntl
+MAX_WORKERS = 32
 
-    if stop_requested() or not store.database.exists():
-        return None
+
+@contextmanager
+def worker_lock(store):
     lock_path = store.database.with_name(store.database.name + ".worker.lock")
     with lock_path.open("a") as lock:
-        # Retain the host-level lock to protect filesystem operations. Lease
-        # tokens additionally fence durable checkpoints after expiry/reclaim.
+        # Never unlink the lock file: all workers must lock the same inode.
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def process_claimed(store, process_object, claimed, stop_requested):
+    """Renew this job's lease during whole-object work, including parallel jobs."""
+    job, objects = claimed
+    job_id, token = job["id"], job["lease_token"]
+    stop = threading.Event()
+    lost = threading.Event()
+
+    def heartbeat():
+        while not stop.wait(store.lease_seconds / 3):
+            try:
+                store.renew(job_id, token)
+            except (LeaseLost, OSError, sqlite3.Error):
+                lost.set()
+                return
+
+    def boundary(**kwargs):
+        if lost.is_set():
+            raise LeaseLost("Job lease renewal failed")
+        return store.boundary(job_id, token=token, **kwargs)
+
+    thread = threading.Thread(target=heartbeat, daemon=True)
+    thread.start()
+    try:
+        for obj in objects[job["next_object"]:]:
+            job = boundary(requeue=stop_requested())
+            if job["state"] != "running":
+                return job
+            try:
+                process_object(obj)
+            except Exception:
+                # Do not expose filesystem paths or remote error contents.
+                return boundary(failed=True)
+            job = boundary(completed=True, requeue=stop_requested())
+            if job["state"] != "running":
+                return job
+        return boundary()
+    finally:
+        stop.set()
+        thread.join()
+
+
+def run_next(store, process_object, *, stop_requested=lambda: False):
+    """Process one FIFO job with a single cooperating worker per database."""
+    if stop_requested() or not store.database.exists():
+        return None
+    with worker_lock(store):
         if stop_requested():
             return None
         claimed = store.claim()
         if claimed is None:
             return None
-        job, objects = claimed
-        job_id, token = job["id"], job["lease_token"]
-        stop = threading.Event()
-        lost = threading.Event()
+        return process_claimed(store, process_object, claimed, stop_requested)
 
-        def heartbeat():
-            while not stop.wait(store.lease_seconds / 3):
-                try:
-                    store.renew(job_id, token)
-                except (LeaseLost, OSError, sqlite3.Error):
-                    lost.set()
-                    return
 
-        def boundary(**kwargs):
-            if lost.is_set():
-                raise LeaseLost("Job lease renewal failed")
-            return store.boundary(job_id, token=token, **kwargs)
-
-        thread = threading.Thread(target=heartbeat, daemon=True)
-        thread.start()
-        try:
-            for obj in objects[job["next_object"]:]:
-                job = boundary(requeue=stop_requested())
-                if job["state"] != "running":
-                    return job
-                try:
-                    process_object(obj)
-                except Exception:
-                    # Do not expose filesystem paths or remote error contents.
-                    return boundary(failed=True)
-                job = boundary(completed=True, requeue=stop_requested())
-                if job["state"] != "running":
-                    return job
-            return boundary()
-        finally:
-            stop.set()
-            thread.join()
+def run_parallel(store, process_object, workers, *, stop_requested=lambda: False):
+    """Process up to workers distinct FIFO jobs under one coordinator lock."""
+    if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
+        raise ValueError("Invalid worker concurrency")
+    if stop_requested() or not store.database.exists():
+        return []
+    with worker_lock(store), ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = []
+        for index in range(workers):
+            if stop_requested():
+                break
+            claimed = store.claim(recover=(index == 0))
+            if claimed is None:
+                break
+            futures.append(pool.submit(process_claimed, store, process_object,
+                                       claimed, stop_requested))
+        # Wait for every claimed job before releasing the coordinator lock,
+        # even when a worker raises an infrastructure error.
+        return [future.result() for future in futures]
 
 
 def jobs_request(request, respond, database, resolve):

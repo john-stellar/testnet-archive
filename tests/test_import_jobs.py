@@ -128,6 +128,23 @@ class ImportJobsTest(unittest.TestCase):
             with self.assertRaises(LeaseLost):
                 self.store.boundary(job_id, token=claimed["lease_token"])
 
+    def test_parallel_claims_have_independent_leases(self):
+        first_id, second_id = self.enqueue(), self.enqueue()
+        first, _ = self.store.claim()
+        second, _ = self.store.claim(recover=False)
+        self.assertEqual((first["id"], second["id"]), (first_id, second_id))
+        self.assertNotEqual(first["lease_token"], second["lease_token"])
+        self.now += 20
+        self.store.renew(second_id, second["lease_token"])
+        self.now += 10
+        self.assertEqual(self.store.recover_abandoned(), 1)
+        self.assertEqual(self.store.get(first_id)["state"], "queued")
+        self.assertEqual(self.store.get(second_id)["state"], "running")
+        with self.assertRaises(LeaseLost):
+            self.store.boundary(first_id, token=first["lease_token"], completed=True)
+        self.store.boundary(second_id, token=second["lease_token"], completed=True)
+        self.assertEqual(self.store.get(second_id)["next_object"], 1)
+
     def test_requeue_releases_lease_immediately(self):
         job_id = self.enqueue()
         job, _ = self.store.claim()
