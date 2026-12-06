@@ -9,6 +9,8 @@ from database_pool import connect_utc
 import testnet_archive as archive
 import testnet_backref as backref
 from ledger_order import ledger_protocol_version
+from archive_statistics import (add_counts, initialize_statistics, ledger_counts,
+                                read_archive_statistics)
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
@@ -45,7 +47,7 @@ def initialize(connection):
             connection.execute(statement)
         # Existing installations predate the projected version. Lock before
         # backfilling from canonical XDR; never infer versions from dates.
-        connection.execute("LOCK TABLE ingested_ledgers IN ACCESS EXCLUSIVE MODE")
+        connection.execute("LOCK TABLE ingested_batches, ingested_ledgers IN ACCESS EXCLUSIVE MODE")
         connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
             protocol_version BIGINT CHECK (protocol_version BETWEEN 0 AND 4294967295)""")
         from stellar_sdk import xdr
@@ -65,6 +67,7 @@ def initialize(connection):
                 connection.execute("""UPDATE ingested_ledgers SET protocol_version = %s
                     WHERE reset_date = %s AND sequence = %s""", (version, reset, sequence))
         connection.execute("ALTER TABLE ingested_ledgers ALTER COLUMN protocol_version SET NOT NULL")
+        initialize_statistics(connection)
 
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
@@ -103,10 +106,10 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
         identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
         with connection.transaction():
             # Claim the immutable batch identity before writing ledger rows.
-            connection.execute(
+            inserted_batch = connection.execute(
                 """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
                    ON CONFLICT (reset_date, source_key) DO NOTHING""",
-                (reset, key, *identity))
+                (reset, key, *identity)).rowcount
             current = connection.execute(
                 """SELECT first_ledger, last_ledger, artifact_sha256, artifact_size
                    FROM ingested_batches WHERE reset_date = %s AND source_key = %s
@@ -114,25 +117,31 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
             if current != identity:
                 raise ValueError("Conflicting ingested batch identity")
 
+            delta = [inserted_batch, identity[3] * inserted_batch, 0, 0, 0, 0]
+
             def store(record):
                 arm = getattr(record, f"v{record.v}")
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()
                 version = ledger_protocol_version(record)
-                connection.execute(
+                inserted = connection.execute(
                     """INSERT INTO ingested_ledgers (reset_date, sequence, close_meta, protocol_version)
                        VALUES (%s, %s, %s, %s)
                        ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload, version))
+                    (reset, sequence, payload, version)).rowcount
                 saved = connection.execute(
                     """SELECT close_meta, protocol_version FROM ingested_ledgers
                        WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
                     (reset, sequence)).fetchone()
                 if saved is None or bytes(saved[0]) != payload or saved[1] != version:
                     raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+                if inserted:
+                    for i, value in enumerate(ledger_counts(record, len(payload)), 2):
+                        delta[i] += value
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
                                      on_record=store)
+            add_counts(connection, reset, delta)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
                 "ledger_count": last - first + 1}
@@ -140,13 +149,15 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--initialize", action="store_true")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--initialize", action="store_true")
+    actions.add_argument("--statistics", action="store_true")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
     args = parser.parse_args(argv)
-    if args.initialize:
+    if args.initialize or args.statistics:
         if args.artifact or args.manifest:
-            parser.error("Initialize separately from ingestion")
+            parser.error("Run initialization or statistics separately from ingestion")
     elif not args.artifact or not args.manifest:
         parser.error("Supply an artifact and manifest")
     import psycopg
@@ -156,6 +167,8 @@ def main(argv=None):
         with connect_utc() as connection:
             if args.initialize:
                 initialize(connection)
+            elif args.statistics:
+                print(json.dumps(read_archive_statistics(connection)))
             else:
                 print(json.dumps(ingest(connection, args.artifact, args.manifest)))
     except (OSError, ValueError, psycopg.Error):

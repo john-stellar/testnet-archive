@@ -36,3 +36,34 @@ object storage publication cannot join a PostgreSQL transaction. It does
 not assert consensus authenticity or independent digest pinning. The
 PostgreSQL CI service exercises real commits, rollback, overlap, and retries
 using synthetic XDR in an isolated database.
+
+## Incremental raw archive statistics
+
+Re-run initialization when upgrading a database, then read the committed
+reset-qualified totals without scanning source rows:
+
+```sh
+python tools/ledger_ingestion.py --initialize
+python tools/ledger_ingestion.py --statistics
+```
+
+The statistics table contains one row per ingested reset. A batch contributes
+its compressed artifact size once per distinct source key; overlapping batch
+objects still count separately. A ledger contributes its raw close-meta byte
+length, transaction processing count (including failures), and submitted
+operation count (including fee-bump inner operations) once per distinct
+reset and sequence. These are raw archive counts, not effective changes,
+normalized explorer rows, event coverage, or physical PostgreSQL disk usage.
+No homepage publication is implied. An empty initialized archive returns an
+empty list; an uninitialized database fails rather than reporting zero.
+
+The writer accumulates only successful new inserts and applies one additive
+upsert per batch in the same transaction; duplicate retries do not update the
+totals. PostgreSQL serializes concurrent increments on the reset row, and
+any late failure rolls back source rows and statistics together. Initialization
+creates and backfills the statistics table once under exclusive source-table
+locks; subsequent initialization does not rescan the ledger XDR for statistics.
+The backfill validates stored canonical records and projected protocol versions.
+The table is maintained by the ingestion command, not arbitrary manual SQL
+writes. If an operator repairs or deletes source rows directly, stop writers,
+drop the statistics table, and re-run initialization before serving statistics.
