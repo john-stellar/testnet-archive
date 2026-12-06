@@ -1,6 +1,8 @@
 """Exercise search index extraction against actual encoded ledger records."""
 
+import base64
 import importlib.util
+import json
 import struct
 import sys
 import tempfile
@@ -12,7 +14,7 @@ from stellar_sdk import xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
-from test_ledger_header_hash import ENTRY, meta_record
+from test_ledger_header_hash import ENTRY, HEADER, meta_record
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -43,6 +45,11 @@ class SearchIndexTest(unittest.TestCase):
                            check=True, capture_output=True)
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
+            for item, expected in zip(result["ledgers"], [record(2), ledger.to_xdr_bytes()]):
+                original = xdr.LedgerCloseMeta.from_xdr_bytes(expected).v0.ledger_header.header
+                header = item.pop("ledger_header")
+                self.assertEqual(base64.b64decode(header["xdr"], validate=True), original.to_xdr_bytes())
+                self.assertEqual(json.loads(header["decoded"])["ledger_seq"]["uint32"], str(item["sequence"]))
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "transaction_hashes": [], "account_addresses": [],
@@ -61,6 +68,11 @@ class SearchIndexTest(unittest.TestCase):
                 ledger = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
+                self.assertEqual(base64.b64decode(entry["ledger_header"]["xdr"], validate=True), HEADER)
+                decoded = json.loads(entry["ledger_header"]["decoded"])
+                self.assertEqual(decoded["ledger_seq"]["uint32"], "42")
+                self.assertEqual(decoded["previous_ledger_hash"]["hash"], "11" * 32)
+                self.assertEqual(search_index.decoded_header_value(2**64 - 1), "18446744073709551615")
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["transaction_hashes"], [])

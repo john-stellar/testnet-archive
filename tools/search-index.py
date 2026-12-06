@@ -2,6 +2,8 @@
 """Export a searchable index of one byte-checked, sequence-checked Galexie batch."""
 
 import argparse
+import base64
+from enum import Enum
 import datetime as dt
 import json
 from pathlib import Path
@@ -54,6 +56,21 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def decoded_header_value(value):
+    """Render every decoded SDK field without rounding XDR integers."""
+    if isinstance(value, Enum):
+        return value.name
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, bytes):
+        return value.hex()
+    if isinstance(value, (list, tuple)):
+        return [decoded_header_value(item) for item in value]
+    return {key: decoded_header_value(item) for key, item in vars(value).items()}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -61,6 +78,10 @@ def ledger_entry(record):
     header = arm.ledger_header.header
     return {
         "sequence": header.ledger_seq.uint32,
+        "ledger_header": {
+            "decoded": json.dumps(decoded_header_value(header), indent=2),
+            "xdr": base64.b64encode(header.to_xdr_bytes()).decode("ascii"),
+        },
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         **ledger_addresses(record),

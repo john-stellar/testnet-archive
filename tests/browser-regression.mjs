@@ -302,3 +302,24 @@ test("ledger details display complete header commitments and identify legacy omi
     await checkCommitments(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
 });
+
+test("ledger header XDR and decoded JSON are visible, wrapped, and source-specific", async () => {
+  const decoded = JSON.stringify({ledger_seq:{uint32:"3"}, hash:"a".repeat(64), text:"<img src=x>"}, null, 2);
+  const xdr = Buffer.alloc(320).toString("base64");
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/header",
+    ledgers:[{sequence:3, transaction_hashes:[], ledger_header:{decoded, xdr}}]};
+  const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:3, transaction_hashes:[]}]};
+  const files = [index, legacy].map((data, i) => ({name:i + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))}));
+  await withPage(async page => {
+    await open(page, "ledger.html#reset=2025-06-18&ledger=3");
+    await page.locator("#ledger-indexes").setInputFiles(files);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.deepEqual(await page.locator("#ledger-observations pre").allTextContents(), [decoded, xdr]);
+    assert.equal(await page.locator("#ledger-observations img").count(), 0);
+    assert.match(await page.locator("#ledger-observations section").nth(1).textContent(), /Unavailable in this index/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});

@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {appendLedgerHeader} from "./ledger-header-display.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -27,6 +28,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      ledgerHeader: ledger.ledger_header ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
       txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null
     });
@@ -120,6 +122,7 @@ export function createRecordNavigator(output, getIndexes) {
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
       if (record.hash === null) {
+        appendLedgerHeader(group, observation.ledgerHeader);
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
           group.append(element("h3", "Transactions in this ledger"));

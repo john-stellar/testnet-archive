@@ -2,6 +2,7 @@ import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, ledgerCommitmentDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+import {appendLedgerHeader} from "./ledger-header-display.mjs";
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -66,7 +67,9 @@ function render() {
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
-    section.append(metadata, element("h3", "Transaction hashes"));
+    section.append(metadata);
+    appendLedgerHeader(section, observation.ledgerHeader);
+    section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));
     } else {
