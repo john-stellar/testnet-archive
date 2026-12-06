@@ -58,6 +58,7 @@ class SearchIndexTest(unittest.TestCase):
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
                  "transaction_contract_deployments": {digest.hex(): []},
+                 "transaction_contract_storage": {digest.hex(): []},
                  "transaction_diagnostic_availability": {digest.hex(): {"state": "unsupported", "count": None}},
                  "transaction_state_changes": {digest.hex(): {"count": 0, "rows": []}},
                  "transaction_xdr": {digest.hex(): {"envelope_xdr": None,

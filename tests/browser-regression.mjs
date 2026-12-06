@@ -1013,7 +1013,11 @@ test("contract activity displays recorded event topics and data without live req
           {xdr_hex:"0000000d00000200"+"ab".repeat(512)}],
         data:{xdr_hex:"000000030000002a"}
       }]},transaction_contract_diagnostics:{[hash]:[]},
-      transaction_diagnostic_availability:{[hash]:{state:"available",count:2}}}]};
+      transaction_diagnostic_availability:{[hash]:{state:"available",count:2}},
+      transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
+      transaction_contract_storage:{[hash]:[{address,scope:"operation",operation_index:0,
+        stream_index:1,change_index:0,change_type:1,durability:1,
+        key_xdr:"0000000300000063",value_xdr:"000000030000002a"}]}}]};
   await withPage(async page => {
     await open(page,"contracts.html");
     await page.locator("#contract-indexes").setInputFiles({
@@ -1025,6 +1029,7 @@ test("contract activity displays recorded event topics and data without live req
     assert.equal(await rows.count(),2);
     assert.equal(await rows.first().locator("td").last().textContent(),"—");
     assert.match(await rows.last().locator("td").last().textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
     assert.match(await rows.last().locator("td").last().textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
   });
 });
