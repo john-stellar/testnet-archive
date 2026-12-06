@@ -87,3 +87,42 @@ test("result controls open ledger, transaction, containing and adjacent ledgers 
   assert.equal(panel.hidden, true);
   assert.deepEqual(panel.children, []);
 });
+
+test("header commitments remain source-specific and legacy indexes remain readable", () => {
+  const set = "12".repeat(32), result = "34".repeat(32), zero = "00".repeat(32);
+  const index = batch(reset, "header", [[3, []]]);
+  Object.assign(index.ledgers[0], {tx_set_hash: set.toUpperCase(), tx_set_result_hash: result});
+  validateIndex(index);
+  const conflicting = batch(reset, "different", [[3, []]]);
+  Object.assign(conflicting.ledgers[0], {tx_set_hash: zero, tx_set_result_hash: zero});
+  validateIndex(conflicting);
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "elsewhere", [[3, []]]);
+  const selected = [index, conflicting, legacy, elsewhere];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.source, o.txSetHash, o.txSetResultHash]), [
+    ["header", set, result], ["different", zero, zero], ["legacy", null, null]
+  ]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.equal(details.length, 3);
+  for (const [i, expectedSet, expectedResult] of [
+    [0, set, result], [1, zero, zero],
+    [2, "Unavailable in this index — regenerate from XDR", "Unavailable in this index — regenerate from XDR"]
+  ]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.equal(pairs["Transaction-set hash"], expectedSet);
+    assert.equal(pairs["Transaction-result set hash"], expectedResult);
+  }
+  for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
+    for (const value of [null, 0, [], "a".repeat(63), "g".repeat(64), "a".repeat(65)]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger header hash/);
+    }
+  }
+});

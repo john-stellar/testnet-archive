@@ -58,8 +58,11 @@ def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
+    header = arm.ledger_header.header
     return {
-        "sequence": arm.ledger_header.header.ledger_seq.uint32,
+        "sequence": header.ledger_seq.uint32,
+        "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
+        "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing

@@ -206,3 +206,31 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     assert.equal(await next.isDisabled(), true);
   }, {width:375,height:800});
 });
+
+test("ledger details display complete header commitments and identify legacy omissions", async () => {
+  const set = "12".repeat(32), result = "34".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles([
+      fixture("current.json", index), fixture("legacy.json", legacy)
+    ]);
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button").click();
+    const details = page.locator('section[aria-labelledby="related-record-heading"] dl');
+    assert.equal(await details.count(), 2);
+    const observations = await details.allTextContents();
+    assert.ok(observations.some(text => text.includes("Transaction-set hash" + set) &&
+      text.includes("Transaction-result set hash" + result)));
+    assert.ok(observations.some(text => text.includes("Transaction-set hashUnavailable in this index") &&
+      text.includes("Transaction-result set hashUnavailable in this index")));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
