@@ -96,6 +96,25 @@ class TransactionTest(unittest.TestCase):
                 ingestion.ingest(self.db, *pair)
             self.assertEqual(snapshot(), before)
 
+    def test_extract_headers_from_ingested_reset_histories(self):
+        from hashlib import sha256
+        from ledger_headers import read_ledger_header
+        from test_ledger_header_hash import HEADER, meta_record
+
+        for reset, version, protocol in (("2025-06-18", 0, 22), ("2025-08-14", 2, 23)):
+            raw = struct.pack(">I", protocol) + HEADER[4:]
+            entry = sha256(raw).digest() + raw + bytes(4)
+            pair = self.batch(42, 42, [meta_record(version, entry)], reset)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            with self.db.transaction():
+                header = read_ledger_header(self.db, reset, 42)
+                self.assertEqual(header.header_xdr, raw)
+                self.assertEqual(header.ledger_hash, sha256(raw).digest())
+                self.assertEqual(header.ledger_version, protocol)
+                self.assertIsNone(read_ledger_header(self.db, reset, 43))
+        self.assertEqual(self.counts(), (2, 2))
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
@@ -259,6 +278,63 @@ class TransactionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "idle connection"):
                 ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (0, 0))
+
+
+
+class LedgerHeaderExtractionTest(unittest.TestCase):
+    def test_metadata_arms_and_exact_fields(self):
+        from stellar_sdk import xdr
+        from ledger_headers import LedgerHeader, extract_ledger_header
+        from test_ledger_header_hash import DIGEST, ENTRY, HEADER, meta_record
+
+        expected = LedgerHeader(42, DIGEST, bytes([17]) * 32, 1700000000, 23, HEADER)
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
+                self.assertEqual(extract_ledger_header(meta), expected)
+
+    def test_unsigned_boundaries_and_hash_mismatch(self):
+        from hashlib import sha256
+        from stellar_sdk import xdr
+        from ledger_headers import extract_ledger_header
+        from test_ledger_header_hash import HEADER, meta_record
+
+        # Hand-encode full uint64 time and uint32 version/sequence at their
+        # protocol offsets without using the extraction implementation.
+        raw = bytearray(HEADER)
+        struct.pack_into(">I", raw, 0, 2**32 - 1)
+        struct.pack_into(">Q", raw, 68, 2**64 - 1)
+        struct.pack_into(">I", raw, 148, 2**32 - 1)
+        raw = bytes(raw)
+        entry = sha256(raw).digest() + raw + bytes(4)
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(2, entry))
+        header = extract_ledger_header(meta)
+        self.assertEqual((header.close_time, header.ledger_version, header.ledger_sequence),
+                         (2**64 - 1, 2**32 - 1, 2**32 - 1))
+        self.assertEqual(header.header_xdr, raw)
+        meta.v2.ledger_header.hash = xdr.Hash(bytes(32))
+        with self.assertRaisesRegex(ValueError, "header hash mismatch"):
+            extract_ledger_header(meta)
+
+    def test_read_rejects_mismatched_or_malformed_storage(self):
+        from unittest.mock import Mock
+        from ledger_headers import read_ledger_header
+        from test_ledger_header_hash import ENTRY, meta_record
+
+        db = Mock()
+        payload = meta_record(1, ENTRY)
+        for row, sequence, error in (
+            ((payload, 23), 43, "sequence"),
+            ((payload, 24), 42, "protocol version"),
+            ((payload + bytes(4), 23), 42, "Invalid stored"),
+            ((payload[:-1], 23), 42, "Invalid stored"),
+        ):
+            with self.subTest(error=error):
+                db.execute.return_value.fetchone.return_value = row
+                with self.assertRaisesRegex(ValueError, error):
+                    read_ledger_header(db, "2025-06-18", sequence)
+        db.execute.return_value.fetchone.return_value = None
+        self.assertIsNone(read_ledger_header(db, "2025-06-18", 42))
 
 
 class SorobanIntegerTest(unittest.TestCase):
