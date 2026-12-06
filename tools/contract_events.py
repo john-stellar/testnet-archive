@@ -1,7 +1,6 @@
 """Project recorded contract-emitting events from transaction metadata."""
 
 from collections import Counter
-from hashlib import sha256
 
 from stellar_sdk import StrKey, xdr
 
@@ -9,11 +8,8 @@ from event_order import ordered_events
 
 
 def event_value(value):
-    raw = value.to_xdr_bytes()
-    if len(raw) <= 512:
-        return {"xdr_hex": raw.hex()}
-    return {"type": value.type.name, "xdr_bytes": len(raw),
-            "sha256": sha256(raw).hexdigest()}
+    # Preserve every original SCVal; the browser bounds its decoded preview.
+    return {"xdr_hex": value.to_xdr_bytes().hex()}
 
 
 def indexed_contract_events(arm):

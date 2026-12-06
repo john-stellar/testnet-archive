@@ -39,6 +39,7 @@ test("legacy metadata, empty vectors and bounded values remain distinct",()=>{
   const summary = contractEventSummary(activity(batch(repeated))[1]);
   assert.match(summary,/Showing 16 of 17 topics/);
   assert.match(summary,/oversized XDR: 520 bytes/);
+  assert.match(summary,/original value XDR unavailable in this event projection/);
   assert.match(summary,/Showing 16 of 17 events/);
 });
 
@@ -48,4 +49,19 @@ test("reject invalid event positions, diagnostic types, emitter addresses, and S
     assert.throws(()=>batch(events),/Invalid contract event/);
   }
   assert.throws(()=>batch([event],undefined,{transaction_hashes:[hash,hash]}),/Invalid contract event/);
+});
+
+test("retain complete large topic and data XDR without expanding the decoded preview",()=>{
+  const raw = "0000000d00000200" + "ab".repeat(512);
+  const data = "0000000e00000204" + "61626364".repeat(129);
+  const recorded = {...event,topics:[{xdr_hex:raw},{xdr_hex:raw}],data:{xdr_hex:data}};
+  const index = batch([recorded]);
+  const row = activity(index)[1];
+  assert.deepEqual(row.events[0],recorded);
+  assert.match(contractEventSummary(row),/Topic 0: Oversized XDR: 520 bytes; full original XDR retained in local index/);
+  assert.match(contractEventSummary(row),/Data: Oversized XDR: 524 bytes; full original XDR retained in local index/);
+  assert.ok(!contractEventSummary(row).includes(raw));
+  for (const bad of [raw+"00",raw.slice(0,-1)+"g",raw.toUpperCase(),raw+"\n"]) {
+    assert.throws(()=>batch([{...recorded,data:{xdr_hex:bad}}]),/Invalid contract event/);
+  }
 });

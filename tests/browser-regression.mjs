@@ -1009,7 +1009,8 @@ test("contract activity displays recorded event topics and data without live req
     source_uri:"archive",artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
       contract_addresses:[address],transaction_contract_events:{[hash]:[{
         address,event_index:0,type:1,source:"soroban",source_index:0,
-        operation_index:null,stage:null,topics:[{xdr_hex:"0000000f000000046d696e74"}],
+        operation_index:null,stage:null,topics:[{xdr_hex:"0000000f000000046d696e74"},
+          {xdr_hex:"0000000d00000200"+"ab".repeat(512)}],
         data:{xdr_hex:"000000030000002a"}
       }]}}]};
   await withPage(async page => {
@@ -1022,6 +1023,6 @@ test("contract activity displays recorded event topics and data without live req
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
     assert.equal(await rows.first().locator("td").last().textContent(),"—");
-    assert.match(await rows.last().locator("td").last().textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").last().textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
   });
 });
