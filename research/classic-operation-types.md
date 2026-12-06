@@ -14,8 +14,22 @@ PathPaymentStrictSend (12), claimable balances and sponsorship (14),
 clawback and trustline flags (17), and liquidity pool operations (18).
 Inflation is retained as a decodable submitted type even from protocol 12
 onward, when the operation was disabled. Soroban discriminants 24–26 are
-explicitly distinguished; future names remain visible without inventing
-a numeric discriminant. The original type is still used for filtering.
+explicitly distinguished. The original type is still used for filtering.
+
+When the installed SDK decodes an operation outside the catalog (codes
+0–26), the optional transaction_operation_raw map retains an aligned
+vector of nulls for recognized types and objects containing the signed
+integer type_code and full canonical operation_xdr (Base64). The raw
+representation includes the optional operation source and the entire body.
+The browser validates Base64 and the embedded discriminator, without
+interpreting the unknown union arm or claiming that it executed. Expand
+the operation’s protocol context to view the full bytes. Older indexes
+may omit this field. Known operations are not duplicated in the raw vector;
+the full submitted transaction envelope is already indexed separately.
+An SDK unable to decode a new XDR union arm cannot safely locate later
+operations in an unframed vector. Preserve the original archived export
+and regenerate the index with a compatible SDK rather than guessing
+operation boundaries or inventing a representation.
 
 The closing header can include a protocol upgrade applied after transaction
 execution. Introduction and retirement comparisons describe that recorded

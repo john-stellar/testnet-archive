@@ -8,6 +8,7 @@ import {transferSummary} from "./operation-transfers.mjs";
 import {configurationSummary} from "./operation-configuration.mjs";
 import {hostFunctionSummary} from "./operation-host-functions.mjs";
 import {claimableBalanceSummary} from "./operation-claimable-balances.mjs";
+import {rawOperationDetails} from "./operation-raw.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
@@ -42,6 +43,23 @@ function renderPage() {
       const td = document.createElement("td");
       td.textContent = value;
       tr.append(td);
+    }
+    const raw = rawOperationDetails(row.type, row.rawOperation);
+    if (raw) {
+      const context = tr.cells[8];
+      if (raw.xdr === null) {
+        const missing = document.createElement("p");
+        missing.textContent = raw.label;
+        context.append(missing);
+      } else {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = raw.label;
+        const code = document.createElement("code");
+        code.textContent = raw.xdr;
+        details.append(summary, code);
+        context.append(details);
+      }
     }
     const configurationCell = document.createElement("td");
     configurationCell.textContent = configurationSummary(row.type, row.configuration);
