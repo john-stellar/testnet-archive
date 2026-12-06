@@ -179,6 +179,79 @@ class PostgresMigrationTest(unittest.TestCase):
             "WHERE source = 'source-a' ORDER BY reset_date"
         ).fetchall(), [(True,), (True,)])
 
+    def test_archival_objects_and_provenance_upgrade(self):
+        import psycopg
+
+        # Existing physical storage records must survive the forward migration.
+        self.assertEqual(migrate(self.connection, self.directory), [1])
+        self.connection.execute(
+            "INSERT INTO archive_storage_objects "
+            "(endpoint, bucket, object_key, archive_key, size_bytes) "
+            "VALUES ('https://example.test', 'bucket', 'prefix/key', 'legacy/key', 7)")
+        versions = [item.version for item in load_migrations()]
+        self.assertEqual(migrate(self.connection), versions[1:])
+        self.assertEqual(migrate(self.connection), [])
+        self.assertEqual(self.connection.execute(
+            "SELECT archive_key, size_bytes FROM archive_storage_objects"
+        ).fetchall(), [("legacy/key", 7)])
+
+        relative = "FFFFFFFF--0-15/FFFFFFFD--2-3.xdr.zst"
+        digest, network = "a" * 64, "b" * 64
+        first, second = "2026-08-14/" + relative, "2026-11-13/" + relative
+        insert_object = (
+            "INSERT INTO archival_objects "
+            "(archive_key, reset_date, relative_key, first_ledger, last_ledger, "
+            "artifact_sha256, size_bytes, network_id, compression) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        )
+        for key in (first, second):
+            self.connection.execute(insert_object,
+                (key, key[:10], relative, 2, 3, digest, 7, network, "zstd"))
+
+        insert_provenance = (
+            "INSERT INTO archive_object_provenance "
+            "(manifest_sha256, archive_key, artifact_sha256, source_uri, "
+            "captured_at, manifest_schema, verification_scope) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+        )
+        def capture(manifest, key=first, artifact=digest):
+            self.connection.execute(insert_provenance, (
+                manifest, key, artifact,
+                "s3://aws-public-blockchain/v1.1/stellar/ledgers/testnet/" + key,
+                "2026-12-01T00:00:00Z", "stellar-testnet-backref-v1",
+                "local byte integrity only; NOT consensus authenticity"))
+
+        capture("c" * 64)
+        capture("d" * 64)
+        capture("e" * 64, second)
+        self.assertEqual(self.connection.execute(
+            "SELECT archive_key, count(*) FROM archive_object_provenance "
+            "GROUP BY archive_key ORDER BY archive_key"
+        ).fetchall(), [(first, 2), (second, 1)])
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            capture("c" * 64, second)
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            capture("f" * 64, first, "0" * 64)
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            capture("f" * 64, "missing/" + relative)
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            self.connection.execute("DELETE FROM archival_objects WHERE archive_key = %s", (first,))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.connection.execute(insert_object,
+                (first, first[:10], relative, 2, 3, "0" * 64, 7, network, "zstd"))
+        for bad in (
+            (first, "2026-09-01", relative, 2, 3, digest, 7, network, "zstd"),
+            ("2026-09-01/" + relative, "2026-09-01", relative, 3, 2, digest, 7, network, "zstd"),
+            ("2026-09-01/" + relative, "2026-09-01", relative, 2, 3, "bad", 7, network, "zstd"),
+            ("2026-09-01/" + relative, "2026-09-01", relative, 2, 3, digest, 0, network, "zstd"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(psycopg.errors.CheckViolation):
+                self.connection.execute(insert_object, bad)
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archival_objects").fetchone(), (2,))
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archive_object_provenance").fetchone(), (3,))
+
     def install_operation_schema(self):
         self.assertEqual(migrate(self.connection, self.directory), [1])
         for path in MIGRATION_DIRECTORY.glob("*.sql"):
