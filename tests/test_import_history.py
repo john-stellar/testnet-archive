@@ -9,7 +9,7 @@ from unittest.mock import patch
 from test_admin_auth import DIGEST, TOKEN, admin_auth, request
 from test_bulk_download import bulk, Source, RESET, KEYS
 from import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, ImportHistory, search_history
-from import_jobs import JobStore, JOBS_ENV, run_next
+from import_jobs import FAILED_BATCH_ROUTE, JobStore, JOBS_ENV, run_next
 
 
 class ImportHistoryTest(unittest.TestCase):
@@ -101,5 +101,49 @@ class ImportHistoryTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in page("before=" + str(cursor))["jobs"]], [second, first])
         self.assertEqual(request(app, PATH_INFO=QUEUE_HISTORY_ROUTE)["status"], "401 Unauthorized")
         self.assertEqual(request(app, **auth, QUERY_STRING="status=interrupted")["status"], "400 Bad Request")
+        self.assertEqual(request(app, **auth, REQUEST_METHOD="POST")["status"], "405 Method Not Allowed")
+        self.assertEqual(store.database.read_bytes(), before)
+
+    def test_failed_batch_queue_is_private_durable_and_paginated(self):
+        self.settings[JOBS_ENV] = self.root / "jobs.sqlite3"
+        store = JobStore(self.settings[JOBS_ENV])
+        first = {"reset_date": RESET, "object_key": "first"}
+        failed = {"reset_date": RESET, "object_key": "failed", "first_ledger": 64,
+                  "last_ledger": 127, "size_bytes": 42, "private": "not returned"}
+        last = {"reset_date": RESET, "object_key": "unattempted"}
+        plan = {"scan_id": 42, "objects": [first, failed, last]}
+        job = store.enqueue(plan)["id"]
+
+        def collect(obj):
+            if obj == failed:
+                raise OSError("private failure details")
+
+        self.assertEqual(run_next(store, collect)["state"], "failed")
+        other = store.enqueue({"scan_id": 43, "objects": [failed]})["id"]
+        self.assertEqual(run_next(store, collect)["state"], "failed")
+        store.enqueue(plan)
+        before = store.database.read_bytes()
+        app = admin_auth.create_app(self.settings)
+        auth = {"HTTP_AUTHORIZATION": "Bearer " + TOKEN, "PATH_INFO": FAILED_BATCH_ROUTE}
+
+        def page(query=""):
+            response = request(app, **auth, QUERY_STRING=query)
+            self.assertEqual(response["status"], "200 OK")
+            self.assertEqual(response["headers"]["Cache-Control"], "no-store")
+            self.assertNotIn(b"private", response["body"])
+            return json.loads(response["body"])
+
+        newest = page("limit=1")
+        self.assertEqual(newest["batches"][0]["job_id"], other)
+        previous = page("before=" + str(newest["next_before"]))
+        self.assertEqual(previous["batches"], [{
+            "job_id": job, "scan_id": 42, "object_index": 1,
+            "batch": {key: value for key, value in failed.items() if key != "private"},
+        }])
+        self.assertIsNone(previous["next_before"])
+        self.assertEqual(len(page("q=failed")["batches"]), 2)
+        self.assertEqual(page("q=unattempted")["batches"], [])
+        self.assertEqual(request(app, PATH_INFO=FAILED_BATCH_ROUTE)["status"], "401 Unauthorized")
+        self.assertEqual(request(app, **auth, QUERY_STRING="limit=0")["status"], "400 Bad Request")
         self.assertEqual(request(app, **auth, REQUEST_METHOD="POST")["status"], "405 Method Not Allowed")
         self.assertEqual(store.database.read_bytes(), before)

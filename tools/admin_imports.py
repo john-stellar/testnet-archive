@@ -107,6 +107,8 @@ def imports_dashboard(start_response, database, imported_coverage=None, progress
         + '<section><h2>Import job history</h2><p><a href="/admin/imports/history/queued">Queued job history (JSON)</a> · '
         + '<a href="/admin/imports/history">Bulk collector history (JSON)</a></p>'
         + '<p>Search by job ID or reset using q; filter by status and page using before.</p></section>'
+        + '<section><h2>Failed batch queue</h2><p><a href="/admin/imports/failed-batches">Inspect failed batches (JSON)</a></p>'
+        + '<p>Only the batch at each terminal failed job checkpoint is listed; later unattempted batches are excluded.</p></section>'
         '</main></body></html>'
     ).encode("utf-8")
     start_response(status, [

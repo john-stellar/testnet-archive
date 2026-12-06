@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {ledgerDetailHref} from "./ledger-reference.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -25,7 +26,9 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
-      source: index.source_uri, digest: index.artifact_sha256, hashes
+      source: index.source_uri, digest: index.artifact_sha256, hashes,
+      txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
+      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null
     });
   }
   return {
@@ -33,6 +36,14 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     previous: observations.length && previous ? sequence - 1 : null,
     next: observations.length && next ? sequence + 1 : null
   };
+}
+
+export function ledgerCommitmentDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Transaction-set hash", observation.txSetHash ?? unavailable],
+    ["Transaction-result set hash", observation.txSetResultHash ?? unavailable]
+  ];
 }
 
 // Navigation stays in the current page so selected files do not need to be
@@ -85,6 +96,9 @@ export function createRecordNavigator(output, getIndexes) {
     if (record.observations.length) {
       if (record.hash !== null) actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
       else {
+        const detail = element("a", "Open ledger detail page");
+        detail.href = ledgerDetailHref(reset, sequence);
+        actions.append(detail);
         if (record.previous !== null) actions.append(recordButton(reset, record.previous, null, "Previous ledger " + record.previous));
         if (record.next !== null) actions.append(recordButton(reset, record.next, null, "Next ledger " + record.next));
       }
@@ -101,7 +115,8 @@ export function createRecordNavigator(output, getIndexes) {
       for (const [label, value] of [
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
-        ["Transaction count", observation.hashes.length]
+        ["Transaction count", observation.hashes.length],
+        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
       if (record.hash === null) {

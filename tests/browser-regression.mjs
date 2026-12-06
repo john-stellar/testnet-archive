@@ -162,3 +162,143 @@ test("global search hands off every identifier and finds reset-qualified local m
     }
   }, {width:375,height:800});
 });
+
+test("historical ledger browsing paginates selected indexes and preserves reset-qualified navigation", async () => {
+  const fixture = (reset, first, last) => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[]}))}))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    const files = page.locator("#indexes");
+    const browse = page.getByRole("button", {name:"Browse historical ledgers"});
+    const previous = page.getByRole("button", {name:"Previous page"});
+    const next = page.getByRole("button", {name:"Next page"});
+    const rows = page.locator("#search-rows tr");
+    await files.setInputFiles([fixture("2025-06-18", 2, 5), fixture("2025-12-18", 2, 52)]);
+    await browse.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 50);
+    assert.match(await rows.first().textContent(), /2025-12-18/);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    assert.equal(await previous.isDisabled(), true);
+    await next.click();
+    assert.equal(await rows.count(), 5);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "2");
+    assert.match(await rows.last().textContent(), /2025-06-18/);
+    assert.equal(await next.isDisabled(), true);
+    assert.match(await page.locator("#search-status").textContent(), /End of selected history/);
+    await rows.last().getByRole("button").click();
+    assert.match(await page.locator("#related-record-heading").textContent(), /Ledger 2 · Reset 2025-06-18/);
+    await previous.click();
+    assert.equal(await rows.count(), 50);
+    assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    await page.locator("#query").fill("2");
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 2);
+    assert.equal(await next.isVisible(), false);
+    await files.setInputFiles(fixture("2025-06-18", 2, 2));
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+    await browse.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    assert.equal(await next.isDisabled(), true);
+  }, {width:375,height:800});
+});
+
+test("individual ledger detail links reopen a reset-qualified ledger without uploading indexes", async () => {
+  const hash = "ab".repeat(32);
+  const fixture = (reset, source, ledgers) => ({name:source + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
+      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes}))}))});
+  const files = [fixture("2025-06-18", "first", [[2, []], [3, [hash]]]),
+    fixture("2025-06-18", "overlap", [[3, []]]),
+    fixture("2025-12-18", "other-reset", [[3, []], [4, []]])];
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#query").fill("3");
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:"3 in reset 2025-06-18"}).click();
+    const detailLink = page.getByRole("link", {name:"Open ledger detail page"});
+    assert.equal(await detailLink.getAttribute("href"), "ledger.html#reset=2025-06-18&ledger=3");
+    await Promise.all([
+      page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
+      detailLink.click()
+    ]);
+    const title = page.getByRole("heading", {level:1});
+    assert.equal(await title.textContent(), "Ledger 3 · Reset 2025-06-18");
+    assert.match(await page.locator("#ledger-status").textContent(), /Select local/);
+    const input = page.locator("#ledger-indexes");
+    const load = page.getByRole("button", {name:"Load ledger details"});
+    await input.setInputFiles(files);
+    await load.click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    const observations = page.locator("#ledger-observations");
+    assert.equal(await observations.locator("section").count(), 2);
+    assert.match(await observations.textContent(), new RegExp(hash));
+    assert.doesNotMatch(await observations.textContent(), /other-reset/);
+    assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
+    await page.getByRole("link", {name:"Previous ledger 2"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 2"));
+    assert.equal(await observations.locator("section").count(), 1);
+    assert.match(await observations.textContent(), /No transactions/);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-observations").children.length === 2);
+    await input.setInputFiles(files[2]);
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    await load.click();
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1"; });
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("Invalid"));
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+  }, {width:375,height:800});
+});
+
+test("ledger details display complete header commitments and identify legacy omissions", async () => {
+  const set = "12".repeat(32), result = "34".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles([
+      fixture("current.json", index), fixture("legacy.json", legacy)
+    ]);
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button").click();
+    async function checkCommitments(details) {
+      assert.equal(await details.count(), 2);
+      const observations = await details.allTextContents();
+      assert.ok(observations.some(text => text.includes("Transaction-set hash" + set) &&
+        text.includes("Transaction-result set hash" + result)));
+      assert.ok(observations.some(text => text.includes("Transaction-set hashUnavailable in this index") &&
+        text.includes("Transaction-result set hashUnavailable in this index")));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
+    await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.locator("#ledger-indexes").setInputFiles([
+      fixture("current.json", index), fixture("legacy.json", legacy)
+    ]);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    await checkCommitments(page.locator("#ledger-observations dl"));
+    const reference = await page.evaluate(() => location.hash);
+    await page.getByRole("link", {name:"Skip to main content"}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "main-content");
+    assert.equal(await page.evaluate(() => location.hash), reference);
+    assert.equal(await page.locator("#ledger-detail").isVisible(), true);
+    await checkCommitments(page.locator("#ledger-observations dl"));
+  }, {width:375,height:800});
+});

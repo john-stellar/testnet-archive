@@ -8,9 +8,11 @@ opener or a page loader. Complete reports fail closed if any page fails.
 import datetime as dt
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+import errno
 import http.client
 import random
 import re
+import socket
 import ssl
 import time
 import urllib.error
@@ -91,37 +93,52 @@ def retry_after_seconds(value, now):
         return None
 
 
+class InterruptedDownload(ValueError):
+    """A short response can be retried from byte zero."""
+
+
+def is_transient_failure(exc):
+    """Retry only recognized transport interruptions, never validation errors.
+
+    Unknown failures are not safe to retry automatically. In particular,
+    urllib can wrap permanent DNS, TLS, or configuration errors in URLError.
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in RETRY_CODES
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    if isinstance(exc, ssl.SSLError):
+        return False
+    if isinstance(exc, socket.gaierror):
+        return exc.errno == socket.EAI_AGAIN
+    if isinstance(exc, (TimeoutError, ConnectionError, http.client.IncompleteRead,
+                        http.client.RemoteDisconnected, InterruptedDownload)):
+        return True
+    return isinstance(exc, OSError) and exc.errno in {
+        errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT,
+    }
+
+
 def retry(operation, attempts=3, sleep=time.sleep, *, clock=time.time):
     if type(attempts) is not int or not 1 <= attempts <= 8:
         raise ValueError("attempts must be between 1 and 8")
     for attempt in range(attempts):
         try:
             return operation()
-        except urllib.error.HTTPError as exc:
-            transient = exc.code in RETRY_CODES
-            retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
-            exc.close()
+        except Exception as exc:
+            transient = is_transient_failure(exc)
+            delay = None
+            if isinstance(exc, urllib.error.HTTPError):
+                retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
+                exc.close()
+                if transient:
+                    delay = retry_after_seconds(retry_after, clock())
             if not transient or attempt + 1 == attempts:
                 raise
-            delay = retry_after_seconds(retry_after, clock())
-            # Fail visibly rather than hammering a rate-limited source or
-            # sleeping indefinitely when the server asks for a long delay.
+            # Never retry before the server's requested delay.
             if delay is not None and delay > MAX_RETRY_DELAY:
                 raise
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, ssl.SSLError) or attempt + 1 == attempts:
-                raise
-            delay = None
-        except (TimeoutError, ConnectionError, http.client.IncompleteRead,
-                http.client.RemoteDisconnected, InterruptedDownload):
-            if attempt + 1 == attempts:
-                raise
-            delay = None
         sleep(delay if delay is not None else min(2**attempt + random.random(), 30))
-
-
-class InterruptedDownload(ValueError):
-    """A short response can be retried from byte zero."""
 
 
 LISTED_METADATA = {

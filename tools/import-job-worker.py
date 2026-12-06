@@ -14,13 +14,16 @@ import testnet_archive as archive
 from collection_ingestion import collect_object
 from import_jobs import (DEFAULT_LEASE_SECONDS, JobStore, MAX_WORKERS,
                          configure_processing_logs, run_next, run_parallel)
+from job_resource_limits import ResourceLimits, run_bounded_object
 from worker_health import run_with_health
 from worker_registry import WorkerSession
 
 
-def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False, resume=False):
+def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False, resume=False, opener=None):
     """Coordinate publication with scheduled collection and full archive audits."""
     options = {"reuse_existing": True} if resume else {}
+    if opener is not None:
+        options["opener"] = opener
     root.mkdir(parents=True, exist_ok=True)
     with (root / ".scheduled.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_SH if parallel else fcntl.LOCK_EX)
@@ -58,13 +61,15 @@ class StopFlag:
             time.sleep(min(remaining, 1))
 
 
-def serve(store, process_object, stop, poll_seconds, report, *, workers=1, resume_object=None):
+def serve(store, process_object, stop, poll_seconds, report, *, workers=1, resume_object=None, job_processor=None):
     """Drain available work; wait interruptibly when idle.
 
     Job failures are terminal queue records, not daemon failures. Errors
     accessing the queue or acquiring its lock propagate to the supervisor.
     """
     options = {"resume_object": resume_object} if resume_object is not None else {}
+    if job_processor is not None:
+        options["job_processor"] = job_processor
     while not stop.is_set():
         if workers == 1:
             result = run_next(store, process_object, stop_requested=stop.is_set, **options)
@@ -90,6 +95,11 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=1,
                         help="Maximum simultaneous jobs in continuous mode (1-32)")
     parser.add_argument("--heartbeat-seconds", type=int, default=10)
+    defaults = ResourceLimits()
+    parser.add_argument("--job-memory-bytes", type=int, default=defaults.memory_bytes)
+    parser.add_argument("--job-disk-bytes", type=int, default=defaults.disk_bytes)
+    parser.add_argument("--job-network-bytes", type=int, default=defaults.network_bytes)
+    parser.add_argument("--job-runtime-seconds", type=int, default=defaults.runtime_seconds)
     args = parser.parse_args(argv)
     if not 1 <= args.heartbeat_seconds <= 300:
         parser.error("Heartbeat interval must be between 1 and 300 seconds")
@@ -99,6 +109,11 @@ def main(argv=None):
         parser.error("Poll interval must be between 1 and 300 seconds")
     if args.max_bytes <= 0 or args.max_decoded_bytes < 12:
         parser.error("Invalid object size limits")
+    try:
+        limits = ResourceLimits(args.job_memory_bytes, args.job_disk_bytes,
+                                args.job_network_bytes, args.job_runtime_seconds)
+    except ValueError as exc:
+        parser.error(str(exc))
     root = args.archive.resolve()
     if not 1 <= args.lease_seconds <= 86400:
         parser.error("Lease duration must be between 1 and 86400 seconds")
@@ -116,6 +131,11 @@ def main(argv=None):
         collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes,
                        parallel=args.workers != 1, resume=True)
 
+    def bounded(job_id, token, obj, retry):
+        run_bounded_object(store, job_id, token, root, obj, args.max_bytes,
+                           args.max_decoded_bytes, limits, parallel=args.workers != 1,
+                           resume=retry)
+
     try:
         if args.continuous:
             stop = StopFlag()
@@ -128,7 +148,7 @@ def main(argv=None):
             try:
                 with WorkerSession(store, args.heartbeat_seconds) as session:
                     stop.heartbeat = session
-                    options = {"resume_object": resume}
+                    options = {"resume_object": resume, "job_processor": bounded}
                     if args.workers != 1:
                         options["workers"] = args.workers
                     run_with_health(lambda: serve(
@@ -140,7 +160,7 @@ def main(argv=None):
             return 0
         with WorkerSession(store, args.heartbeat_seconds) as session:
             result = run_next(store, process, stop_requested=lambda: session.failed,
-                              resume_object=resume)
+                              resume_object=resume, job_processor=bounded)
     except (OSError, ValueError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Import worker unavailable or already running\n")
     print(json.dumps(result))
