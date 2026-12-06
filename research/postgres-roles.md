@@ -44,9 +44,9 @@ with the indicated names (no passwords in SQL or Git):
 GRANT archive_api TO archive_api_login;
 GRANT archive_ingestion TO archive_ingestion_login;
 GRANT archive_admin TO archive_admin_login;
-GRANT archive_migration TO archive_migration_login;
-GRANT CONNECT ON DATABASE archive TO archive_migration_login;
 ALTER ROLE archive_migration_login NOINHERIT;
+GRANT archive_migration TO archive_migration_login WITH INHERIT FALSE;
+GRANT CONNECT ON DATABASE archive TO archive_migration_login;
 ```
 
 Runtime logins must inherit only their designated role, never own the
