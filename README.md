@@ -83,6 +83,8 @@ Open the browser workspace's search page and select the generated JSON indexes. 
 
 The exporter checks the artifact against its manifest and decodes all records in sequence before emitting an index. The browser validates the index format, but does not independently authenticate its contents. A missing result means only that the loaded indexes do not contain a match. Indexes stay local, and no live RPC or network request is made. Select up to 100 indexes of 32 MiB each and 128 MiB total; split the selection for larger archives. Do not commit generated indexes or backups.
 
+To reconstruct all portable search records after index loss, use the offline [pinned search rebuild](research/search-rebuild.md).
+
 ### Permanent historical download references
 
 Open [Historical data downloads](web/downloads.html) from the browser workspace. Enter the reset date and exact relative Galexie key from the inventory or a saved manifest. The page generates a shareable, reset-qualified `downloads.html?reset=...&key=...` reference and the direct anonymous HTTPS URL for the original compressed object. Keep the full key (including partition, case, and suffix); ledger numbers alone are ambiguous across resets.
