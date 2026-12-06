@@ -24,15 +24,16 @@ function valueText(value) {
 }
 
 export function validateContractEvents(ledger, validAddress) {
-  if (!Object.hasOwn(ledger,"transaction_contract_events")) return;
   const map = ledger.transaction_contract_events;
-  if (!object(map)) invalid();
+  const diagnostics = ledger.transaction_contract_diagnostics;
+  if (Object.hasOwn(ledger,"transaction_contract_events") && !object(map)) invalid();
+  if (Object.hasOwn(ledger,"transaction_contract_diagnostics") && !object(diagnostics)) invalid();
   const counts = new Map(), addresses = new Set(ledger.contract_addresses ?? []);
   for (const hash of ledger.transaction_hashes) {
     const key = hash.toLowerCase();
     counts.set(key,(counts.get(key) ?? 0) + 1);
   }
-  for (const [hash,events] of Object.entries(map)) {
+  for (const [hash,events] of Object.entries(map ?? {})) {
     if (counts.get(hash) !== 1 || !Array.isArray(events)) invalid();
     let previous = -1;
     for (const event of events) {
@@ -51,6 +52,20 @@ export function validateContractEvents(ledger, validAddress) {
       valueText(event.data);
     }
   }
+  for (const [hash,events] of Object.entries(diagnostics ?? {})) {
+    if (counts.get(hash) !== 1 || !Array.isArray(events)) invalid();
+    let previous = -1;
+    for (const event of events) {
+      if (!object(event) || typeof event.address !== "string" || !event.address.startsWith("C") ||
+          !validAddress(event.address) || !addresses.has(event.address) ||
+          !position(event.diagnostic_index) || event.diagnostic_index <= previous ||
+          ![0,1,2].includes(event.type) || typeof event.in_successful_contract_call !== "boolean" ||
+          !Array.isArray(event.topics)) invalid();
+      previous = event.diagnostic_index;
+      for (const topic of event.topics) valueText(topic);
+      valueText(event.data);
+    }
+  }
 }
 
 export function contractEvents(ledger, hash, address) {
@@ -58,20 +73,43 @@ export function contractEvents(ledger, hash, address) {
   return Array.isArray(events) ? events.filter(event => event.address === address) : null;
 }
 
+export function contractDiagnostics(ledger, hash, address) {
+  const events = ledger.transaction_contract_diagnostics?.[hash];
+  return Array.isArray(events) ? events.filter(event => event.address === address) : null;
+}
+
+function payloadText(event) {
+  const topics = event.topics.slice(0,16).map((topic,i) => "Topic " + i + ": " + valueText(topic));
+  if (event.topics.length > 16) topics.push("Showing 16 of " + event.topics.length + " topics");
+  return (topics.join("; ") || "No topics") + "; Data: " + valueText(event.data);
+}
+
+function diagnosticSummary(events) {
+  if (events === null || events === undefined) return "Diagnostic metadata unavailable — regenerate from XDR";
+  if (!events.length) return "No recorded diagnostic observations from this contract";
+  const lines = events.slice(0,16).map(event =>
+    "Diagnostic " + event.diagnostic_index + " (embedded " + ["system","contract","diagnostic"][event.type] +
+    " event, successful contract call: " + (event.in_successful_contract_call ? "yes" : "no") +
+    "; not committed event evidence): " + payloadText(event));
+  if (events.length > 16) lines.push("Showing 16 of " + events.length + " diagnostics; consult local index/source XDR");
+  return lines.join(" | ");
+}
+
 export function contractEventSummary(row) {
   if (!row.hash) return "—";
-  if (row.events === null || row.events === undefined) return "Event metadata unavailable — regenerate from XDR";
-  if (!row.events.length) return "No recorded events from this contract";
+  return committedSummary(row.events) + " | " + diagnosticSummary(row.diagnostics);
+}
+
+function committedSummary(events) {
+  if (events === null || events === undefined) return "Event metadata unavailable — regenerate from XDR";
+  if (!events.length) return "No recorded events from this contract";
   // Keep the activity cell bounded; the local index retains every event and topic.
-  const lines = row.events.slice(0,16).map(event => {
+  const lines = events.slice(0,16).map(event => {
     const origin = event.source === "operation" ? "operation " + event.operation_index :
       event.source === "transaction" ? "transaction stage " + event.stage : "Soroban metadata";
-    const topics = event.topics.slice(0,16).map((topic,i) => "Topic " + i + ": " + valueText(topic));
-    if (event.topics.length > 16) topics.push("Showing 16 of " + event.topics.length + " topics");
     return "Event " + event.event_index + " (" + (event.type === 0 ? "system" : "contract") +
-      ", " + origin + ", source index " + event.source_index + "): " +
-      (topics.join("; ") || "No topics") + "; Data: " + valueText(event.data);
+      ", " + origin + ", source index " + event.source_index + "): " + payloadText(event);
   });
-  if (row.events.length > 16) lines.push("Showing 16 of " + row.events.length + " events; consult local index/source XDR");
+  if (events.length > 16) lines.push("Showing 16 of " + events.length + " events; consult local index/source XDR");
   return lines.join(" | ");
 }

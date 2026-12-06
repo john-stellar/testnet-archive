@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from contract_events import indexed_contract_events
+from contract_events import indexed_contract_diagnostics, indexed_contract_events
 from test_event_order import diagnostic, v3, v4, vector, words
 
 ADDRESS = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
@@ -51,3 +51,29 @@ class ContractEventTest(unittest.TestCase):
                          {DIGEST.hex(): []})
         self.assertEqual(indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta),
                                                                                  processing(empty)])), {})
+
+    def test_diagnostic_stream_preserves_embedded_types_and_call_flags(self):
+        topic = words(15, 4) + b"mint"
+        data = words(3, 42)
+        raw = emitted(topic, data)
+        def typed(kind):
+            return raw[:40] + words(kind) + raw[44:]
+
+        observations = [words(0) + typed(1), diagnostic(7, True),
+                        words(1) + typed(0), words(0) + typed(2)]
+        for meta in (v3([typed(0), raw], observations),
+                     v4([[typed(0), raw]], [], observations)):
+            arm = SimpleNamespace(tx_processing=[processing(meta)])
+            committed = indexed_contract_events(arm)[DIGEST.hex()]
+            rows = indexed_contract_diagnostics(arm)[DIGEST.hex()]
+            self.assertEqual([row["type"] for row in committed], [0, 1])
+            self.assertEqual([row["diagnostic_index"] for row in rows], [0, 2, 3])
+            self.assertEqual([row["type"] for row in rows], [1, 0, 2])
+            self.assertEqual([row["in_successful_contract_call"] for row in rows],
+                             [False, True, False])
+            self.assertTrue(all(row["address"] == ADDRESS for row in rows))
+            self.assertTrue(all(row["data"] == {"xdr_hex": data.hex()} for row in rows))
+            self.assertEqual(indexed_contract_diagnostics(SimpleNamespace(
+                tx_processing=[processing(meta), processing(meta)])), {})
+        self.assertEqual(indexed_contract_diagnostics(SimpleNamespace(
+            tx_processing=[processing(v3([], []))])), {DIGEST.hex(): []})
