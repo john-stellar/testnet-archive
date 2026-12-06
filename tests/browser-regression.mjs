@@ -407,3 +407,32 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     await checkResources(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
 });
+
+test("transaction explorer displays success, failure, fee-bump codes and legacy omissions", async () => {
+  const hash = "ab".repeat(32);
+  const index = (source, value) => ({schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
+    ledgers:[{sequence:2, transaction_hashes:[hash], ...(value ? {transaction_results:{[hash]:value}} : {})}]});
+  const values = [{code:0,name:"txSUCCESS"},
+    {code:-13,name:"txFEE_BUMP_INNER_FAILED",inner:{code:-1,name:"txFAILED"}}, null];
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles(values.map((value, i) => ({
+      name:i + ".json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(index(String(i), value)))
+    })));
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows").getByRole("button", {name:new RegExp("^" + hash)}).first().click();
+    const observations = await page.locator('section[aria-labelledby="related-record-heading"] dl').allTextContents();
+    assert.equal(observations.length, 3);
+    assert.ok(observations.some(text => text.includes("Transaction statusSuccess") &&
+      text.includes("Transaction result codetxSUCCESS (0)")));
+    assert.ok(observations.some(text => text.includes("Transaction statusFailure") &&
+      text.includes("Transaction result codetxFEE_BUMP_INNER_FAILED (-13)") &&
+      text.includes("Fee-bump inner result codetxFAILED (-1)")));
+    assert.ok(observations.some(text => text.includes("Transaction statusUnavailable in this index") &&
+      text.includes("Transaction result codeUnavailable in this index")));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
