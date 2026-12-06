@@ -72,6 +72,17 @@ PutObject, and configure lifecycle cleanup for incomplete uploads left by
 crashes or failed aborts. If completion is ambiguous, independently verify
 any existing object before treating it as retained; do not delete it.
 
+Both single-PUT and multipart publication must also pass a fresh GET of the same key. The adapter
+computes SHA-256 and byte count while staging the source and independently
+recomputes both from the downloaded bytes in bounded chunks. ETags are never used to prove integrity, including when an ETag looks like a content digest. This requires
+GetObject permission for writers, adds a full object read and associated
+transfer costs, and verifies the bytes visible at the time of that read.
+Missing, denied, truncated, oversized, or altered responses fail the upload.
+A failure after publication may leave the immutable object present; do not delete,
+overwrite, or blindly retry it. Investigate and verify any existing object
+against trusted original digests before accepting it as retained. Keep
+sufficient temporary disk space and use trusted local temporary storage.
+
 Reads return closeable SDK-backed binary streams; listings consume all
 ListObjectsV2 pages, stripping the configured prefix. Missing keys map to
 FileNotFoundError, but authorization, bucket, and other provider errors
@@ -82,7 +93,10 @@ integrity. Continue independently verifying artifacts and manifests against
 retained pins. Cold-tier restores are separate work.
 
 Offline SDK stub tests cover request parameters, conditional creation, streamed
-reads, truncated data, pagination, encryption, HTTPS enforcement, multipart boundaries, bounded input, conditional completion, aborts, and error handling. No live bucket or
+reads, independent upload readback (including misleading ETags and same-size
+corruption), truncated data, pagination, encryption, HTTPS enforcement,
+multipart boundaries, bounded input, conditional completion, aborts, and
+error handling. No live bucket or
 credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
 

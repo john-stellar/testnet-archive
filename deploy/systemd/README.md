@@ -68,3 +68,39 @@ history. The workflow does not commit generated inventories or require secrets.
 Disable the independent timer with
 `systemctl --user disable --now testnet-archive-inventory.timer`. The last
 successful snapshot is retained.
+
+## Independent object-storage integrity audit
+
+The separate read-only object audit streams every reset-qualified artifact and
+backreference manifest in an independently pinned catalog through the configured
+S3 adapter. It compares SHA-256 and byte counts, not ETags, and fails on missing,
+unexpected, duplicate, truncated, or changed objects and incomplete listings.
+Use a dedicated namespace containing only the pinned archive objects. A
+concurrent publication may cause an audit failure; coordinate publication and
+catalog updates, and retry with the corresponding independently trusted catalog.
+This is not a point-in-time snapshot or a proof of consensus authenticity.
+
+Configure an explicitly selected storage environment using the existing storage
+environment documentation and a read-only SDK identity. In
+`~/.config/testnet-archive/object-audit.conf`, set the non-secret storage
+environment and bucket configuration, plus `ARCHIVE_AUDIT_PINS` (absolute path
+to the independently retained catalog) and `ARCHIVE_AUDIT_PINS_SHA256`
+(the independently retained exact SHA-256). Keep credentials in the SDK's
+credential chain, not this file. Protect the catalog and configuration outside
+the audited namespace.
+
+After installing the units as above:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now testnet-archive-object-audit.timer
+systemctl --user start testnet-archive-object-audit.service
+journalctl --user -u testnet-archive-object-audit.service -n 100
+```
+
+The persistent timer runs daily at 05:45 UTC, separately from the local ledger
+audit. The full scan reads all pinned bytes and may incur request and egress
+costs. Monitor failed runs, report age, runtime, and journal retention.
+No objects are repaired or removed. To stop future runs, disable the timer
+with `systemctl --user disable --now testnet-archive-object-audit.timer`.
+For offline verification, use the same CLI with `--local-root`.

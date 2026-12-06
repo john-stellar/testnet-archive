@@ -1,6 +1,7 @@
 """S3-compatible object storage using conditional publication."""
 
 from contextlib import contextmanager
+import hashlib
 import io
 import logging
 import tempfile
@@ -163,6 +164,7 @@ class S3ObjectStorage:
         # Only a bounded amount is kept in memory; the rest uses local disk.
         with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES, mode="w+b") as stage:
             size = 0
+            digest = hashlib.sha256()
             while True:
                 chunk = source.read(COPY_BUFFER)
                 if not isinstance(chunk, bytes):
@@ -175,6 +177,7 @@ class S3ObjectStorage:
                 if size > self.max_object_bytes:
                     raise ValueError("Object exceeds configured size limit")
                 stage.write(chunk)
+                digest.update(chunk)
             stage.seek(0)
             if size <= self.max_put_bytes:
                 result = self._conditional_write(
@@ -185,6 +188,9 @@ class S3ObjectStorage:
             else:
                 result = self._put_multipart(key, remote_key, stage, size)
             self._require_encryption(result)
+        # Verify both publication paths with a fresh GET. ETags are not
+        # content hashes. Never delete or overwrite on a readback failure.
+        self._verify_upload(key, size, digest.digest())
         return ObjectInfo(key, size)
 
     @staticmethod
@@ -240,6 +246,23 @@ class S3ObjectStorage:
                     "Unable to abort S3 multipart upload; check lifecycle cleanup"
                 )
             raise
+
+    def _verify_upload(self, key, expected_size, expected_digest):
+        digest = hashlib.sha256()
+        size = 0
+        with self.open(key) as stream:
+            while True:
+                chunk = stream.read(COPY_BUFFER)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > expected_size:
+                    raise ValueError("S3 upload verification size mismatch")
+                digest.update(chunk)
+        if size != expected_size:
+            raise ValueError("S3 upload verification size mismatch")
+        if digest.digest() != expected_digest:
+            raise ValueError("S3 upload verification SHA-256 mismatch")
 
     def list(self, prefix=""):
         requested = self.prefix + validate_prefix(prefix)
