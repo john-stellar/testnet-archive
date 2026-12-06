@@ -728,9 +728,9 @@ test("operation explorer renders offer outcomes and recorded claims", async () =
     const rows = page.locator("#operation-rows tr");
     assert.equal(await rows.count(),3);
     const cells = rows.nth(0).locator("td");
-    assert.match(await cells.last().textContent(),/Create request.*9007199254740993.*Deleted.*1 recorded claim.*Seller/);
-    assert.equal(await rows.nth(1).locator("td").last().textContent(),"Not applicable");
-    assert.match(await rows.nth(2).locator("td").last().textContent(),/Recorded result unavailable/);
+    assert.match(await cells.nth(11).textContent(),/Create request.*9007199254740993.*Deleted.*1 recorded claim.*Seller/);
+    assert.equal(await rows.nth(1).locator("td").nth(11).textContent(),"Not applicable");
+    assert.match(await rows.nth(2).locator("td").nth(11).textContent(),/Recorded result unavailable/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
@@ -756,6 +756,32 @@ test("operation explorer shows account creation and submitted configuration", as
     assert.match(await rows.nth(2).locator("td").nth(10).textContent(),/Delete data entry/);
     assert.match(await rows.nth(3).locator("td").nth(10).textContent(),/9223372036854775807/);
     assert.match(await rows.nth(4).locator("td").nth(10).textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
+test("operation explorer renders trustline limits and authorization changes", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const asset = {kind:"credit",code_hex:"55534400",issuer:source};
+  const details = [null,{source,asset,limit:"0",status:"unavailable",changes:null},
+    {source,trustor:source,asset,set_flags:2,clear_flags:1,status:"success",changes:{count:1,rows:[
+      {account:source,asset,change_index:1,change:1,before:{limit:"9007199254740993",flags:1},
+        after:{limit:"9007199254740993",flags:2}}]}}];
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["PAYMENT","CHANGE_TRUST","SET_TRUST_LINE_FLAGS"]},
+      transaction_operation_trustlines:{[hash]:details}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"trustlines.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    assert.equal(await rows.nth(0).locator("td").nth(12).textContent(),"Not applicable");
+    assert.match(await rows.nth(1).locator("td").nth(12).textContent(),/Removal request.*Recorded result unavailable/);
+    assert.match(await rows.nth(2).locator("td").nth(12).textContent(),/Set flags 0x2.*900719925\.4740993.*→.*maintain liabilities/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
