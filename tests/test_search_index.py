@@ -44,10 +44,10 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "close_time": "0", "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "close_time": "0", "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
@@ -61,6 +61,7 @@ class SearchIndexTest(unittest.TestCase):
                 ledger = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
+                self.assertEqual(entry["close_time"], "1700000000")
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["transaction_hashes"], [])

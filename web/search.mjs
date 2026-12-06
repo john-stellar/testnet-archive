@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validTransactionCloseTime} from "./transaction-details.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -64,6 +65,9 @@ export function validateIndex(index) {
         !Array.isArray(ledger.transaction_hashes) ||
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
+    }
+    if (Object.hasOwn(ledger, "close_time") && !validTransactionCloseTime(ledger.close_time)) {
+      throw new Error("Invalid ledger close time in search index.");
     }
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
