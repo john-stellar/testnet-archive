@@ -1,6 +1,7 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {contractAddress, contractActivityPage, contractReferenceStatus, contractInvocationSummary} from "./contract-activity.mjs";
+import {contractEventSummary} from "./contract-events.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
 
@@ -40,7 +41,7 @@ function renderPage() {
     detail.setAttribute("aria-label","Contract details in reset " + row.reset);
     for (const value of [detail, navigator.recordButton(row.reset, row.sequence, null, String(row.sequence)),
       row.kind, row.hash ? navigator.recordButton(row.reset, row.sequence, row.hash, row.hash) : "—",
-      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), row.source, row.digest]) {
+      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), row.source, row.digest, contractEventSummary(row)]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
