@@ -17,13 +17,14 @@ from worker_health import run_with_health
 from worker_registry import WorkerSession
 
 
-def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False):
+def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False, resume=False):
     """Coordinate publication with scheduled collection and full archive audits."""
+    options = {"reuse_existing": True} if resume else {}
     root.mkdir(parents=True, exist_ok=True)
     with (root / ".scheduled.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_SH if parallel else fcntl.LOCK_EX)
         if not parallel:
-            collect_object(root, obj, max_bytes, max_decoded_bytes)
+            collect_object(root, obj, max_bytes, max_decoded_bytes, **options)
             return
         # Fixed, stable lock stripes bound the number of files and serialize
         # matching reset-qualified keys across parallel worker processes.
@@ -31,7 +32,7 @@ def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False):
         stripe = hashlib.sha256(identity).hexdigest()[:2]
         with (root / (".worker-batch-" + stripe + ".lock")).open("a") as batch:
             fcntl.flock(batch, fcntl.LOCK_EX)
-            collect_object(root, obj, max_bytes, max_decoded_bytes)
+            collect_object(root, obj, max_bytes, max_decoded_bytes, **options)
 
 
 class StopFlag:
@@ -56,18 +57,19 @@ class StopFlag:
             time.sleep(min(remaining, 1))
 
 
-def serve(store, process_object, stop, poll_seconds, report, *, workers=1):
+def serve(store, process_object, stop, poll_seconds, report, *, workers=1, resume_object=None):
     """Drain available work; wait interruptibly when idle.
 
     Job failures are terminal queue records, not daemon failures. Errors
     accessing the queue or acquiring its lock propagate to the supervisor.
     """
+    options = {"resume_object": resume_object} if resume_object is not None else {}
     while not stop.is_set():
         if workers == 1:
-            result = run_next(store, process_object, stop_requested=stop.is_set)
+            result = run_next(store, process_object, stop_requested=stop.is_set, **options)
             results = [] if result is None else [result]
         else:
-            results = run_parallel(store, process_object, workers, stop_requested=stop.is_set)
+            results = run_parallel(store, process_object, workers, stop_requested=stop.is_set, **options)
         if not results:
             stop.wait(poll_seconds)
         for result in results:
@@ -109,6 +111,10 @@ def main(argv=None):
         else:
             collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes, parallel=True)
 
+    def resume(obj):
+        collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes,
+                       parallel=args.workers != 1, resume=True)
+
     try:
         if args.continuous:
             stop = StopFlag()
@@ -121,7 +127,9 @@ def main(argv=None):
             try:
                 with WorkerSession(store, args.heartbeat_seconds) as session:
                     stop.heartbeat = session
-                    options = {} if args.workers == 1 else {"workers": args.workers}
+                    options = {"resume_object": resume}
+                    if args.workers != 1:
+                        options["workers"] = args.workers
                     run_with_health(lambda: serve(
                         store, process, stop, args.poll_seconds,
                         lambda job: print(json.dumps(job), flush=True), **options))
@@ -130,7 +138,8 @@ def main(argv=None):
                     signal.signal(sig, handler)
             return 0
         with WorkerSession(store, args.heartbeat_seconds) as session:
-            result = run_next(store, process, stop_requested=lambda: session.failed)
+            result = run_next(store, process, stop_requested=lambda: session.failed,
+                              resume_object=resume)
     except (OSError, ValueError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Import worker unavailable or already running\n")
     print(json.dumps(result))

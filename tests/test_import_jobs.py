@@ -248,6 +248,79 @@ class ImportJobsTest(unittest.TestCase):
 
         self.assertEqual(run_next(self.store, process)["state"], "completed")
 
+    def test_recovery_reuses_published_object_before_cursor_commit(self):
+        from test_bulk_download import Source, RESET, KEYS, PAYLOADS, archive
+        from collection_ingestion import collect_object
+
+        source = Source()
+        root = self.root / "archive"
+        objects = [{"reset_date": RESET, "object_key": archive.PREFIX + RESET + "/" + key,
+                    "size_bytes": len(PAYLOADS[key]), "first_ledger": seq, "last_ledger": seq}
+                   for key, seq in zip(KEYS, (2, 3))]
+        job_id = self.store.enqueue({"scan_id": 42, "objects": objects})["id"]
+
+        def collect(obj):
+            collect_object(root, obj, 1024, 1024, opener=source)
+
+        def interrupt(obj):
+            collect(obj)
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            run_next(self.store, interrupt)
+        self.assertEqual(self.store.get(job_id)["next_object"], 0)
+        folder = root / archive.backup_path(RESET, KEYS[0])
+        reservation = folder.parent / ("." + KEYS[0] + ".lock")
+        reservation.mkdir()
+        manifest = folder / (KEYS[0] + ".backref.json")
+        original = manifest.read_bytes()
+
+        def resume(obj):
+            collect_object(root, obj, 1024, 1024, opener=source, reuse_existing=True)
+
+        self.now += 30
+        reopened = JobStore(self.store.database, clock=lambda: self.now)
+        result = run_next(reopened, collect, resume_object=resume)
+        self.assertEqual((result["state"], result["next_object"]), ("completed", 2))
+        self.assertEqual(source.requests, [(RESET, key) for key in KEYS])
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertTrue(reservation.is_dir())
+
+    def test_recovery_rejects_corruption_and_downloads_unpublished_objects(self):
+        from test_bulk_download import Source, RESET, KEYS, PAYLOADS, archive
+        from collection_ingestion import collect_object
+
+        for published in (False, True):
+            with self.subTest(published=published):
+                source = Source()
+                root = self.root / str(published)
+                key = KEYS[0]
+                obj = {"reset_date": RESET, "object_key": archive.PREFIX + RESET + "/" + key,
+                       "size_bytes": len(PAYLOADS[key]), "first_ledger": 2, "last_ledger": 2}
+                job_id = self.store.enqueue({"scan_id": 42, "objects": [obj]})["id"]
+
+                def interrupt(batch):
+                    if published:
+                        collect_object(root, batch, 1024, 1024, opener=source)
+                    raise KeyboardInterrupt
+
+                with self.assertRaises(KeyboardInterrupt):
+                    run_next(self.store, interrupt)
+                if published:
+                    artifact = root / archive.backup_path(RESET, key) / key
+                    artifact.write_bytes(b"x" * artifact.stat().st_size)
+                source.requests.clear()
+                self.now += 30
+
+                def resume(batch):
+                    collect_object(root, batch, 1024, 1024, opener=source, reuse_existing=True)
+
+                result = run_next(self.store, self.fail, resume_object=resume)
+                self.assertEqual(result["id"], job_id)
+                self.assertEqual(result["state"], "failed" if published else "completed")
+                self.assertEqual(result["next_object"], int(not published))
+                self.assertEqual(source.requests, [] if published else [(RESET, key)])
+
     def test_worker_collects_and_verifies_existing_batch(self):
         from test_bulk_download import Source, RESET, KEYS, PAYLOADS, archive
 
