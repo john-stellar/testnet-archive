@@ -5,9 +5,12 @@ import hashlib
 import io
 import logging
 import tempfile
+import time
 from urllib.parse import urlsplit
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    ClientError, IncompleteReadError, ReadTimeoutError, ResponseStreamingError,
+)
 
 if __package__:
     from .object_storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
@@ -21,6 +24,18 @@ DEFAULT_PART_BYTES = 64 * 1024 * 1024
 MAX_PARTS = 10_000
 SPOOL_BYTES = 8 * 1024 * 1024
 SERVER_SIDE_ENCRYPTION = "AES256"
+RETRY_ATTEMPTS = 3
+
+
+def _retry_readback(operation):
+    """Retry a complete verification read, never a partially consumed stream."""
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            return operation()
+        except (IncompleteReadError, ReadTimeoutError, ResponseStreamingError):
+            if attempt + 1 == RETRY_ATTEMPTS:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def _require_https(endpoint, *, request=False):
@@ -119,6 +134,7 @@ class S3ObjectStorage:
         client = boto3.client(
             "s3", endpoint_url=endpoint_url, region_name=region_name, verify=True,
             config=Config(s3={"addressing_style": addressing_style},
+                          retries={"mode": "standard", "total_max_attempts": RETRY_ATTEMPTS},
                           ignore_configured_endpoint_urls=True,
                           request_checksum_calculation="when_required",
                           response_checksum_validation="when_required"),
@@ -200,21 +216,13 @@ class S3ObjectStorage:
             except FileExistsError:
                 if not reuse:
                     raise
-                # Read bytes and version metadata from the same response.
-                # Never trust a size-only match, ETag, or unconditional PUT.
-                with self._read_errors(key):
-                    existing = self.client.get_object(Bucket=self.bucket, Key=remote_key)
-                with _ReadStream(existing["Body"]) as stream:
-                    self._require_encryption(existing)
-                    info = self._info(key, existing["ContentLength"], existing.get("VersionId"))
-                    if info.size_bytes != size:
-                        raise ValueError("S3 upload verification size mismatch")
-                    self._verify_stream(stream, size, digest.digest())
-                return info
+                return _retry_readback(lambda: self._verify_existing(
+                    key, remote_key, size, digest.digest(),
+                ))
             self._require_encryption(result)
         # Verify both publication paths with a fresh GET. ETags are not
         # content hashes. Never delete or overwrite on a readback failure.
-        self._verify_upload(key, size, digest.digest())
+        _retry_readback(lambda: self._verify_upload(key, size, digest.digest()))
         return self._info(key, size, result.get("VersionId"))
 
     @staticmethod
@@ -270,6 +278,19 @@ class S3ObjectStorage:
                     "Unable to abort S3 multipart upload; check lifecycle cleanup"
                 )
             raise
+
+    def _verify_existing(self, key, remote_key, size, digest):
+        # Read bytes and version metadata from the same response. Never trust
+        # a size-only match, ETag, or unconditional PUT.
+        with self._read_errors(key):
+            existing = self.client.get_object(Bucket=self.bucket, Key=remote_key)
+        with _ReadStream(existing["Body"]) as stream:
+            self._require_encryption(existing)
+            info = self._info(key, existing["ContentLength"], existing.get("VersionId"))
+            if info.size_bytes != size:
+                raise ValueError("S3 upload verification size mismatch")
+            self._verify_stream(stream, size, digest)
+        return info
 
     def _verify_upload(self, key, expected_size, expected_digest):
         with self.open(key) as stream:

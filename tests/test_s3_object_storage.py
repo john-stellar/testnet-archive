@@ -124,11 +124,14 @@ class S3ObjectStorageTest(unittest.TestCase):
         params = {**self.params, "Body": ANY, "ContentLength": 1,
                   "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
         self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"}, params)
-        raw = io.BytesIO(b"")
-        self.stub.add_response("get_object", {"Body": StreamingBody(raw, 1)}, self.params)
-        with self.assertRaises(IncompleteReadError):
-            self.store.put(self.key, io.BytesIO(b"x"))
-        self.assertTrue(raw.closed)
+        streams = [io.BytesIO(b"") for _ in range(3)]
+        for raw in streams:
+            self.stub.add_response("get_object", {"Body": StreamingBody(raw, 1)}, self.params)
+        with patch("s3_object_storage.time.sleep") as sleep:
+            with self.assertRaises(IncompleteReadError):
+                self.store.put(self.key, io.BytesIO(b"x"))
+        self.assertEqual([call.args for call in sleep.call_args_list], [(1,), (2,)])
+        self.assertTrue(all(raw.closed for raw in streams))
         for code, status, error in (("NoSuchKey", 404, FileNotFoundError),
                                     ("AccessDenied", 403, ClientError)):
             with self.subTest(code=code):
@@ -137,6 +140,35 @@ class S3ObjectStorageTest(unittest.TestCase):
                                            expected_params=self.params)
                 with self.assertRaises(error):
                     self.store.put(self.key, io.BytesIO(b"x"))
+
+    def test_upload_readback_retries_without_republishing(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 3,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"}, params)
+        broken = io.BytesIO(b"ab")
+        intact = io.BytesIO(b"abc")
+        for raw in (broken, intact):
+            self.stub.add_response("get_object", {"Body": StreamingBody(raw, 3)}, self.params)
+        with patch("s3_object_storage.time.sleep") as sleep:
+            self.assertEqual(self.store.put(self.key, io.BytesIO(b"abc")),
+                             ObjectInfo(self.key, 3))
+        sleep.assert_called_once_with(1)
+        self.assertTrue(broken.closed and intact.closed)
+
+    def test_replay_readback_retries_without_republishing(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 3,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        self.stub.add_client_error("put_object", "PreconditionFailed",
+                                   http_status_code=412, expected_params=params)
+        for content in (b"ab", b"abc"):
+            self.stub.add_response("get_object", {
+                "Body": StreamingBody(io.BytesIO(content), 3), "ContentLength": 3,
+                "VersionId": "original-version", "ServerSideEncryption": "AES256",
+            }, self.params)
+        with patch("s3_object_storage.time.sleep") as sleep:
+            self.assertEqual(self.store.put_or_verify(self.key, io.BytesIO(b"abc")),
+                             ObjectInfo(self.key, 3, "original-version"))
+        sleep.assert_called_once_with(1)
 
     def test_conditional_conflict_and_provider_errors(self):
         params = {**self.params, "Body": ANY, "ContentLength": 1, "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
@@ -402,6 +434,8 @@ class S3ObjectStorageTest(unittest.TestCase):
             kwargs = factory.call_args.kwargs
             self.assertEqual(kwargs["region_name"], "auto")
             self.assertEqual(kwargs["config"].s3["addressing_style"], "path")
+            self.assertEqual(kwargs["config"].retries,
+                             {"mode": "standard", "total_max_attempts": 3})
             self.assertEqual(kwargs["config"].request_checksum_calculation, "when_required")
             self.assertNotIn("aws_access_key_id", kwargs)
             self.assertIs(kwargs["verify"], True)
