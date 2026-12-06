@@ -62,6 +62,39 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_protocol_versions_across_resets_and_upgrades(self):
+        from stellar_sdk import xdr
+        from test_ledger_order import ordered_fixture
+        from ledger_order import read_ordered_transactions
+
+        def payload(sequence, protocol, version):
+            meta, _, _ = ordered_fixture(sequence=sequence, version=version)
+            getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
+            return meta.to_xdr_bytes()
+
+        pair = self.batch(2, 3, [payload(2, 22, 1), payload(3, 23, 2)])
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *self.batch(2, 2, [payload(2, 4294967295, 0)], "2025-08-14"))
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            rows = read_ordered_transactions(self.db, "2025-06-18", 3)
+            self.assertTrue(rows)
+            self.assertTrue(all(row.protocol_version == 23 for row in rows))
+            self.assertTrue(all(op.protocol_version == 23 for row in rows for op in row.operations))
+            self.db.execute("ALTER TABLE ingested_ledgers DROP COLUMN protocol_version")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            self.db.execute("UPDATE ingested_ledgers SET protocol_version = 24 WHERE sequence = 3")
+            with self.assertRaisesRegex(ValueError, "protocol version"):
+                read_ordered_transactions(self.db, "2025-06-18", 3)
+        with self.assertRaisesRegex(ValueError, "Conflicting reset-qualified ledger"):
+            ingestion.ingest(self.db, *pair)
+
     def test_transaction_and_operation_order_round_trip(self):
         from ledger_order import read_ordered_transactions
         from test_ledger_order import ordered_fixture
@@ -76,6 +109,48 @@ class TransactionTest(unittest.TestCase):
             self.assertEqual([row.transaction_hash for row in b], second_order)
             self.assertEqual([op.operation_index for op in a[1].operations], [0, 1])
             self.assertIsNone(read_ordered_transactions(self.db, "2025-06-18", 3))
+
+    def test_transaction_outcomes_round_trip(self):
+        from stellar_sdk import xdr
+        from ledger_order import read_ordered_transactions
+        from test_ledger_order import ordered_fixture
+
+        codes = xdr.TransactionResultCode
+        for sequence, bump_success in ((2, True), (3, False)):
+            meta, envelopes, order = ordered_fixture(sequence=sequence)
+            # Encode the real TransactionResult union arms. The inner hash
+            # and result are retained in the fee-bump result.
+            inner_code = codes.txSUCCESS if bump_success else codes.txFAILED
+            outer_code = (codes.txFEE_BUMP_INNER_SUCCESS if bump_success
+                          else codes.txFEE_BUMP_INNER_FAILED)
+            # opINNER / BUMP_SEQUENCE / success or bad sequence.
+            operation = struct.pack(">iii", 0, 11, 0 if bump_success else -1)
+            inner_result = struct.pack(">qiI", 100, inner_code, 1) + operation + bytes(4)
+            inner_tx = xdr.TransactionEnvelope(
+                xdr.EnvelopeType.ENVELOPE_TYPE_TX, v1=envelopes[1].fee_bump.tx.inner_tx.v1)
+            from ledger_order import envelope_hash
+            fee_bump_result = (struct.pack(">qi", 200, outer_code)
+                               + envelope_hash(inner_tx) + inner_result + bytes(4))
+            # Use a normal successful result with two successful operations
+            # on one ledger, and an early normal failure on the other.
+            normal_code = codes.txSUCCESS if bump_success else codes.txBAD_SEQ
+            normal_result = struct.pack(">qi", 200, normal_code)
+            if bump_success:
+                normal_result += struct.pack(">I", 2) + struct.pack(">iii", 0, 11, 0) * 2
+            normal_result += bytes(4)
+            for pair, payload in zip(meta.v0.tx_processing, (fee_bump_result, normal_result)):
+                pair.result.result = xdr.TransactionResult.from_xdr_bytes(payload)
+            self.assertEqual(ingestion.ingest(
+                self.db, *self.batch(sequence, sequence, [meta.to_xdr_bytes()])
+            )["ledger_count"], 1)
+            with self.db.transaction():
+                rows = read_ordered_transactions(self.db, "2025-06-18", sequence)
+                self.assertEqual([row.transaction_hash for row in rows], order)
+                self.assertEqual([row.result_code for row in rows], [outer_code, normal_code])
+                self.assertEqual([row.successful for row in rows], [bump_success, bump_success])
+                self.assertEqual([row.result_xdr for row in rows], [fee_bump_result, normal_result])
+                self.assertEqual([row.transaction_index for row in rows], [0, 1])
+                self.assertEqual([len(row.operations) for row in rows], [1, 2])
 
     def test_late_invalid_xdr_rolls_back_earlier_record(self):
         pair = self.batch(2, 3, [record(2), record(3)[:-1]])

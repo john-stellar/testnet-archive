@@ -6,6 +6,7 @@ import tempfile
 
 import testnet_archive as archive
 import testnet_backref as backref
+from ledger_order import ledger_protocol_version
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
@@ -23,6 +24,7 @@ SCHEMA = (
         reset_date DATE NOT NULL,
         sequence BIGINT NOT NULL CHECK (sequence BETWEEN 2 AND 4294967295),
         close_meta BYTEA NOT NULL,
+        protocol_version BIGINT NOT NULL CHECK (protocol_version BETWEEN 0 AND 4294967295),
         PRIMARY KEY (reset_date, sequence)
     )""",
 )
@@ -39,6 +41,28 @@ def initialize(connection):
     with connection.transaction():
         for statement in SCHEMA:
             connection.execute(statement)
+        # Existing installations predate the projected version. Lock before
+        # backfilling from canonical XDR; never infer versions from dates.
+        connection.execute("LOCK TABLE ingested_ledgers IN ACCESS EXCLUSIVE MODE")
+        connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
+            protocol_version BIGINT CHECK (protocol_version BETWEEN 0 AND 4294967295)""")
+        from stellar_sdk import xdr
+        while True:
+            rows = connection.execute("""SELECT reset_date, sequence, close_meta
+                FROM ingested_ledgers WHERE protocol_version IS NULL
+                ORDER BY reset_date, sequence LIMIT 256""").fetchall()
+            if not rows:
+                break
+            for reset, sequence, raw in rows:
+                payload = bytes(raw)
+                record = xdr.LedgerCloseMeta.from_xdr_bytes(payload)
+                version = ledger_protocol_version(record)
+                header = getattr(record, f"v{record.v}").ledger_header.header
+                if record.to_xdr_bytes() != payload or header.ledger_seq.uint32 != sequence:
+                    raise ValueError("Invalid stored ledger during protocol version backfill")
+                connection.execute("""UPDATE ingested_ledgers SET protocol_version = %s
+                    WHERE reset_date = %s AND sequence = %s""", (version, reset, sequence))
+        connection.execute("ALTER TABLE ingested_ledgers ALTER COLUMN protocol_version SET NOT NULL")
 
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
@@ -92,15 +116,17 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 arm = getattr(record, f"v{record.v}")
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()
+                version = ledger_protocol_version(record)
                 connection.execute(
-                    """INSERT INTO ingested_ledgers VALUES (%s, %s, %s)
+                    """INSERT INTO ingested_ledgers (reset_date, sequence, close_meta, protocol_version)
+                       VALUES (%s, %s, %s, %s)
                        ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload))
+                    (reset, sequence, payload, version))
                 saved = connection.execute(
-                    """SELECT close_meta FROM ingested_ledgers
+                    """SELECT close_meta, protocol_version FROM ingested_ledgers
                        WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
                     (reset, sequence)).fetchone()
-                if saved is None or bytes(saved[0]) != payload:
+                if saved is None or bytes(saved[0]) != payload or saved[1] != version:
                     raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
