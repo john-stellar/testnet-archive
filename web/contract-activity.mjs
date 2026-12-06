@@ -1,5 +1,6 @@
 import {parseQuery} from "./search.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
+import {invocationResultSummary} from "./invocation-results.mjs";
 import {contractCreationActivity, validateContractDeployments} from "./contract-deployments.mjs";
 
 export function contractAddress(value) {
@@ -84,7 +85,8 @@ function* sourceRows(index, ordinal, address, cursor) {
       const creation = contractCreationActivity(ledger, hash, address);
       if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        invocationDetails, result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
+        invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
   }
 }
@@ -120,5 +122,5 @@ export function contractReferenceStatus(row) {
       row.result.code < 0 ? "Failed transaction" : "Unknown transaction outcome") +
       " · " + row.result.name + " (" + row.result.code + ")";
   }
-  return [status, ...(row.creation ?? [])].join("; ");
+  return [status, ...(row.creation ?? []), ...(row.invocationReturns ?? [])].join("; ");
 }
