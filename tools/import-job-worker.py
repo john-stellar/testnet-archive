@@ -3,24 +3,11 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 
 import testnet_archive as archive
+from collection_ingestion import collect_object
 from import_jobs import JobStore, run_next
-
-def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.request):
-    reset, key, size = obj["reset_date"], obj["object_key"], obj["size_bytes"]
-    prefix = archive.PREFIX + reset + "/"
-    if not key.startswith(prefix) or not 0 < size <= max_bytes:
-        raise ValueError("Invalid source object or size limit exceeded")
-    relative = key[len(prefix):]
-    _, first, last = archive.object_key(reset, relative)
-    if (first, last) != (obj["first_ledger"], obj["last_ledger"]):
-        raise ValueError("Source object bounds changed")
-    archive.collect(reset, relative, root, max_bytes, opener,
-                    max_decoded_bytes=max_decoded_bytes, recheck_existing=True,
-                    expected_size=size)
 
 
 def main(argv=None):
