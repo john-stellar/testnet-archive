@@ -23,45 +23,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import testnet_backref as backref
-
-BUCKET = "https://aws-public-blockchain.s3.amazonaws.com"
-PREFIX = "v1.1/stellar/ledgers/testnet/"
-NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
-MAX_LIST_BYTES = 8 * 1024 * 1024
-MAX_MANIFEST_BYTES = 256 * 1024
-DEFAULT_DECODED_LIMIT = 4 * 1024**3
-RETRY_CODES = {408, 429, 500, 502, 503, 504}
-REQUEST_TIMEOUT = 60
-MAX_RETRY_DELAY = 60
-ZSTD_MAGIC = bytes.fromhex("28b52ffd")
-KEY_PATTERN = re.compile(
-    r"(?:(?P<partition>[A-Fa-f0-9]{8}--\d+-\d+)/)?"
-    r"(?P<batch>[A-Fa-f0-9]{8})--(?P<first>\d+)(?:-(?P<last>\d+))?\.xdr\.zst(?:d)?\Z"
+from datalake_discovery import (
+    BUCKET, PREFIX, NS, MAX_LIST_BYTES, RETRY_CODES, REQUEST_TIMEOUT,
+    MAX_RETRY_DELAY, KEY_PATTERN, LISTED_METADATA, NoRedirect, InterruptedDownload,
+    request, retry_after_seconds, retry, object_key, listed_metadata, list_page,
+    all_entries, list_resets, batch_overlaps, inventory, coverage,
 )
 
-
-def object_key(reset, relative):
-    backref.validate_reset_date(reset)
-    if not isinstance(relative, str) or len(relative) > 128 or not relative.isascii():
-        raise ValueError("invalid Galexie key length or encoding")
-    match = KEY_PATTERN.fullmatch(relative)
-    if not match:
-        raise ValueError("expected a relative Galexie batch key, optionally including its partition")
-    first = int(match["first"])
-    last = int(match["last"] or first)
-    backref.validate_bounds(first, last)
-    if match["first"] != str(first) or (match["last"] and match["last"] != str(last)):
-        raise ValueError("noncanonical ledger sequence")
-    if int(match["batch"], 16) != 2**32 - 1 - first:
-        raise ValueError("batch reverse-sequence prefix mismatch")
-    if match["partition"]:
-        hexpart, bounds = match["partition"].split("--")
-        low, high = map(int, bounds.split("-"))
-        if not 0 <= low <= first <= last <= high <= 2**32 - 1:
-            raise ValueError("batch lies outside its partition")
-        if int(hexpart, 16) != 2**32 - 1 - low:
-            raise ValueError("partition reverse-sequence prefix mismatch")
-    return PREFIX + reset + "/" + relative, first, last
+MAX_MANIFEST_BYTES = 256 * 1024
+DEFAULT_DECODED_LIMIT = 4 * 1024**3
+ZSTD_MAGIC = bytes.fromhex("28b52ffd")
 
 
 def backup_path(reset, relative):
@@ -97,69 +68,6 @@ def validate_backup_location(root, path, record):
         current = current / part
         if current.is_symlink():
             raise ValueError("symlink in reset storage path")
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def request(url):
-    # The public bucket is fixed; never follow redirects to another host.
-    req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
-                                               "User-Agent": "stellar-testnet-archive/1"})
-    return urllib.request.build_opener(NoRedirect()).open(req, timeout=REQUEST_TIMEOUT)
-
-
-def retry_after_seconds(value, now):
-    """Parse both HTTP Retry-After forms without shortening server delays."""
-    if not isinstance(value, str):
-        return None
-    value = value.strip()
-    if re.fullmatch(r"[0-9]+", value):
-        # Avoid converting an unbounded integer from an untrusted header.
-        digits = value.lstrip("0") or "0"
-        return int(digits) if len(digits) <= 2 else MAX_RETRY_DELAY + 1
-    try:
-        when = parsedate_to_datetime(value)
-        if when.tzinfo is None:
-            return None
-        return max(0, when.timestamp() - now)
-    except (ValueError, TypeError, OverflowError, OSError):
-        return None
-
-
-def retry(operation, attempts=3, sleep=time.sleep, *, clock=time.time):
-    if type(attempts) is not int or not 1 <= attempts <= 8:
-        raise ValueError("attempts must be between 1 and 8")
-    for attempt in range(attempts):
-        try:
-            return operation()
-        except urllib.error.HTTPError as exc:
-            transient = exc.code in RETRY_CODES
-            retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
-            exc.close()
-            if not transient or attempt + 1 == attempts:
-                raise
-            delay = retry_after_seconds(retry_after, clock())
-            # Fail visibly rather than hammering a rate-limited source or
-            # sleeping indefinitely when the server asks for a long delay.
-            if delay is not None and delay > MAX_RETRY_DELAY:
-                raise
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, ssl.SSLError) or attempt + 1 == attempts:
-                raise
-            delay = None
-        except (TimeoutError, ConnectionError, http.client.IncompleteRead,
-                http.client.RemoteDisconnected, InterruptedDownload):
-            if attempt + 1 == attempts:
-                raise
-            delay = None
-        sleep(delay if delay is not None else min(2**attempt + random.random(), 30))
-
-
-class InterruptedDownload(ValueError):
-    """A short response can be retried from byte zero."""
 
 
 def response_length(response, limit):
@@ -268,230 +176,6 @@ def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT,
         with mmap.mmap(decoded.fileno(), 0, access=mmap.ACCESS_READ) as data:
             verify_records(data, first, last, on_record=on_record)
     return total
-
-
-LISTED_METADATA = {
-    "etag": "ETag",
-    "last_modified": "LastModified",
-    "storage_class": "StorageClass",
-}
-
-
-def listed_metadata(entry):
-    """Validate optional opaque listing observations, including saved snapshots."""
-    result = {}
-    for field in LISTED_METADATA:
-        if field not in entry:
-            continue
-        value = entry[field]
-        if (not isinstance(value, str) or not 1 <= len(value) <= 1024
-                or not value.isascii() or not value.isprintable()
-                or value.strip() != value):
-            raise ValueError(f"invalid listed object metadata: {field}")
-        result[field] = value
-    return result
-
-
-def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
-    if not 1 <= limit <= 1000:
-        raise ValueError("listing limit must be between 1 and 1000")
-    if reset is not None:
-        backref.validate_reset_date(reset)
-    prefix = PREFIX + (reset + "/" if reset else "")
-    params = {"list-type": "2", "prefix": prefix, "max-keys": str(limit)}
-    if reset is None:
-        params["delimiter"] = "/"
-    if token:
-        if not isinstance(token, str) or len(token) > 8192:
-            raise ValueError("invalid continuation token")
-        params["continuation-token"] = token
-
-    def load():
-        with opener(BUCKET + "/?" + urllib.parse.urlencode(params)) as response:
-            headers = getattr(response, "headers", {})
-            if getattr(response, "status", 200) != 200 or headers.get("Content-Range"):
-                raise ValueError("expected a complete HTTP 200 listing")
-            if headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise ValueError("unexpected listing content encoding")
-            length = headers.get("Content-Length")
-            if length is not None:
-                if not re.fullmatch(r"[0-9]{1,20}", length) or not 0 < int(length) <= MAX_LIST_BYTES:
-                    raise ValueError("invalid listing Content-Length")
-                length = int(length)
-            body = response.read(MAX_LIST_BYTES + 1)
-            if length is not None and len(body) != length:
-                if len(body) < length:
-                    raise InterruptedDownload("incomplete listing response")
-                raise ValueError("listing exceeds declared Content-Length")
-            return body
-
-    raw = retry(load, attempts, sleep)
-    if len(raw) > MAX_LIST_BYTES:
-        raise ValueError("S3 listing exceeds size limit")
-    # S3 listings are UTF-8 and require neither DTDs nor entities.
-    text = raw.decode("utf-8")
-    if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-        raise ValueError("unexpected XML declaration")
-    root = ET.fromstring(text)
-    if root.tag != NS + "ListBucketResult":
-        raise ValueError("unexpected S3 listing response")
-    entries = []
-    if reset is None:
-        for element in root.findall(NS + "CommonPrefixes"):
-            value = element.findtext(NS + "Prefix", "")
-            if value.startswith(prefix) and value.endswith("/"):
-                date = value[len(prefix):-1]
-                try:
-                    backref.validate_reset_date(date)
-                except ValueError:
-                    continue
-                entries.append({"reset_date": date})
-    else:
-        for element in root.findall(NS + "Contents"):
-            value = element.findtext(NS + "Key", "")
-            if not value.startswith(prefix):
-                continue
-            relative = value[len(prefix):]
-            try:
-                source_key, first, last = object_key(reset, relative)
-            except ValueError:
-                continue
-            size = element.findtext(NS + "Size", "")
-            if not re.fullmatch(r"[0-9]{1,20}", size) or int(size) <= 0:
-                raise ValueError("invalid listed object size")
-            # Both supported Galexie suffixes denote Zstandard; the listing
-            # describes the object, not the actual contents of its frame.
-            metadata = {}
-            for field, tag in LISTED_METADATA.items():
-                values = element.findall(NS + tag)
-                if len(values) > 1:
-                    raise ValueError(f"duplicate listed object metadata: {field}")
-                if values:
-                    metadata[field] = values[0].text
-            entries.append({"key": relative, "source_key": source_key,
-                            "first": first, "last": last, "size_bytes": int(size),
-                            "compression": "zstd",
-                            "compression_suffix": Path(relative).suffix,
-                            **listed_metadata(metadata)})
-    next_token = root.findtext(NS + "NextContinuationToken") or None
-    truncated = root.findtext(NS + "IsTruncated")
-    if truncated == "true" and not next_token:
-        raise ValueError("truncated listing lacks continuation token")
-    if truncated not in (None, "true", "false") or (truncated == "false" and next_token):
-        raise ValueError("inconsistent listing pagination")
-    if next_token and next_token == token:
-        raise ValueError("listing repeated its continuation token")
-    identities = [entry.get("key", entry.get("reset_date")) for entry in entries]
-    if len(identities) != len(set(identities)):
-        raise ValueError("listing contains duplicate entries")
-    return {"reset_date": reset, "entries": entries, "next_token": next_token}
-
-
-def all_entries(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
-    """Exhaust the listing, refusing repeated tokens or entry identities."""
-    token = None
-    tokens = set()
-    seen = set()
-    entries = []
-    while True:
-        page = list_page(reset, token, limit, opener=opener, attempts=attempts, sleep=sleep)
-        for entry in page["entries"]:
-            identity = entry["reset_date"] if reset is None else entry["key"]
-            if identity in seen:
-                raise ValueError("listing contains duplicate entries across pages")
-            seen.add(identity)
-            entries.append(entry)
-        token = page["next_token"]
-        if not token:
-            return entries
-        if token in tokens:
-            raise ValueError("listing repeated its continuation token")
-        tokens.add(token)
-
-
-def list_resets(limit=1000, opener=request, attempts=3, sleep=time.sleep):
-    """Enumerate all public reset prefixes, or fail without a partial report."""
-    entries = all_entries(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
-    return {"reset_date": None, "entries": sorted(
-        entries, key=lambda entry: entry["reset_date"]
-    ), "next_token": None}
-
-
-def batch_overlaps(entries):
-    """Summarize duplicate declared coverage for distinct keys in one reset.
-
-    Sweep inclusive interval boundaries rather than individual ledger numbers.
-    Track the farthest-reaching earlier batch to identify every affected key
-    without enumerating potentially quadratic numbers of overlapping pairs.
-    """
-    events = {}
-    affected = set()
-    farthest = None
-    for entry in sorted(entries, key=lambda row: (row["first"], row["last"], row["key"])):
-        first, last, key = entry["first"], entry["last"], entry["key"]
-        backref.validate_bounds(first, last)
-        events[first] = events.get(first, 0) + 1
-        events[last + 1] = events.get(last + 1, 0) - 1
-        if farthest is not None and first <= farthest["last"]:
-            affected.update((key, farthest["key"]))
-        if farthest is None or last > farthest["last"]:
-            farthest = entry
-
-    depth = 0
-    previous = None
-    overlaps = []
-    for point, delta in sorted(events.items()):
-        if not delta:
-            continue
-        if depth >= 2:
-            overlaps.append({"first": previous, "last": point - 1, "batch_count": depth})
-        depth += delta
-        previous = point
-
-    return {
-        "overlapping_batch_keys": sorted(affected),
-        "overlapping_batch_count": len(affected),
-        "overlap_ranges": overlaps,
-        "duplicate_ledger_count": sum(row["last"] - row["first"] + 1 for row in overlaps),
-        "redundant_ledger_occurrences": sum(
-            (row["last"] - row["first"] + 1) * (row["batch_count"] - 1) for row in overlaps),
-    }
-
-
-def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
-    """Inventory public batch keys, without downloading or decoding payloads."""
-    options = dict(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
-    dates = ([backref.validate_reset_date(reset)] if reset is not None else
-             sorted(entry["reset_date"] for entry in all_entries(**options)))
-    resets = {}
-    for date in dates:
-        entries = sorted(all_entries(date, **options),
-                         key=lambda entry: (entry["first"], entry["last"], entry["key"]))
-        summary = coverage((entry["first"], entry["last"]) for entry in entries)
-        ranges = summary["ranges"]
-        first = ranges[0][0] if ranges else None
-        last = ranges[-1][1] if ranges else None
-        # Ledger 2 is the first exportable ledger; no terminal ledger is inferred.
-        expected = last - 1 if last is not None else None
-        resets[date] = {
-            "batches": entries,
-            "batch_count": len(entries),
-            "size_bytes": sum(entry["size_bytes"] for entry in entries),
-            **summary,
-            **batch_overlaps(entries),
-            "first_available_ledger": first,
-            "last_available_ledger": last,
-            "leading_gap": [2, first - 1] if first is not None and first > 2 else None,
-            "expected_ledgers_through_last_available": expected,
-            "coverage_fraction_through_last_available": (
-                summary["recorded_ledger_count"] / expected if expected is not None else None),
-        }
-    return {
-        "scope": "Listed object-key ranges only; not decoded or consensus-verified. "
-                 "Coverage ends at the last listed ledger, not the actual end of a reset.",
-        "source": BUCKET + "/" + PREFIX,
-        "resets": resets,
-    }
 
 
 def verified_existing(root, folder, reset, relative, max_decoded_bytes):
@@ -647,19 +331,6 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         if stage is not None and stage.exists():
             shutil.rmtree(stage)
         lock.rmdir()
-
-
-def coverage(ranges):
-    """Merge declared intervals and report only internal gaps, not missing endpoints."""
-    merged = []
-    for first, last in sorted(ranges):
-        if merged and first <= merged[-1][1] + 1:
-            merged[-1][1] = max(last, merged[-1][1])
-        else:
-            merged.append([first, last])
-    return {"ranges": merged, "internal_gaps": [
-        [left[1] + 1, right[0] - 1] for left, right in zip(merged, merged[1:])
-    ], "recorded_ledger_count": sum(last - first + 1 for first, last in merged)}
 
 
 def ledger_close_time(record):
