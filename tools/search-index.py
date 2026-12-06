@@ -57,11 +57,33 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def transaction_results(arm):
+    """Project recorded result codes, without inferring success from envelopes."""
+    def code_fields(code):
+        return {"code": code.value, "name": code.name}
+
+    results, ambiguous = {}, set()
+    for processing in arm.tx_processing:
+        pair = processing.result
+        digest = pair.transaction_hash.hash.hex()
+        if digest in results:
+            ambiguous.add(digest)
+        result = pair.result.result
+        details = code_fields(result.code)
+        if result.code in (xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS,
+                           xdr.TransactionResultCode.txFEE_BUMP_INNER_FAILED):
+            details["inner"] = code_fields(result.inner_result_pair.result.result.code)
+        results[digest] = details
+    return {digest: details for digest, details in results.items()
+            if digest not in ambiguous}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
     header = arm.ledger_header.header
+    results = transaction_results(arm)
     return {
         "sequence": header.ledger_seq.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
@@ -81,6 +103,7 @@ def ledger_entry(record):
         **ledger_addresses(record),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_envelopes(record, arm),
+        **({"transaction_results": results} if results else {}),
         "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
