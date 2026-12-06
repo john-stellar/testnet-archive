@@ -85,9 +85,9 @@ class TransactionTest(unittest.TestCase):
             with self.db.transaction():
                 self.db.execute("""
                     CREATE FUNCTION reject_coverage_commit() RETURNS trigger
-                    LANGUAGE plpgsql AS $
+                    LANGUAGE plpgsql AS $coverage$
                     BEGIN RAISE EXCEPTION 'reject commit'; END;
-                    $""")
+                    $coverage$""")
                 self.db.execute("""
                     CREATE CONSTRAINT TRIGGER reject_coverage_commit
                     AFTER INSERT ON ingested_batches DEFERRABLE INITIALLY DEFERRED
