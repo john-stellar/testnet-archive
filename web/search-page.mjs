@@ -2,6 +2,7 @@ import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
+import {ledgerPage} from "./ledger-listing.mjs";
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -11,11 +12,23 @@ const status = document.getElementById("search-status");
 const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
+const browse = document.getElementById("browse-ledgers");
+const pagination = document.getElementById("ledger-pagination");
+const previous = document.getElementById("previous-ledgers");
+const next = document.getElementById("next-ledgers");
+const heading = output.querySelector("h2");
+const pageSize = 50;
+let cursors = [], continuation = null, pageNumber = 0;
 prepareResultTables();
 const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
   output.hidden = true;
+  if (pagination) pagination.hidden = true;
+  heading.textContent = "Matching ledger records";
+  cursors = [];
+  continuation = null;
+  pageNumber = 0;
   navigator.clear();
   rows.replaceChildren();
   status.textContent = "";
@@ -33,14 +46,66 @@ try {
   status.textContent = error.message;
 }
 
-form.addEventListener("submit", async event => {
+function renderMatches(matches) {
+  const fragment = document.createDocumentFragment();
+  for (const match of matches) {
+    const tr = document.createElement("tr");
+    for (const value of [match.reset,
+      navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
+      match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—"),
+      match.transactions, match.source, match.digest, match.verification]) {
+      const td = document.createElement("td");
+      if (typeof value === "object") td.append(value);
+      else td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  rows.replaceChildren(fragment);
+  output.hidden = !matches.length;
+}
+
+function renderLedgerPage() {
+  navigator.clear();
+  const page = ledgerPage(indexes, cursors[pageNumber], pageSize);
+  continuation = page.nextCursor;
+  heading.textContent = "Historical ledger observations";
+  renderMatches(page.rows);
+  pagination.hidden = !page.rows.length;
+  previous.disabled = pageNumber === 0;
+  next.disabled = continuation === null;
+  const start = pageNumber * pageSize + 1;
+  status.textContent = page.rows.length
+    ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1)
+      + " from " + indexes.length + " selected index(es)." + (next.disabled ? " End of selected history." : "")
+    : "No ledger observations in the selected indexes.";
+}
+
+function movePage(direction) {
+  if (pagination.hidden || (direction > 0 ? continuation === null : pageNumber === 0)) return;
+  if (direction > 0) cursors[++pageNumber] = continuation;
+  else pageNumber--;
+  renderLedgerPage();
+  // A button may become disabled on the new page; retain a useful focus target.
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+previous?.addEventListener("click", () => movePage(-1));
+next?.addEventListener("click", () => movePage(1));
+browse?.addEventListener("click", () => loadResults(true));
+form.addEventListener("submit", event => {
   event.preventDefault();
+  loadResults(false);
+});
+
+async function loadResults(listing) {
   const previousFocus = document.activeElement;
   clear();
   const fieldset = form.querySelector("fieldset");
   fieldset.disabled = true;
   try {
-    const parsed = parseQuery(query.value);
+    const parsed = listing ? null : parseQuery(query.value);
     if (!indexes) {
       const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
@@ -55,26 +120,16 @@ form.addEventListener("submit", async event => {
       }
       indexes = loaded;
     }
+    if (listing) {
+      cursors = [null];
+      renderLedgerPage();
+      return;
+    }
     const scope = reset?.value || "";
     const scopedIndexes = indexesForReset(indexes, scope);
     const matches = searchIndexes(scopedIndexes, query.value);
     const scopeLabel = scope ? " for reset " + scope : "";
-    const fragment = document.createDocumentFragment();
-    for (const match of matches) {
-      const tr = document.createElement("tr");
-      for (const value of [match.reset,
-        navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
-        match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—"),
-        match.transactions, match.source, match.digest, match.verification]) {
-        const td = document.createElement("td");
-        if (typeof value === "object") td.append(value);
-        else td.textContent = value;
-        tr.append(td);
-      }
-      fragment.append(tr);
-    }
-    rows.replaceChildren(fragment);
-    output.hidden = !matches.length;
+    renderMatches(matches);
     status.textContent = matches.length
       ? matches.length + " match(es) in " + scopedIndexes.length + " loaded index(es)" + scopeLabel + "."
       : scope && !scopedIndexes.length
@@ -90,4 +145,4 @@ form.addEventListener("submit", async event => {
     fieldset.disabled = false;
     restoreFormFocus(previousFocus, form);
   }
-});
+}
