@@ -48,24 +48,21 @@ class PostgresMigrationTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
-        for path in MIGRATION_DIRECTORY.glob("*.sql"):
-            (self.directory / path.name).write_bytes(path.read_bytes())
-        self.versions = [row.version for row in load_migrations(self.directory)]
-        self.next_version = self.versions[-1] + 1
+        first = load_migrations()[0]
+        (self.directory / first.name).write_bytes((MIGRATION_DIRECTORY / first.name).read_bytes())
 
     def test_fresh_install_and_idempotence(self):
-        self.assertEqual(migrate(self.connection, self.directory), self.versions)
+        self.assertEqual(migrate(self.connection, self.directory), [1])
         self.assertEqual(migrate(self.connection, self.directory), [])
         self.assertEqual(self.connection.execute(
-            "SELECT version FROM archive_schema_migrations ORDER BY version").fetchall(),
-            [(version,) for version in self.versions])
+            "SELECT version FROM archive_schema_migrations").fetchall(), [(1,)])
         self.connection.execute(
             "INSERT INTO archive_storage_objects "
             "(endpoint, bucket, object_key, archive_key, size_bytes) "
             "VALUES ('https://example.test', 'bucket', 'key', 'key', 7)")
-        (self.directory / f"{self.next_version:04d}-add-note.sql").write_text(
+        (self.directory / "0002-add-note.sql").write_text(
             "ALTER TABLE archive_storage_objects ADD COLUMN note TEXT;")
-        self.assertEqual(migrate(self.connection, self.directory), [self.next_version])
+        self.assertEqual(migrate(self.connection, self.directory), [2])
         self.assertEqual(self.connection.execute(
             "SELECT size_bytes, note FROM archive_storage_objects").fetchone(), (7, None))
 
@@ -75,7 +72,7 @@ class PostgresMigrationTest(unittest.TestCase):
             "INSERT INTO archive_storage_objects "
             "(endpoint, bucket, object_key, archive_key, size_bytes) "
             "VALUES ('https://example.test', 'bucket', 'key', 'key', 4)")
-        self.assertEqual(migrate(self.connection, self.directory), self.versions)
+        self.assertEqual(migrate(self.connection, self.directory), [1])
         self.assertEqual(self.connection.execute(
             "SELECT size_bytes FROM archive_storage_objects").fetchone(), (4,))
 
@@ -89,31 +86,106 @@ class PostgresMigrationTest(unittest.TestCase):
         path.write_bytes(original)
         self.connection.execute(
             "INSERT INTO archive_schema_migrations (version, name, checksum) "
-            "VALUES (%s, %s, repeat('0', 64))",
-            (self.next_version, f"{self.next_version:04d}-unknown.sql"))
+            "VALUES (2, '0002-unknown.sql', repeat('0', 64))")
         with self.assertRaisesRegex(ValueError, "history differs"):
             migrate(self.connection, self.directory)
 
     def test_failed_upgrade_rolls_back_all_pending_changes(self):
         import psycopg
         migrate(self.connection, self.directory)
-        (self.directory / f"{self.next_version:04d}-add-note.sql").write_text(
+        (self.directory / "0002-add-note.sql").write_text(
             "ALTER TABLE archive_storage_objects ADD COLUMN note TEXT;")
-        (self.directory / f"{self.next_version + 1:04d}-broken.sql").write_text(
+        (self.directory / "0003-broken.sql").write_text(
             "SELECT * FROM missing_table;")
         with self.assertRaises(psycopg.Error):
             migrate(self.connection, self.directory)
         self.assertEqual(self.connection.execute(
-            "SELECT version FROM archive_schema_migrations ORDER BY version").fetchall(),
-            [(version,) for version in self.versions])
+            "SELECT version FROM archive_schema_migrations").fetchall(), [(1,)])
         self.assertEqual(self.connection.execute(
             "SELECT count(*) FROM information_schema.columns "
             "WHERE table_schema = current_schema() "
             "AND table_name = 'archive_storage_objects' AND column_name = 'note'"
         ).fetchone(), (0,))
-        (self.directory / f"{self.next_version + 1:04d}-broken.sql").write_text("SELECT 1;")
-        self.assertEqual(migrate(self.connection, self.directory),
-                         [self.next_version, self.next_version + 1])
+        (self.directory / "0003-broken.sql").write_text("SELECT 1;")
+        self.assertEqual(migrate(self.connection, self.directory), [2, 3])
+
+    def test_repository_inventory_upgrade_and_observations(self):
+        self.assertEqual(migrate(self.connection, self.directory), [1])
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        versions = [row.version for row in load_migrations(self.directory)]
+        self.assertIn(2, versions)
+        self.assertEqual(migrate(self.connection, self.directory), versions[1:])
+        self.assertEqual(migrate(self.connection, self.directory), [])
+
+        execute = self.connection.execute
+
+        def scan(source, day):
+            return execute(
+                "INSERT INTO source_scans(source, observed_at) VALUES (%s, %s) RETURNING id",
+                (source, day + "T00:00:00Z")).fetchone()[0]
+
+        def reset(source, date, seen, populated):
+            execute(
+                "INSERT INTO discovered_resets VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (source, date, seen, seen, int(populated), 12 if populated else 0,
+                 4294967295 if populated else None, 4294967295 if populated else None))
+
+        def artifact(source, date, seen, **overrides):
+            values = dict(source=source, reset_date=date,
+                          object_key="ledgers/" + date + "/00000000--4294967295.xdr.zst",
+                          relative_key="00000000--4294967295.xdr.zst",
+                          first_ledger=4294967295, last_ledger=4294967295,
+                          size_bytes=12, compression="zstd",
+                          first_seen_scan=seen, last_seen_scan=seen)
+            values.update(overrides)
+            execute("INSERT INTO source_objects VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    tuple(values.values()))
+
+        a = scan("source-a", "2025-01-01")
+        b = scan("source-b", "2025-01-02")
+        reset("source-a", "2024-01-01", a, True)
+        reset("source-a", "2024-02-01", a, False)
+        reset("source-b", "2024-01-01", b, True)
+        artifact("source-a", "2024-01-01", a)
+        artifact("source-b", "2024-01-01", b)
+
+        import psycopg
+        for args, overrides in [
+            (("source-a", "2024-01-01", a), {}),
+            (("source-a", "2024-03-01", a), {}),
+            (("source-a", "2024-02-01", a), {"last_seen_scan": b}),
+            (("source-a", "2024-02-01", a), {"size_bytes": 0}),
+            (("source-a", "2024-02-01", a), {"last_ledger": 4294967296}),
+            (("source-a", "2024-02-01", a), {"object_key": "wrong/reset/key"}),
+            (("source-a", "2024-02-01", a), {"compression": "gzip"}),
+        ]:
+            with self.subTest(args=args, overrides=overrides):
+                with self.assertRaises(psycopg.IntegrityError):
+                    artifact(*args, **overrides)
+
+        latest = scan("source-a", "2025-01-03")
+        execute("UPDATE discovered_resets SET last_seen_scan = %s "
+                "WHERE source = 'source-a' AND reset_date = '2024-02-01'", (latest,))
+        self.assertEqual(execute(
+            "SELECT source, listed_in_latest_scan FROM source_object_status ORDER BY source"
+        ).fetchall(), [("source-a", False), ("source-b", True)])
+        self.assertEqual(execute(
+            "SELECT upstream_visible, batch_count FROM source_reset_status "
+            "WHERE source = 'source-a' ORDER BY reset_date"
+        ).fetchall(), [(False, 1), (True, 0)])
+        self.assertEqual(execute(
+            "SELECT first_seen_at < last_checked_at FROM source_reset_status "
+            "WHERE source = 'source-a' ORDER BY reset_date"
+        ).fetchall(), [(True,), (True,)])
+
+    def install_operation_schema(self):
+        self.assertEqual(migrate(self.connection, self.directory), [1])
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        versions = [row.version for row in load_migrations(self.directory)]
+        self.assertEqual(migrate(self.connection, self.directory), versions[1:])
+        self.assertEqual(migrate(self.connection, self.directory), [])
 
     def insert_operation(self, *, reset="2026-08-14", sequence=2, transaction=0,
                          operation=0, digest=b"h" * 32, kind=1, payload=b"\x00" * 4):
@@ -134,7 +206,7 @@ class PostgresMigrationTest(unittest.TestCase):
 
     def test_operation_identity_and_optional_results(self):
         import psycopg
-        migrate(self.connection, self.directory)
+        self.install_operation_schema()
         self.insert_operation()
         self.insert_operation(operation=1)
         self.insert_operation(transaction=1)
@@ -167,7 +239,7 @@ class PostgresMigrationTest(unittest.TestCase):
 
     def test_operation_constraints_and_atomic_rollback(self):
         import psycopg
-        migrate(self.connection, self.directory)
+        self.install_operation_schema()
         for kwargs in ({"sequence": 1}, {"sequence": 4294967296}, {"transaction": -1},
                        {"operation": -1}, {"digest": b"x" * 31}, {"kind": -1},
                        {"payload": b""}, {"payload": b"abc"}):
