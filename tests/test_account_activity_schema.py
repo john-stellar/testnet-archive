@@ -90,3 +90,35 @@ class AccountActivitySchemaTest(unittest.TestCase):
         ):
             with self.subTest(index=name):
                 self.assertIn("USING btree " + columns, rows[name])
+
+    def test_muxed_account_ids_are_exact_and_reset_qualified(self):
+        from decimal import Decimal
+        import psycopg
+
+        execute = self.connection.execute
+        key = bytes(32)
+        maximum = 2**64 - 1
+        old, new = "2026-08-14", "2026-11-13"
+        ledger = "INSERT INTO muxed_account_ledger_activity VALUES (%s,%s,%s,%s)"
+        tx = "INSERT INTO muxed_account_transaction_activity VALUES (%s,%s,%s,%s,%s)"
+        for reset in (old, new):
+            execute("INSERT INTO account_ledger_activity VALUES (%s,%s,%s)", (reset, 2, key))
+            execute("INSERT INTO account_transaction_activity VALUES (%s,%s,%s,%s)",
+                    (reset, 2, 0, key))
+            for muxed_id in (0, maximum):
+                execute(ledger, (reset, 2, key, muxed_id))
+                execute(tx, (reset, 2, 0, key, muxed_id))
+        self.assertEqual(execute(
+            "SELECT muxed_id FROM muxed_account_transaction_activity WHERE reset_date = %s "
+            "ORDER BY muxed_id", (new,)).fetchall(), [(Decimal(0),), (Decimal(maximum),)])
+        for invalid in (-1, maximum + 1, Decimal("1.5"), Decimal("NaN")):
+            with self.subTest(invalid=invalid), self.assertRaises(psycopg.errors.CheckViolation):
+                execute(ledger, (new, 2, key, invalid))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            execute(ledger, (old, 2, key, maximum))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            execute(ledger, (old, 3, key, 0))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            execute(tx, (old, 2, 0, key, 1))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            execute(tx, (old, 2, 1, key, 0))

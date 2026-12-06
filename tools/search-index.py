@@ -16,7 +16,15 @@ SCHEMA = "stellar-testnet-search-v1"
 
 def ledger_addresses(record):
     """Collect typed public account and contract references, never arbitrary hashes."""
-    accounts, contracts = set(), set()
+    accounts, muxed_accounts, contracts = set(), set(), set()
+
+    def add_muxed(payload):
+        # XDR stores the uint64 ID before the Ed25519 key; StrKey reverses
+        # those fields. Keep all eight ID bytes, including zero.
+        key, muxed_id = payload[8:], payload[:8]
+        accounts.add(StrKey.encode_ed25519_public_key(key))
+        muxed_accounts.add(StrKey.encode_med25519_public_key(key + muxed_id))
+
     pending = [record]
     while pending:
         value = pending.pop()
@@ -31,15 +39,19 @@ def ledger_addresses(record):
             if value.ed25519 is not None:
                 accounts.add(StrKey.encode_ed25519_public_key(value.ed25519.uint256))
             elif value.med25519 is not None:
-                accounts.add(StrKey.encode_ed25519_public_key(value.med25519.ed25519.uint256))
+                add_muxed(value.med25519.to_xdr_bytes())
         elif isinstance(value, xdr.SCAddress):
             if value.type == xdr.SCAddressType.SC_ADDRESS_TYPE_CONTRACT:
                 contracts.add(StrKey.encode_contract(value.to_xdr_bytes()[-32:]))
+            elif value.type.name == "SC_ADDRESS_TYPE_MUXED_ACCOUNT":
+                add_muxed(value.to_xdr_bytes()[4:])
         elif type(value).__name__ == "ContractID":
             contracts.add(StrKey.encode_contract(value.to_xdr_bytes()))
         if hasattr(value, "__dict__"):
             pending.extend(vars(value).values())
-    return {"account_addresses": sorted(accounts), "contract_addresses": sorted(contracts)}
+    return {"account_addresses": sorted(accounts),
+            "muxed_account_addresses": sorted(muxed_accounts),
+            "contract_addresses": sorted(contracts)}
 
 
 def ledger_entry(record):
