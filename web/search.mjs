@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateHeaderFields} from "./ledger-header-fields.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -73,6 +74,7 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateHeaderFields(ledger);
     previous = ledger.sequence;
   }
   return index;
