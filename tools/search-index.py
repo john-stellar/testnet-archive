@@ -9,6 +9,7 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
+from transaction_xdr import indexed_transaction_xdr
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
 from transaction_conditions import indexed_transaction_conditions
@@ -110,6 +111,7 @@ def ledger_entry(record):
         **indexed_transaction_signatures(record, arm),
         **indexed_transaction_envelopes(record, arm),
         **({"transaction_results": results} if results else {}),
+        **indexed_transaction_xdr(record, arm),
         "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
