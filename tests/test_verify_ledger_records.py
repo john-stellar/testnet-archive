@@ -1,9 +1,11 @@
 """Network-free record integrity tests using complete synthetic XDR records."""
+import mmap
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import zstandard
 
@@ -47,6 +49,33 @@ class LedgerRecordTest(unittest.TestCase):
                 verify_records(batch(record(2), record(3), payload), 2, 4)
         with self.assertRaisesRegex(ValueError, "trailing bytes or extra"):
             verify_records(batch(record(2), record(3), record(4), record(4)), 2, 4)
+
+    def test_standalone_verifier_maps_bounded_temporary_file(self):
+        raw = batch(record(2), record(3), record(4))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "batch.xdr.zst"
+            # No declared content size: the streaming limit must still apply.
+            path.write_bytes(zstandard.ZstdCompressor(write_content_size=False).compress(raw))
+            decoded = tempfile.TemporaryFile(dir=folder)
+            with patch("testnet_archive.tempfile.TemporaryFile", return_value=decoded):
+                with patch("verify_ledger_records.verify_records", wraps=verify_records) as verify:
+                    self.assertEqual(verify_batch(path, 2, 4, len(raw)), 3)
+                    verify.assert_called_once()
+                    mapping = verify.call_args.args[0]
+                    self.assertIsInstance(mapping, mmap.mmap)
+                    self.assertTrue(mapping.closed)
+            self.assertTrue(decoded.closed)
+
+            for payload, limit in ((raw, len(raw) - 1),
+                                   (batch(record(2), record(2), record(4)), len(raw))):
+                with self.subTest(limit=limit):
+                    path.write_bytes(zstandard.ZstdCompressor().compress(payload))
+                    decoded = tempfile.TemporaryFile(dir=folder)
+                    with patch("testnet_archive.tempfile.TemporaryFile", return_value=decoded):
+                        with self.assertRaises(ValueError):
+                            verify_batch(path, 2, 4, limit)
+                    self.assertTrue(decoded.closed)
+                    self.assertEqual(list(Path(folder).iterdir()), [path])
 
     def test_compressed_batch(self):
         raw = batch(record(2), record(3), record(4))
