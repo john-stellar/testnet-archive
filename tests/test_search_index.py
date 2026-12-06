@@ -27,6 +27,11 @@ class SearchIndexTest(unittest.TestCase):
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
         ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
         ledger.v0.tx_processing.append(tx)
+        header = ledger.v0.ledger_header.header
+        header.bucket_list_hash = xdr.Hash(bytes.fromhex("12" * 32))
+        header.skip_list = [xdr.Hash(bytes([i]) * 32) for i in range(4)]
+        header.id_pool = xdr.Uint64(2**64 - 1)
+        header.total_coins = xdr.Int64(2**63 - 1)
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
             artifact = Path(folder) / "batch.xdr.zst"
@@ -40,6 +45,15 @@ class SearchIndexTest(unittest.TestCase):
                            check=True, capture_output=True)
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
+            empty_fields, populated_fields = [row.pop("header_fields") for row in result["ledgers"]]
+            self.assertEqual(empty_fields["bucket_list_hash"], "00" * 32)
+            self.assertEqual(populated_fields, {
+                "bucket_list_hash": "12" * 32,
+                "skip_list": [f"{i:02x}" * 32 for i in range(4)],
+                "total_coins": str(2**63 - 1), "fee_pool": "0",
+                "inflation_seq": 0, "id_pool": str(2**64 - 1),
+                "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
+            })
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},

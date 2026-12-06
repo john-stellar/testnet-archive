@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {headerFieldRows} from "./ledger-header-fields.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -26,6 +27,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
+      headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes
     });
   }
@@ -107,6 +109,11 @@ export function createRecordNavigator(output, getIndexes) {
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length]
       ]) details.append(element("dt", label), element("dd", value));
+      if (record.hash === null) {
+        for (const [label, value] of headerFieldRows(observation.headerFields)) {
+          details.append(element("dt", label), element("dd", value));
+        }
+      }
       group.append(details);
       if (record.hash === null) {
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));

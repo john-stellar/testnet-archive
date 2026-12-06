@@ -54,12 +54,28 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def additional_header_fields(header):
+    """Retain recorded header values without interpreting them as verified."""
+    return {
+        "bucket_list_hash": header.bucket_list_hash.hash.hex(),
+        "skip_list": [digest.hash.hex() for digest in header.skip_list],
+        "total_coins": str(header.total_coins.int64),
+        "fee_pool": str(header.fee_pool.int64),
+        "inflation_seq": header.inflation_seq.uint32,
+        "id_pool": str(header.id_pool.uint64),
+        "base_fee": header.base_fee.uint32,
+        "base_reserve": header.base_reserve.uint32,
+        "max_tx_set_size": header.max_tx_set_size.uint32,
+    }
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
     return {
         "sequence": arm.ledger_header.header.ledger_seq.uint32,
+        "header_fields": additional_header_fields(arm.ledger_header.header),
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
