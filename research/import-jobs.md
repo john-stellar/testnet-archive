@@ -22,7 +22,7 @@ Run one queued job on the persistent archive host:
 Invoke again to process the next queued job, or enable the persistent worker
 service described below. The worker uses the existing
 immutable collector and verifies previously retained batches before reuse.
-Only one cooperating worker can own a database at a time. Pause and cancellation
+Only one cooperating worker coordinator can own a database at a time. Pause and cancellation
 are cooperative: a running object may finish before the worker stops; already
 published objects are never deleted by these controls. Resuming a paused job
 requeues it, preserving its checkpoint. A crashed worker can be restarted;
@@ -55,9 +55,17 @@ TESTNET_ARCHIVE_IMPORT_JOBS_DATABASE to that exact absolute database
 path; use a service override for a different queue or archive.
 Both processes need access to the same trusted persistent directory.
 The unit uses a private umask; do not expose the queue to public clients.
-Use one worker per queue and keep the SQLite database and its worker
+Use one coordinator per queue and keep the SQLite database and its worker
 lock on the same local persistent filesystem. Enable lingering for
 unattended operation if required.
+
+The default concurrency is one job. To run up to four jobs concurrently, add
+`--workers 4` to the continuous command (or replace ExecStart in a systemd
+user service override, then restart the unit). The allowed range is 1–32;
+one-shot mode always runs one job. Jobs are claimed in FIFO groups of up to
+the configured size, and each job processes its batches in order. The next
+group begins once all active jobs finish or stop. Reports are emitted in claim
+order. The cap is per queue coordinator, not across different queues.
 
 The worker polls every five seconds when idle. Completed, paused,
 canceled, and failed jobs are reported as JSON records in the journal;
@@ -68,7 +76,7 @@ Monitor unit status, failure records, and queue backlog separately;
 a running unit does not establish successful imports.
 
 SIGTERM or SIGINT stops claiming jobs and permits the active object
-to finish and checkpoint. A still-running job returns to queued;
+to finish and checkpoint. Each still-running job returns to queued;
 pause, cancellation, failure, and completion retain their existing
 precedence. Restart resumes the saved checkpoint. If the five-minute
 systemd stop timeout is exceeded or the host crashes, the next worker
@@ -80,7 +88,11 @@ A stale collector reservation may still require manual recovery.
 
 Stopping does not cancel jobs or remove retained data. Each worker
 object uses the same archive-root lock as scheduled collection and
-full audits; it waits until those operations release the lock. The
+full audits; it waits until those operations release the lock. Parallel
+workers share the root lock while reserving a stable reset-qualified batch
+lock stripe exclusively, preventing duplicate simultaneous processing even
+across cooperating queue coordinators using the same local archive. Lock
+stripes are retained and unrelated keys may occasionally share a stripe. The
 stop timeout also applies while waiting for this lock. Coordinate
 manual maintenance with both services. Existing per-object immutable
 collector reservations remain in effect.

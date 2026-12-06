@@ -7,13 +7,14 @@ from pathlib import Path
 import sys
 import signal
 import tempfile
-from threading import Event
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event, Lock
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from import_jobs import JobStore, run_next
+from import_jobs import JobStore, run_next, run_parallel
 
 SPEC = importlib.util.spec_from_file_location(
     "persistent_worker", ROOT / "tools/import-job-worker.py")
@@ -161,6 +162,100 @@ class WorkerServiceTest(unittest.TestCase):
             captured.assert_called_once()
         self.assertEqual({sig: signal.getsignal(sig) for sig in previous}, previous)
 
+    def test_parallel_jobs_are_distinct_and_bounded(self):
+        ids = [self.queue(str(i)) for i in range(5)]
+        gate = Barrier(2, timeout=5)
+        seen = []
+        guard = Lock()
+
+        def process(obj):
+            with guard:
+                seen.append(obj)
+            gate.wait()
+            with self.assertRaises(BlockingIOError):
+                run_next(self.store, self.fail)
+            self.assertEqual(self.store.get(ids[int(obj)])["state"], "running")
+
+        results = run_parallel(self.store, process, 2)
+        self.assertEqual([j["id"] for j in results], ids[:2])
+        self.assertEqual([j["state"] for j in results], ["completed"] * 2)
+        self.assertCountEqual(seen, ["0", "1"])
+        self.assertEqual([self.store.get(i)["state"] for i in ids[2:]], ["queued"] * 3)
+
+    def test_parallel_stop_requeues_each_active_job(self):
+        ids = [self.queue("first", "second") for _ in range(2)]
+        gate = Barrier(2, action=self.stop.set, timeout=5)
+        seen = []
+        guard = Lock()
+
+        def process(obj):
+            with guard:
+                seen.append(obj)
+            gate.wait()
+
+        results = run_parallel(self.store, process, 2, stop_requested=self.stop.is_set)
+        self.assertEqual([(j["id"], j["state"], j["next_object"]) for j in results],
+                         [(i, "queued", 1) for i in ids])
+        self.assertEqual(seen, ["first", "first"])
+        self.stop.clear()
+        results = run_parallel(self.store, seen.append, 2)
+        self.assertEqual([j["state"] for j in results], ["completed", "completed"])
+        self.assertEqual(seen, ["first", "first", "second", "second"])
+
+    def test_parallel_batches_share_archive_lock_but_exclude_matching_key(self):
+        root = self.store.database.parent / "archive"
+        root.mkdir()
+        obj = {"reset_date": "2026-01-01", "object_key": "batch"}
+        entered, release, contender_started = Event(), Event(), Event()
+        count = []
+
+        def collect(*args):
+            count.append(1)
+            if len(count) == 1:
+                entered.set()
+                if not release.wait(5):
+                    raise AssertionError("test timed out")
+
+        def contender():
+            contender_started.set()
+            worker.collect_locked(root, obj, 1024, 1024, parallel=True)
+
+        with patch.object(worker, "collect_object", side_effect=collect):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(worker.collect_locked, root, obj, 1024, 1024, parallel=True)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    second = pool.submit(contender)
+                    self.assertTrue(contender_started.wait(5))
+                    with (root / ".scheduled.lock").open("a") as lock:
+                        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    with (root / ".scheduled.lock").open("a") as lock:
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    stripes = list(root.glob(".worker-batch-*.lock"))
+                    self.assertEqual(len(stripes), 1)
+                    with stripes[0].open("a") as lock:
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.assertEqual(count, [1])
+                finally:
+                    release.set()
+                first.result(timeout=5)
+                second.result(timeout=5)
+        self.assertEqual(count, [1, 1])
+
+    def test_worker_count_validation_and_cli_forwarding(self):
+        args = ["--database", str(self.store.database),
+                "--archive", str(self.store.database.parent / "archive")]
+        for extra in (["--workers", "2"], ["--continuous", "--workers", "0"],
+                      ["--continuous", "--workers", "33"]):
+            with self.assertRaises(SystemExit) as raised:
+                worker.main(args + extra)
+            self.assertEqual(raised.exception.code, 2)
+        with patch.object(worker, "serve") as serve:
+            self.assertEqual(worker.main(args + ["--continuous", "--workers", "3"]), 0)
+            self.assertEqual(serve.call_args.kwargs, {"workers": 3})
+
     def test_continuous_mode_invokes_health_wrapper(self):
         with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
             with patch.object(worker, "serve") as serve:
@@ -168,6 +263,13 @@ class WorkerServiceTest(unittest.TestCase):
                                              "--archive", str(self.store.database.parent / "archive")]), 0)
             health.assert_called_once()
             serve.assert_called_once()
+        with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
+            with patch.object(worker, "serve") as serve:
+                self.assertEqual(worker.main(["--continuous", "--workers", "3",
+                                             "--database", str(self.store.database),
+                                             "--archive", str(self.store.database.parent / "archive")]), 0)
+            health.assert_called_once()
+            self.assertEqual(serve.call_args.kwargs, {"workers": 3})
 
     def test_service_config(self):
         cfg = configparser.ConfigParser(interpolation=None)
