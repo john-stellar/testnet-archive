@@ -259,6 +259,50 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
   }, {width:375,height:800});
 });
 
+test("ledger details display complete header commitments and identify legacy omissions", async () => {
+  const set = "12".repeat(32), result = "34".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles([
+      fixture("current.json", index), fixture("legacy.json", legacy)
+    ]);
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button").click();
+    async function checkCommitments(details) {
+      assert.equal(await details.count(), 2);
+      const observations = await details.allTextContents();
+      assert.ok(observations.some(text => text.includes("Transaction-set hash" + set) &&
+        text.includes("Transaction-result set hash" + result)));
+      assert.ok(observations.some(text => text.includes("Transaction-set hashUnavailable in this index") &&
+        text.includes("Transaction-result set hashUnavailable in this index")));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
+    await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.locator("#ledger-indexes").setInputFiles([
+      fixture("current.json", index), fixture("legacy.json", legacy)
+    ]);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    await checkCommitments(page.locator("#ledger-observations dl"));
+    const reference = await page.evaluate(() => location.hash);
+    await page.getByRole("link", {name:"Skip to main content"}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "main-content");
+    assert.equal(await page.evaluate(() => location.hash), reference);
+    assert.equal(await page.locator("#ledger-detail").isVisible(), true);
+    await checkCommitments(page.locator("#ledger-observations dl"));
+  }, {width:375,height:800});
+});
+
 test("ledger explorer combines local filters and distinguishes missing historical metadata", async () => {
   const stamp = "2025-06-18T12:00:00";
   const seconds = String(Date.parse(stamp + "Z") / 1000);

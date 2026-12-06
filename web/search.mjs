@@ -65,6 +65,13 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
+    // Older v1 indexes omit header commitments; present values must be full hashes.
+    for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
+      if (Object.hasOwn(ledger, field) &&
+          (typeof ledger[field] !== "string" || !hashPattern.test(ledger[field]))) {
+        throw new Error("Invalid ledger header hash in search index.");
+      }
+    }
     if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
       throw new Error("Invalid ledger close time in search index.");
     }

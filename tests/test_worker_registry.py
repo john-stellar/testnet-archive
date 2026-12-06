@@ -129,7 +129,8 @@ class WorkerRegistryTest(unittest.TestCase):
             observed.extend(self.registry.list())
             self.assertEqual(observed[-1]["status"], "online")
 
-        # Stub the parent-side collector boundary; the subprocess cannot see mocks.
+        # Observe the coordinator while its bounded child callback runs. The
+        # collector itself now executes in a separate interpreter.
         args = ["--database", str(self.database), "--archive", str(self.database.parent)]
         with patch.object(worker, "run_bounded_object", side_effect=process), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(worker.main(args), 0)

@@ -63,6 +63,8 @@ def ledger_entry(record):
         "sequence": header.ledger_seq.uint32,
         "close_time": str(int.from_bytes(header.scp_value.close_time.to_xdr_bytes(), "big")),
         "protocol_version": header.ledger_version.uint32,
+        "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
+        "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
