@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import boto3
+from botocore.response import StreamingBody
 from botocore.stub import ANY, Stubber
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -46,6 +47,8 @@ class StorageEnvironmentTest(unittest.TestCase):
                     "ContentLength": 1, "IfNoneMatch": "*",
                     "ServerSideEncryption": "AES256",
                 })
+                stub.add_response("get_object", {"Body": StreamingBody(io.BytesIO(b"x"), 1)},
+                                  {"Bucket": bucket, "Key": remote_key})
                 stub.add_response("list_objects_v2", {
                     "IsTruncated": False, "Contents": [{"Key": remote_key, "Size": 1}],
                 }, {"Bucket": bucket, "Prefix": deployment + "/"})
