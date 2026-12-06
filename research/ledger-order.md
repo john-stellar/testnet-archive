@@ -25,4 +25,12 @@ checks internal correspondence, not consensus authenticity. Missing,
 duplicate, or unmatched results/envelopes fail rather than producing partial
 or guessed ordering. Operation results and effects are separate projections.
 
+Each ordered transaction exposes its outer `result_code` and a `successful`
+boolean derived from the retained TransactionResult XDR. Only `txSUCCESS`
+and `txFEE_BUMP_INNER_SUCCESS` count as success; all other decoded result
+codes indicate failure, including `txFEE_BUMP_INNER_FAILED`. Failed rows keep
+their original transaction and operation positions and XDR. A submitted
+operation is not evidence of an applied effect. Missing ledger records remain
+missing rather than being classified as failed transactions.
+
 See https://developers.stellar.org/docs/learn/fundamentals/transactions/transaction-lifecycle#8-transaction-apply-order-is-determined-validator-network.
