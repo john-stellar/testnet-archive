@@ -1,6 +1,7 @@
 import {validateOperationTransfers} from "./operation-transfers.mjs";
 import {validateOperationConfiguration} from "./operation-configuration.mjs";
 import {validateOperationHostFunctions} from "./operation-host-functions.mjs";
+import {validateRawOperations} from "./operation-raw.mjs";
 
 // Preserve the envelope vector exactly, including repeated operation types.
 export function validateTransactionOperations(ledger, validAddress) {
@@ -8,6 +9,7 @@ export function validateTransactionOperations(ledger, validAddress) {
   validateOperationTransfers(ledger, validAddress);
   validateOperationConfiguration(ledger, validAddress);
   validateOperationHostFunctions(ledger, validAddress);
+  validateRawOperations(ledger);
   if (!Object.hasOwn(ledger, "transaction_operations")) return;
   const details = ledger.transaction_operations;
   const invalid = () => { throw new Error("Invalid transaction operations in search index."); };
