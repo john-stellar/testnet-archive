@@ -227,3 +227,26 @@ class WorkerRegistryTest(unittest.TestCase):
             serve.assert_called_once()
         self.assertEqual(observed, ["online", "online"])
         self.assertEqual(self.registry.list()[0]["status"], "stopped")
+
+    def test_worker_heartbeat_does_not_extend_or_recover_job_leases(self):
+        from tools.import_jobs import LeaseLost
+
+        now = [1000]
+        store = JobStore(self.database, lease_seconds=10, clock=lambda: now[0])
+        job_id = store.enqueue({"scan_id": 1, "objects": [{"object_key": "a"}]})["id"]
+        claimed, _ = store.claim()
+        registry = WorkerRegistry(store)
+        worker_id = registry.register()
+        now[0] = 1011
+        registry.pulse(worker_id)
+        with store.connection() as db:
+            row = db.execute("SELECT lease_token, lease_expires_at, state FROM import_jobs "
+                             "WHERE id = ?", (job_id,)).fetchone()
+        self.assertEqual(tuple(row), (claimed["lease_token"], 1010, "running"))
+        self.assertEqual(registry.list()[0]["status"], "online")
+        with self.assertRaises(LeaseLost):
+            store.boundary(job_id, token=claimed["lease_token"], completed=True)
+        self.assertEqual(store.recover_abandoned(), 1)
+        self.assertEqual(store.get(job_id)["state"], "queued")
+        self.assertEqual(store.get(job_id)["next_object"], 0)
+        registry.stop(worker_id)

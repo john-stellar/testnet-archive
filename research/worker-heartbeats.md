@@ -38,8 +38,9 @@ renewed. Records are retained for operator inspection; there is no automatic
 pruning.
 
 The registry does not authorize job ownership, fence writes, or permit a
-second worker to acquire an existing job. The existing exclusive coordinator queue lock
-and whole-object checkpoint rules remain authoritative. This change does
+second worker to acquire an existing job. The existing exclusive coordinator queue lock,
+per-job claim token and lease expiry, and whole-object checkpoint rules remain
+authoritative. Process heartbeats do not extend or recover job leases. This change does
 not migrate the runtime SQLite queue to the hosted PostgreSQL schema, start
 a service, or expose worker details through the public API. The existing
 Archive integrity CI matrix discovers worker registry tests, including
