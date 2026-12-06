@@ -9,7 +9,7 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 import testnet_backref as backref
-from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
+from testnet_archive import DEFAULT_DECODED_LIMIT, ledger_close_time, verify_sequences
 
 SCHEMA = "stellar-testnet-search-v1"
 
@@ -60,6 +60,7 @@ def ledger_entry(record):
         raise ValueError("unsupported LedgerCloseMeta version")
     return {
         "sequence": arm.ledger_header.header.ledger_seq.uint32,
+        "close_time": ledger_close_time(record),
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing

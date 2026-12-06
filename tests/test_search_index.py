@@ -25,7 +25,9 @@ class SearchIndexTest(unittest.TestCase):
         # txTOO_EARLY (-2), empty result extension, empty fee changes,
         # and TransactionMeta v0 with no operation metadata.
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
-        ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
+        raw = record(3)
+        close_time = 1786665605
+        ledger = xdr.LedgerCloseMeta.from_xdr_bytes(raw[:104] + struct.pack(">Q", close_time) + raw[112:])
         ledger.v0.tx_processing.append(tx)
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
@@ -41,9 +43,9 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
+                {"sequence": 2, "close_time": 0, "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [],
+                {"sequence": 3, "close_time": close_time, "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")

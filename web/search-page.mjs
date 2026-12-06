@@ -1,5 +1,5 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
+import {addressField, formatCloseTime, parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
@@ -52,6 +52,7 @@ function renderMatches(matches) {
     const tr = document.createElement("tr");
     for (const value of [match.reset,
       navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
+      ...(browse ? [formatCloseTime(match.closeTime)] : []),
       match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—"),
       match.transactions, match.source, match.digest, match.verification]) {
       const td = document.createElement("td");

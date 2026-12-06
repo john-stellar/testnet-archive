@@ -167,7 +167,8 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
   const fixture = (reset, first, last) => ({name:reset + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
       artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
-      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[]}))}))});
+      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[],
+        ...(reset === "2025-12-18" ? {close_time:86400 + i} : {})}))}))});
   await withPage(async page => {
     await open(page, "ledgers.html");
     const files = page.locator("#indexes");
@@ -181,10 +182,13 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     assert.equal(await rows.count(), 50);
     assert.match(await rows.first().textContent(), /2025-12-18/);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:50Z");
     assert.equal(await previous.isDisabled(), true);
     await next.click();
     assert.equal(await rows.count(), 5);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "2");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:00Z");
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "Unavailable — regenerate index");
     assert.match(await rows.last().textContent(), /2025-06-18/);
     assert.equal(await next.isDisabled(), true);
     assert.match(await page.locator("#search-status").textContent(), /End of selected history/);
@@ -197,6 +201,9 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     await page.locator("#search button[type=submit]").click();
     await page.locator("#search-output").waitFor({state:"visible"});
     assert.equal(await rows.count(), 2);
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "1970-01-02T00:00:00Z");
+    await rows.last().getByRole("button").click();
+    assert.match(await page.locator("#search-output").textContent(), /Ledger close time \(UTC\)1970-01-02T00:00:00Z/);
     assert.equal(await next.isVisible(), false);
     await files.setInputFiles(fixture("2025-06-18", 2, 2));
     assert.equal(await page.locator("#search-output").isVisible(), false);
