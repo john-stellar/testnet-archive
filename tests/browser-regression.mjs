@@ -759,3 +759,28 @@ test("operation explorer shows account creation and submitted configuration", as
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("operation explorer shows submitted liquidity-pool deposits and withdrawals", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const pool_id = "09".repeat(32);
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["LIQUIDITY_POOL_DEPOSIT","LIQUIDITY_POOL_WITHDRAW","LIQUIDITY_POOL_DEPOSIT"]},
+      transaction_operation_transfers:{[hash]:[
+        {source,pool_id,max_amount_a:"20000000",max_amount_b:"30000000",min_price:[1,3],max_price:[2,3]},
+        {source,pool_id,shares:"10000000",min_amount_a:"5000000",min_amount_b:"9000000"},null]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"pools.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    assert.ok((await rows.nth(0).locator("td").nth(9).textContent()).includes(pool_id));
+    assert.match(await rows.nth(0).locator("td").nth(9).textContent(),/Deposit maximum asset A: 2\.0000000.*Minimum price \(A\/B\): 1\/3/);
+    assert.match(await rows.nth(1).locator("td").nth(9).textContent(),/Shares to redeem: 1\.0000000.*Withdraw minimum asset B: 0\.9000000/);
+    assert.match(await rows.nth(2).locator("td").nth(9).textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
