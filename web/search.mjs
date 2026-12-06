@@ -65,6 +65,14 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
+    const countFields = ["successful_transaction_count", "failed_transaction_count"];
+    // Both outcomes must be present together and account for every transaction.
+    if (countFields.some(field => Object.hasOwn(ledger, field)) &&
+        (!countFields.every(field => Object.hasOwn(ledger, field) &&
+          Number.isSafeInteger(ledger[field]) && ledger[field] >= 0) ||
+          ledger.successful_transaction_count + ledger.failed_transaction_count !== ledger.transaction_hashes.length)) {
+      throw new Error("Invalid transaction outcome counts in search index.");
+    }
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
       if (Object.hasOwn(ledger, field) &&

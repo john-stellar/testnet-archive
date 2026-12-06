@@ -263,7 +263,8 @@ test("ledger details display complete header commitments and identify legacy omi
   const set = "12".repeat(32), result = "34".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
-    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result}]};
+    ledgers:[{sequence:2, transaction_hashes:["ab".repeat(32), "cd".repeat(32), "ef".repeat(32)],
+      tx_set_hash:set, tx_set_result_hash:result, successful_transaction_count:2, failed_transaction_count:1}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[]}]};
   const fixture = (name, data) => ({name, mimeType:"application/json",
@@ -283,6 +284,10 @@ test("ledger details display complete header commitments and identify legacy omi
         text.includes("Transaction-result set hash" + result)));
       assert.ok(observations.some(text => text.includes("Transaction-set hashUnavailable in this index") &&
         text.includes("Transaction-result set hashUnavailable in this index")));
+      assert.ok(observations.some(text => text.includes("Successful transaction count2") &&
+        text.includes("Failed transaction count1")));
+      assert.ok(observations.some(text => text.includes("Successful transaction countUnavailable in this index") &&
+        text.includes("Failed transaction countUnavailable in this index")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));

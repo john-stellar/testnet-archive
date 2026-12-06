@@ -45,9 +45,11 @@ class SearchIndexTest(unittest.TestCase):
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "successful_transaction_count": 0, "failed_transaction_count": 0,
                  "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
                 {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "successful_transaction_count": 0, "failed_transaction_count": 1,
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
@@ -64,6 +66,32 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["transaction_hashes"], [])
+                self.assertEqual(entry["successful_transaction_count"], 0)
+                self.assertEqual(entry["failed_transaction_count"], 0)
+
+    def test_transaction_outcomes_include_fee_bump_results(self):
+        ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
+        # Encode the result pair, fee changes, and v0 transaction metadata.
+        def transaction(code, inner_code=None):
+            raw = bytes(32) + struct.pack(">qi", 0, code)
+            if inner_code is not None:
+                raw += bytes(32) + struct.pack(">qi", 0, inner_code)
+                if inner_code in (0, -1):
+                    raw += struct.pack(">I", 0)
+                raw += struct.pack(">I", 0)
+            elif code in (0, -1):
+                raw += struct.pack(">I", 0)
+            raw += struct.pack(">IIII", 0, 0, 0, 0)
+            return xdr.TransactionResultMeta.from_xdr_bytes(raw)
+
+        ledger.v0.tx_processing.extend([
+            transaction(0), transaction(-2), transaction(1, 0),
+            transaction(-13, -1),
+        ])
+        entry = search_index.ledger_entry(ledger)
+        self.assertEqual(entry["successful_transaction_count"], 2)
+        self.assertEqual(entry["failed_transaction_count"], 2)
+        self.assertEqual(len(entry["transaction_hashes"]), 4)
 
     def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
         def index(reset, captured, first, count, tx=True):

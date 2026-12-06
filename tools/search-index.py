@@ -59,7 +59,13 @@ def ledger_entry(record):
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
     header = arm.ledger_header.header
+    success_codes = (xdr.TransactionResultCode.txSUCCESS,
+                     xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS)
+    successful = sum(tx.result.result.result.code in success_codes
+                     for tx in arm.tx_processing)
     return {
+        "successful_transaction_count": successful,
+        "failed_transaction_count": len(arm.tx_processing) - successful,
         "sequence": header.ledger_seq.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
