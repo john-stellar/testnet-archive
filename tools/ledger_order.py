@@ -6,6 +6,8 @@ import struct
 
 from stellar_sdk import Network, xdr
 
+from event_order import OrderedDiagnostic, OrderedEvent, ordered_events
+
 
 @dataclass(frozen=True)
 class OrderedOperation:
@@ -20,6 +22,8 @@ class OrderedTransaction:
     envelope_xdr: bytes
     result_xdr: bytes
     operations: tuple[OrderedOperation, ...]
+    events: tuple[OrderedEvent, ...] = ()
+    diagnostics: tuple[OrderedDiagnostic, ...] = ()
 
 
 def envelope_hash(envelope, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
@@ -90,8 +94,10 @@ def ordered_transactions(record, network_passphrase=Network.TESTNET_NETWORK_PASS
             OrderedOperation(position, operation.to_xdr_bytes())
             for position, operation in enumerate(_operations(envelope))
         )
+        events, diagnostics = ordered_events(processing.tx_apply_processing)
         ordered.append(OrderedTransaction(index, digest, envelope.to_xdr_bytes(),
-                                          pair.result.to_xdr_bytes(), operations))
+                                          pair.result.to_xdr_bytes(), operations,
+                                          events, diagnostics))
     if envelopes:
         raise ValueError("Transaction envelopes without processing results")
     return tuple(ordered)
