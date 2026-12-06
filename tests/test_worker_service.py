@@ -148,7 +148,7 @@ class WorkerServiceTest(unittest.TestCase):
     def test_cli_installs_and_restores_signal_handlers(self):
         previous = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
 
-        def serve(store, process, stop, interval, report):
+        def serve(store, process, stop, interval, report, *, resume_object):
             self.assertEqual(interval, 7)
             self.assertFalse(stop.is_set())
             signal.raise_signal(signal.SIGTERM)
@@ -254,7 +254,7 @@ class WorkerServiceTest(unittest.TestCase):
             self.assertEqual(raised.exception.code, 2)
         with patch.object(worker, "serve") as serve:
             self.assertEqual(worker.main(args + ["--continuous", "--workers", "3"]), 0)
-            self.assertEqual(serve.call_args.kwargs, {"workers": 3})
+            self.assertEqual(serve.call_args.kwargs["workers"], 3)
 
     def test_continuous_mode_invokes_health_wrapper(self):
         with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
@@ -269,7 +269,7 @@ class WorkerServiceTest(unittest.TestCase):
                                              "--database", str(self.store.database),
                                              "--archive", str(self.store.database.parent / "archive")]), 0)
             health.assert_called_once()
-            self.assertEqual(serve.call_args.kwargs, {"workers": 3})
+            self.assertEqual(serve.call_args.kwargs["workers"], 3)
 
     def test_service_config(self):
         cfg = configparser.ConfigParser(interpolation=None)

@@ -30,7 +30,14 @@ token and a UTC epoch expiration (300 seconds by default; set `--lease-seconds`
 between 1 and 86400). Each active parallel job renews its own lease every third of its duration
 and at each whole-object checkpoint. A replacement worker recovers only
 expired claims: running jobs return to the queue, pausing jobs become paused,
-and canceling jobs become canceled. Recovery never advances the checkpoint.
+and canceling jobs become canceled. Recovery never advances the checkpoint. Before collecting an object, the worker
+persists an in-flight marker alongside the cursor. On retry of that object,
+a published backup is checked locally (canonical source, manifest digest,
+listed size, and complete decoded batch header) without another upstream
+request. Invalid backups fail closed, and an unpublished object is downloaded
+normally. Fresh object attempts still recheck existing backups against upstream.
+A valid published backup can be reused even if a crash left its collector
+reservation; the reservation itself is not removed automatically.
 A stale token cannot renew or update a checkpoint, even after another worker
 claims the same job. Existing SQLite queues are upgraded on their next write;
 stop old workers before upgrading, because legacy active rows lack leases.

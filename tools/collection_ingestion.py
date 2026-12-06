@@ -15,13 +15,14 @@ from import_history import record_bulk_job
 
 def collect_listed_object(root, reset, relative, size, max_bytes,
                           max_decoded_bytes, *, opener=archive.request,
-                          attempts=3, sleep=time.sleep):
+                          attempts=3, sleep=time.sleep, reuse_existing=False):
     """Collect or recheck one listed object with the original size and limits."""
     if size > max_bytes:
         raise ValueError("listed object exceeds download limit")
+    options = {"reuse_existing": True} if reuse_existing else {}
     return archive.collect(reset, relative, root, max_bytes, opener,
                            attempts=attempts, max_decoded_bytes=max_decoded_bytes,
-                           sleep=sleep, recheck_existing=True, expected_size=size)
+                           sleep=sleep, recheck_existing=True, expected_size=size, **options)
 
 
 @record_bulk_job
@@ -116,7 +117,8 @@ def collect_missing(root, max_batches, max_bytes, max_decoded_bytes):
     return report
 
 
-def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.request):
+def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.request, *,
+                   reuse_existing=False):
     reset, key, size = obj["reset_date"], obj["object_key"], obj["size_bytes"]
     prefix = archive.PREFIX + reset + "/"
     if not key.startswith(prefix) or not 0 < size <= max_bytes:
@@ -125,5 +127,6 @@ def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.reque
     _, first, last = archive.object_key(reset, relative)
     if (first, last) != (obj["first_ledger"], obj["last_ledger"]):
         raise ValueError("Source object bounds changed")
-    collect_listed_object(root, reset, relative, size, max_bytes,
-                          max_decoded_bytes, opener=opener)
+    options = {"reuse_existing": True} if reuse_existing else {}
+    return collect_listed_object(root, reset, relative, size, max_bytes,
+                                 max_decoded_bytes, opener=opener, **options)
