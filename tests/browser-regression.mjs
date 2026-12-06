@@ -919,7 +919,13 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     artifact_sha256:hash,source_uri:source,ledgers:[{sequence:2,transaction_hashes:[hash],
       contract_addresses:[address],...extra}]});
   const indexes = [batch(reset,"current",{transaction_contract_addresses:{[hash]:[address]},
-    transaction_results:{[hash]:{code:-1,name:"txFAILED"}}}),batch("2025-08-14","old-format",{})];
+    transaction_results:{[hash]:{code:-1,name:"txFAILED"}},
+    transaction_operations:{[hash]:["INVOKE_HOST_FUNCTION"]},
+    transaction_operation_host_functions:{[hash]:[{
+      source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+      kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
+      function_hex:"6d696e74",argument_count:1,authorization_count:0
+    }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
     await page.locator("#contract-indexes").setInputFiles(indexes.map((index,i)=>({
@@ -931,6 +937,7 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.equal(await rows.count(),3);
     assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
     assert.match(await rows.last().textContent(),/Failed transaction/);
+    assert.match(await rows.last().textContent(),/Operation 0: mint/);
     assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+address);
     await page.locator("#contract-reset").fill(reset);
