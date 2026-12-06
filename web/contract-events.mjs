@@ -7,13 +7,20 @@ const invalid = () => { throw new Error("Invalid contract event in search index.
 function valueText(value) {
   if (!object(value)) invalid();
   if (Object.keys(value).length === 1 && Object.hasOwn(value,"xdr_hex")) {
-    try { return decodeInvocationResult(value.xdr_hex); } catch { invalid(); }
+    const raw = value.xdr_hex;
+    if (typeof raw !== "string" || raw.length < 8 || raw.length % 8 !== 0 ||
+        /[^a-f0-9]/.test(raw)) invalid();
+    // Large values stay byte-exact in the local file. Do not allocate or
+    // recursively decode an arbitrarily large SCVal just to render a preview.
+    if (raw.length > 1024) return "Oversized XDR: " + raw.length / 2 +
+      " bytes; full original XDR retained in local index";
+    try { return decodeInvocationResult(raw); } catch { invalid(); }
   }
   if (Object.keys(value).length !== 3 || typeof value.type !== "string" ||
       !/^SCV_[A-Z0-9_]{1,64}$/.test(value.type) ||
       !Number.isSafeInteger(value.xdr_bytes) || value.xdr_bytes <= 512 || value.xdr_bytes % 4 ||
       typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.sha256)) invalid();
-  return value.type + " (oversized XDR: " + value.xdr_bytes + " bytes; SHA-256: " + value.sha256 + ")";
+  return value.type + " (oversized XDR: " + value.xdr_bytes + " bytes; SHA-256: " + value.sha256 + "; original value XDR unavailable in this event projection — regenerate from source)";
 }
 
 export function validateContractEvents(ledger, validAddress) {

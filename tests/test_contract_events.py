@@ -38,11 +38,14 @@ class ContractEventTest(unittest.TestCase):
             self.assertEqual(rows[0]["operation_index"], 0 if meta.v == 4 else None)
 
     def test_oversized_values_empty_and_ambiguous_metadata(self):
-        large = words(13, 512) + bytes(512)
-        meta = v3([emitted(words(1), large)], [])
-        row = indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta)]))[DIGEST.hex()][0]
-        self.assertEqual(row["data"]["xdr_bytes"], len(large))
-        self.assertEqual(len(row["data"]["sha256"]), 64)
+        large = words(13, 513) + bytes(range(256)) * 2 + b"\xff\x00\x00\x00"
+        data = words(14, 516) + b"abcd" * 129
+        for meta in (v3([emitted(large, data)], []),
+                     v4([[emitted(large, data)]], [], [])):
+            row = indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta)]))[DIGEST.hex()][0]
+            self.assertEqual([bytes.fromhex(topic["xdr_hex"]) for topic in row["topics"]],
+                             [large, large])
+            self.assertEqual(bytes.fromhex(row["data"]["xdr_hex"]), data)
         empty = v3([], [])
         self.assertEqual(indexed_contract_events(SimpleNamespace(tx_processing=[processing(empty)])),
                          {DIGEST.hex(): []})
