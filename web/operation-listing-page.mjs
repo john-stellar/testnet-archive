@@ -1,13 +1,14 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
-import {operationPage} from "./operation-listing.mjs";
+import {operationPage, operationFilters} from "./operation-listing.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
+const type = el("operation-type"), account = el("operation-account");
 const status = el("operation-status"), output = el("operation-output"), rows = el("operation-rows");
 const previous = el("previous-operations"), next = el("next-operations");
 const heading = output.querySelector("h2");
-let indexes = null, selected = [], cursors = [], continuation = null, pageNumber = 0;
+let indexes = null, selected = [], cursors = [], continuation = null, pageNumber = 0, filters = {};
 prepareResultTables();
 
 function clear() {
@@ -21,10 +22,10 @@ function clear() {
   status.textContent = "";
 }
 input.addEventListener("change", () => { indexes = null; clear(); });
-reset.addEventListener("input", clear);
+for (const field of [reset, type, account]) field.addEventListener("input", clear);
 
 function renderPage() {
-  const page = operationPage(selected, cursors[pageNumber]);
+  const page = operationPage(selected, cursors[pageNumber], 50, filters);
   continuation = page.nextCursor;
   const fragment = document.createDocumentFragment();
   for (const row of page.rows) {
@@ -45,7 +46,7 @@ function renderPage() {
   status.textContent = page.rows.length
     ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1) +
       " from " + selected.length + " selected index(es)." + (next.disabled ? " End of selected operation history." : "")
-    : "No indexed operation observations for this selection. Missing operation vectors do not establish that no operations were submitted.";
+    : "No indexed operation observations for this selection. Missing operation vectors or account references do not establish that no operations matched.";
 }
 
 function movePage(direction) {
@@ -79,6 +80,7 @@ form.addEventListener("submit", async event => {
       }
       indexes = loaded;
     }
+    filters = operationFilters(type.value, account.value);
     selected = indexesForReset(indexes, reset.value);
     cursors = [null];
     renderPage();

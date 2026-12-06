@@ -1,8 +1,31 @@
-"""Project submitted operation types in original envelope order."""
+"""Project submitted operation types and typed account references in original order."""
 
 from collections import Counter
 
+from stellar_sdk import StrKey, xdr
+
+from activity_associations import collect_references
 from ledger_order import _envelopes, _operations, envelope_hash
+
+
+def operation_accounts(envelope, operation):
+    """Include the effective source and typed account references in this operation only."""
+    source = operation.source_account
+    legacy_key = None
+    if source is None:
+        if envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
+            legacy_key = envelope.v0.tx.to_xdr_bytes()[:32]
+        elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
+            source = envelope.v1.tx.source_account
+        else:
+            source = envelope.fee_bump.tx.inner_tx.v1.tx.source_account
+    references = collect_references((source, operation.body))
+    accounts = {StrKey.encode_ed25519_public_key(key) for key in references.accounts}
+    if legacy_key is not None:
+        accounts.add(StrKey.encode_ed25519_public_key(legacy_key))
+    accounts.update(StrKey.encode_med25519_public_key(key + identifier.to_bytes(8, "big"))
+                    for key, identifier in references.muxed_accounts)
+    return sorted(accounts)
 
 
 def indexed_transaction_operations(record, arm):
@@ -13,10 +36,12 @@ def indexed_transaction_operations(record, arm):
         digest = envelope_hash(envelope)
         if counts[digest] != 1:
             continue
-        if digest in matches:
-            matches[digest] = None
-        else:
-            matches[digest] = [op.body.type.name for op in _operations(envelope)]
-    details = {digest.hex(): operations for digest, operations in matches.items()
-               if operations is not None}
-    return {"transaction_operations": details} if details else {}
+        matches[digest] = None if digest in matches else envelope
+    types, accounts = {}, {}
+    for digest, envelope in matches.items():
+        if envelope is None:
+            continue
+        operations = _operations(envelope)
+        types[digest.hex()] = [op.body.type.name for op in operations]
+        accounts[digest.hex()] = [operation_accounts(envelope, op) for op in operations]
+    return {"transaction_operations": types, "transaction_operation_accounts": accounts} if types else {}

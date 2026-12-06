@@ -644,3 +644,38 @@ test("transaction explorer shows submitted operations in original order", async 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("operation filters combine with reset selection and clear pagination", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const index = (source, date, accounts) => ({schema:"stellar-testnet-search-v1",
+    reset_date:date, artifact_sha256:hash, source_uri:source,
+    ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["PAYMENT","CREATE_ACCOUNT","PAYMENT"]},
+      ...(accounts ? {transaction_operation_accounts:{[hash]:[[account],[account],[]]}} : {})}]});
+  const files = [index("current",reset,true),index("legacy",reset,false),
+    index("other","2025-08-14",true)].map((data,i) =>
+    ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))}));
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#operation-reset").fill(reset);
+    await page.locator("#operation-type").fill("payment");
+    await page.locator("#operation-account").fill(account);
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),1);
+    assert.deepEqual((await rows.first().locator("td").allTextContents()).slice(4,7),
+      ["0","PAYMENT","current"]);
+    await page.locator("#operation-account").fill("");
+    assert.equal(await page.locator("#operation-output").isHidden(),true);
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(),4);
+    await page.locator("#operation-account").fill("invalid");
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    assert.match(await page.locator("#operation-status").textContent(),/valid Stellar G or M/);
+    assert.equal(await page.locator("#operation-output").isHidden(),true);
+  }, {width:375,height:800});
+});

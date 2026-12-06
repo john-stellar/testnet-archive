@@ -1,6 +1,24 @@
 // Validated indexes are contiguous by ledger sequence. Seek into each source
 // and merge the streams lazily; do not flatten the entire operation history.
-function* sourceOperations(index, ordinal, cursor) {
+import {parseQuery} from "./search.mjs";
+
+export function operationFilters(type = "", account = "") {
+  type = type.trim().toUpperCase();
+  account = account.trim();
+  if (type && !/^[A-Z][A-Z0-9_]{0,63}$/.test(type)) {
+    throw new Error("Enter an operation type such as PAYMENT or CREATE_ACCOUNT.");
+  }
+  if (account) {
+    let parsed;
+    try { parsed = parseQuery(account); } catch { /* report the account-specific error below */ }
+    if (!parsed?.address || !/^[GM]/.test(parsed.address)) {
+      throw new Error("Enter a valid Stellar G or M account address.");
+    }
+  }
+  return {type, account};
+}
+
+function* sourceOperations(index, ordinal, cursor, filters) {
   const first = index.ledgers[0].sequence;
   let end = index.ledgers.length - 1;
   if (cursor) {
@@ -21,6 +39,9 @@ function* sourceOperations(index, ordinal, cursor) {
       if (!operations) continue;
       const start = resume && position === cursor.position ? cursor.operation + 1 : 0;
       for (let operation = start; operation < operations.length; operation++) {
+        if (filters.type && operations[operation] !== filters.type) continue;
+        const accounts = ledger.transaction_operation_accounts?.[hash]?.[operation];
+        if (filters.account && !accounts?.includes(filters.account)) continue;
         yield {
           reset: index.reset_date, sequence: ledger.sequence, ordinal, position, operation,
           hash, type: operations[operation], source: index.source_uri, digest: index.artifact_sha256
@@ -30,11 +51,12 @@ function* sourceOperations(index, ordinal, cursor) {
   }
 }
 
-export function operationPage(indexes, cursor = null, limit = 50) {
+export function operationPage(indexes, cursor = null, limit = 50, filters = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Invalid operation page size.");
   }
-  const streams = indexes.map((index, ordinal) => sourceOperations(index, ordinal, cursor));
+  const selection = operationFilters(filters.type, filters.account);
+  const streams = indexes.map((index, ordinal) => sourceOperations(index, ordinal, cursor, selection));
   const heads = streams.map(stream => stream.next().value);
   const rows = [];
   while (rows.length < limit) {
