@@ -3,11 +3,12 @@
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from database_migrations import load_migrations, migrate
+from database_migrations import MIGRATION_DIRECTORY, load_migrations, migrate
 
 
 @unittest.skipUnless(os.getenv("ARCHIVE_TEST_MIGRATION_DSN"),
@@ -37,7 +38,8 @@ class AssetActivitySchemaTest(unittest.TestCase):
         a, b = "a" * 64, "b" * 64
         usd = "credit:USD:" + a
         assets = ("native", "credit:XLM:" + a, usd, "credit:usd:" + a,
-                  "credit:USD:" + b, "credit:A12345678901:" + a, "pool:" + a)
+                  "credit:USD:" + b, "credit:A12345678901:" + a, "pool:" + a,
+                  "contract:" + a, "contract:" + b)
         ledger = "INSERT INTO asset_ledger_activity VALUES (%s,%s,%s)"
         tx = "INSERT INTO asset_transaction_activity VALUES (%s,%s,%s,%s)"
         for asset in assets:
@@ -81,7 +83,10 @@ class AssetActivitySchemaTest(unittest.TestCase):
         reset, issuer = "2026-11-13", "a" * 64
         ledger = "INSERT INTO asset_ledger_activity VALUES (%s,%s,%s)"
         tx = "INSERT INTO asset_transaction_activity VALUES (%s,%s,%s,%s)"
-        for key in ("XLM", "native:" + issuer, "credit::" + issuer,
+        for key in ("contract:", "contract:" + issuer[:-1],
+                    "contract:" + issuer + "a", "contract:" + issuer.upper(),
+                    "contract:" + "g" * 64, "contract:" + issuer + "\n",
+                    "contract:USD:" + issuer, "XLM", "native:" + issuer, "credit::" + issuer,
                     "credit:ABCDEFGHIJKLM:" + issuer, "credit:US-D:" + issuer,
                     "credit:USD:" + issuer.upper(), "credit:USD:" + issuer[:-1],
                     "pool:" + issuer + "a", "pool:" + "g" * 64,
@@ -98,6 +103,54 @@ class AssetActivitySchemaTest(unittest.TestCase):
         for position in (-1, 4294967296):
             with self.assertRaises(psycopg.errors.CheckViolation):
                 execute(tx, (reset, 4294967295, position, "native"))
+
+    def test_contract_asset_upgrade_preserves_existing_activity(self):
+        import psycopg
+        from psycopg import sql
+
+        execute = self.connection.execute
+        schema = sql.Identifier("asset_upgrade_" + uuid4().hex)
+        execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addCleanup(execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        execute(sql.SQL("SET search_path TO {}").format(schema))
+        migrations = load_migrations()
+        extension = next(item for item in migrations
+                         if item.name.endswith("-contract-associated-assets.sql"))
+        with tempfile.TemporaryDirectory() as directory:
+            for item in migrations:
+                if item.version < extension.version:
+                    (Path(directory) / item.name).write_bytes(
+                        (MIGRATION_DIRECTORY / item.name).read_bytes())
+            self.assertEqual(migrate(self.connection, directory),
+                             list(range(1, extension.version)))
+
+        reset, digest = "2026-11-13", "a" * 64
+        keys = ("native", "credit:XLM:" + digest, "pool:" + digest)
+        contract = "contract:" + digest
+        ledger = "INSERT INTO asset_ledger_activity VALUES (%s,%s,%s)"
+        tx = "INSERT INTO asset_transaction_activity VALUES (%s,%s,%s,%s)"
+        for key in keys:
+            execute(ledger, (reset, 2, key))
+            execute(tx, (reset, 2, 0, key))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            execute(ledger, (reset, 2, contract))
+
+        self.assertEqual(migrate(self.connection),
+                         [item.version for item in migrations
+                          if item.version >= extension.version])
+        self.assertEqual(migrate(self.connection), [])
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            execute(tx, (reset, 2, 0, contract))
+        execute(ledger, (reset, 2, contract))
+        execute(tx, (reset, 2, 0, contract))
+        self.assertEqual({row[0] for row in execute(
+            "SELECT asset_key FROM asset_transaction_activity"
+        ).fetchall()}, set(keys) | {contract})
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            execute(tx, (reset, 2, 0, contract))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            execute("DELETE FROM asset_ledger_activity WHERE asset_key = %s",
+                    (contract,))
 
     def test_index_definitions(self):
         rows = dict(self.connection.execute(
