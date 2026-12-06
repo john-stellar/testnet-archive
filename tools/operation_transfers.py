@@ -50,7 +50,7 @@ def transfer_details(envelope, operation):
                 "path": [asset_identity(asset) for asset in op.path]}
     if kind == "CREATE_ACCOUNT":
         op = body.create_account_op
-        return {**row, "destination": StrKey.encode_ed25519_public_key(op.destination.ed25519.uint256),
+        return {**row, "destination": StrKey.encode_ed25519_public_key(op.destination.to_xdr_bytes()[-32:]),
                 "asset": {"kind": "native"}, "amount": amount(op.starting_balance)}
     if kind == "ACCOUNT_MERGE":
         return {**row, "destination": muxed_address(body.destination)}
