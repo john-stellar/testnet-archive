@@ -197,3 +197,47 @@ test("missing neighbors are explicitly labeled without links or cross-reset infe
   navigator.recordButton(reset, 8).click();
   assert.deepEqual(spans(), []);
 });
+
+test("transaction fee observations retain exact amounts, zeros, and unknown values", () => {
+  const current = batch(reset, "current", [[3, [sibling, tx.toUpperCase()]]]);
+  current.ledgers[0].transaction_fees = [
+    {fee_bid_stroops:"100", fee_charged_stroops:"50"},
+    {fee_bid_stroops:"9223372036854775807", fee_charged_stroops:"9007199254740993"}
+  ];
+  const partial = batch(reset, "partial", [[3, [tx]]]);
+  partial.ledgers[0].transaction_fees = [{fee_bid_stroops:null, fee_charged_stroops:"0"}];
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const ambiguous = batch(reset, "ambiguous", [[3, [tx, tx.toUpperCase()]]]);
+  ambiguous.ledgers[0].transaction_fees = [current.ledgers[0].transaction_fees[0],
+    current.ledgers[0].transaction_fees[1]];
+  const elsewhere = batch(other, "elsewhere", [[3, [tx]]]);
+  const selected = [current, partial, legacy, ambiguous, elsewhere].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3, tx).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  const unavailable = "Unavailable in this index";
+  assert.equal(details.length, 4);
+  const amounts = details.map(node => {
+    const pairs = Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((child, j) => [child.textContent, node.children[j * 2 + 1].textContent]));
+    return [pairs["Fee bid (stroops)"], pairs["Actual fee charged (stroops)"]];
+  });
+  assert.deepEqual(amounts, [
+    ["9223372036854775807", "9007199254740993"], [unavailable, "0"],
+    [unavailable, unavailable], [unavailable, unavailable]
+  ]);
+  for (const field of ["fee_bid_stroops", "fee_charged_stroops"]) {
+    for (const value of [0, 1.5, true, "", "01", "-0", "1e2", "9223372036854775808", "-9223372036854775809"]) {
+      const invalid = batch(reset, "invalid", [[3, [tx]]]);
+      invalid.ledgers[0].transaction_fees = [{fee_bid_stroops:"1", fee_charged_stroops:"0", [field]:value}];
+      assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
+    }
+  }
+  for (const values of [null, [], [null], [{fee_bid_stroops:"0"}]]) {
+    const invalid = batch(reset, "invalid", [[3, [tx]]]);
+    invalid.ledgers[0].transaction_fees = values;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
+  }
+});

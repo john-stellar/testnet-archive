@@ -8,6 +8,7 @@ from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
 
+from ledger_order import transaction_fee_rows
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
@@ -67,6 +68,7 @@ def ledger_entry(record):
         "base_reserve": header.base_reserve.uint32,
         "max_tx_set_size": header.max_tx_set_size.uint32,
         **ledger_addresses(record),
+        "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
         ],
