@@ -74,13 +74,56 @@ class S3ObjectStorageTest(unittest.TestCase):
             kwargs["Body"].seek(0)
             return real_put(**kwargs)
 
-        with patch.object(self.client, "put_object", side_effect=inspect):
+        raw = io.BytesIO(b"payload")
+        self.stub.add_response("get_object", {"Body": StreamingBody(raw, 7)}, self.params)
+        with patch.object(self.client, "put_object", side_effect=inspect), \
+                patch("s3_object_storage.COPY_BUFFER", 3):
             self.assertEqual(self.store.put(self.key, source), ObjectInfo(self.key, 7))
+        self.assertTrue(raw.closed)
         self.assertFalse(source.data.closed)
         self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"},
                                {**self.params, "Body": ANY, "ContentLength": 0,
                                 "IfNoneMatch": "*", "ServerSideEncryption": "AES256"})
+        self.stub.add_response("get_object", {"Body": StreamingBody(io.BytesIO(), 0)},
+                               self.params)
         self.assertEqual(self.store.put(self.key, io.BytesIO()), ObjectInfo(self.key, 0))
+
+    def test_upload_rejects_corrupted_or_wrong_size_readback(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 1,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        for content, error in ((b"y", "SHA-256 mismatch"),
+                               (b"", "size mismatch"), (b"xx", "size mismatch")):
+            with self.subTest(content=content):
+                # Even the correct MD5 ETag for the submitted byte is not proof.
+                self.stub.add_response("put_object", {
+                    "ETag": '"9dd4e461268c8034f5c8564e155c67a6"',
+                    "ServerSideEncryption": "AES256",
+                }, params)
+                raw = io.BytesIO(content)
+                self.stub.add_response("get_object", {
+                    "Body": StreamingBody(raw, len(content)),
+                }, self.params)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.store.put(self.key, io.BytesIO(b"x"))
+                self.assertTrue(raw.closed)
+
+    def test_upload_rejects_incomplete_or_unavailable_readback(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 1,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"}, params)
+        raw = io.BytesIO(b"")
+        self.stub.add_response("get_object", {"Body": StreamingBody(raw, 1)}, self.params)
+        with self.assertRaises(IncompleteReadError):
+            self.store.put(self.key, io.BytesIO(b"x"))
+        self.assertTrue(raw.closed)
+        for code, status, error in (("NoSuchKey", 404, FileNotFoundError),
+                                    ("AccessDenied", 403, ClientError)):
+            with self.subTest(code=code):
+                self.stub.add_response("put_object", {"ServerSideEncryption": "AES256"}, params)
+                self.stub.add_client_error("get_object", code, http_status_code=status,
+                                           expected_params=self.params)
+                with self.assertRaises(error):
+                    self.store.put(self.key, io.BytesIO(b"x"))
 
     def test_conditional_conflict_and_provider_errors(self):
         params = {**self.params, "Body": ANY, "ContentLength": 1, "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
