@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Stellar Testnet archive import alerts every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+Unit=testnet-archive-import-alerts.service
+
+[Install]
+WantedBy=timers.target

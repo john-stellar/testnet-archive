@@ -207,6 +207,58 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
   }, {width:375,height:800});
 });
 
+test("individual ledger detail links reopen a reset-qualified ledger without uploading indexes", async () => {
+  const hash = "ab".repeat(32);
+  const fixture = (reset, source, ledgers) => ({name:source + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
+      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes}))}))});
+  const files = [fixture("2025-06-18", "first", [[2, []], [3, [hash]]]),
+    fixture("2025-06-18", "overlap", [[3, []]]),
+    fixture("2025-12-18", "other-reset", [[3, []], [4, []]])];
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#query").fill("3");
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:"3 in reset 2025-06-18"}).click();
+    const detailLink = page.getByRole("link", {name:"Open ledger detail page"});
+    assert.equal(await detailLink.getAttribute("href"), "ledger.html#reset=2025-06-18&ledger=3");
+    await Promise.all([
+      page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
+      detailLink.click()
+    ]);
+    const title = page.getByRole("heading", {level:1});
+    assert.equal(await title.textContent(), "Ledger 3 · Reset 2025-06-18");
+    assert.match(await page.locator("#ledger-status").textContent(), /Select local/);
+    const input = page.locator("#ledger-indexes");
+    const load = page.getByRole("button", {name:"Load ledger details"});
+    await input.setInputFiles(files);
+    await load.click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    const observations = page.locator("#ledger-observations");
+    assert.equal(await observations.locator("section").count(), 2);
+    assert.match(await observations.textContent(), new RegExp(hash));
+    assert.doesNotMatch(await observations.textContent(), /other-reset/);
+    assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
+    await page.getByRole("link", {name:"Previous ledger 2"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 2"));
+    assert.equal(await observations.locator("section").count(), 1);
+    assert.match(await observations.textContent(), /No transactions/);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-observations").children.length === 2);
+    await input.setInputFiles(files[2]);
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    await load.click();
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1"; });
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("Invalid"));
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+  }, {width:375,height:800});
+});
+
 test("ledger explorer combines local filters and distinguishes missing historical metadata", async () => {
   const stamp = "2025-06-18T12:00:00";
   const seconds = String(Date.parse(stamp + "Z") / 1000);

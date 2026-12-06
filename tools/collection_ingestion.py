@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import testnet_archive as archive
+from datalake_discovery import is_transient_failure
 from import_history import record_bulk_job
 
 
@@ -79,7 +80,8 @@ def collect_bulk(root, reset=None, *, max_bytes=1024**3,
                 status = "reused" if result.get("reused") else "downloaded"
             except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as exc:
                 status = "failed"
-                summary["errors"].append({"key": relative, "error": str(exc)})
+                summary["errors"].append({"key": relative, "error": str(exc),
+                                          "retryable": is_transient_failure(exc)})
             summary[status] += 1
             report[status] += 1
             publish("processing", date)
