@@ -9,6 +9,7 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
+from contract_activity import indexed_contract_activity
 from transaction_xdr import indexed_transaction_xdr
 from operation_offers import indexed_operation_offers
 from operation_results import indexed_operation_results
@@ -92,6 +93,10 @@ def ledger_entry(record):
         raise ValueError("unsupported LedgerCloseMeta version")
     header = arm.ledger_header.header
     results = transaction_results(arm)
+    contract_activity = indexed_contract_activity(record, arm)
+    addresses = ledger_addresses(record)
+    addresses["contract_addresses"] = sorted(set(addresses["contract_addresses"]).union(
+        *(refs for refs in contract_activity.values())))
     return {
         "sequence": header.ledger_seq.uint32,
         "protocol_version": header.ledger_version.uint32,
@@ -109,7 +114,8 @@ def ledger_entry(record):
                 "evicted_key_count": len(arm.evicted_keys),
             }
         ),
-        **ledger_addresses(record),
+        **addresses,
+        **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
         **indexed_transaction_changes(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),

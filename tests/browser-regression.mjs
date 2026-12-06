@@ -911,3 +911,33 @@ test("operation explorer retains unknown operation XDR without decoding its arm"
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("contract explorer searches reset-qualified ledger and transaction references offline", async () => {
+  const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const hash = "ab".repeat(32), reset = "2025-06-18";
+  const batch = (date, source, extra) => ({schema:"stellar-testnet-search-v1",reset_date:date,
+    artifact_sha256:hash,source_uri:source,ledgers:[{sequence:2,transaction_hashes:[hash],
+      contract_addresses:[address],...extra}]});
+  const indexes = [batch(reset,"current",{transaction_contract_addresses:{[hash]:[address]},
+    transaction_results:{[hash]:{code:-1,name:"txFAILED"}}}),batch("2025-08-14","old-format",{})];
+  await withPage(async page => {
+    await open(page,"contracts.html");
+    await page.locator("#contract-indexes").setInputFiles(indexes.map((index,i)=>({
+      name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))})));
+    await page.locator("#contract-address").fill(address);
+    await page.getByRole("button",{name:"Search contract activity"}).click();
+    await page.locator("#contract-output").waitFor({state:"visible"});
+    const rows = page.locator("#contract-rows tr");
+    assert.equal(await rows.count(),3);
+    assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
+    assert.match(await rows.last().textContent(),/Failed transaction/);
+    await page.locator("#contract-reset").fill(reset);
+    assert.equal(await page.locator("#contract-output").isHidden(),true);
+    await page.getByRole("button",{name:"Search contract activity"}).click();
+    await page.locator("#contract-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(),2);
+    await rows.last().getByRole("button",{name:hash+" in reset "+reset+", ledger 2"}).click();
+    assert.match(await page.locator("#related-record-heading").textContent(),/Transaction.*Reset/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
