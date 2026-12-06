@@ -9,6 +9,7 @@ from ledger_order import _envelopes, _operations, envelope_hash
 from operation_transfers import transfer_details
 from operation_configuration import configuration_details
 from operation_host_functions import host_function_details
+from contract_authorization import authorization_details
 from operation_raw import raw_operation_details
 
 
@@ -42,6 +43,7 @@ def indexed_transaction_operations(record, arm):
             continue
         matches[digest] = None if digest in matches else envelope
     types, accounts, transfers, configuration, host_functions, raw = {}, {}, {}, {}, {}, {}
+    authorizations = {}
     for digest, envelope in matches.items():
         if envelope is None:
             continue
@@ -60,10 +62,14 @@ def indexed_transaction_operations(record, arm):
         hosts = [host_function_details(envelope, op) for op in operations]
         if any(row is not None for row in hosts):
             host_functions[digest.hex()] = hosts
+            auth = [authorization_details(op) for op in operations]
+            if any(row for row in auth):
+                authorizations[digest.hex()] = auth
     return {
         **({"transaction_operations": types, "transaction_operation_accounts": accounts} if types else {}),
         **({"transaction_operation_transfers": transfers} if transfers else {}),
         **({"transaction_operation_configuration": configuration} if configuration else {}),
         **({"transaction_operation_host_functions": host_functions} if host_functions else {}),
         **({"transaction_operation_raw": raw} if raw else {}),
+        **({"transaction_operation_authorizations": authorizations} if authorizations else {}),
     }
