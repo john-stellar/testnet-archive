@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
+import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -42,6 +43,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
+      transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_xdr?.[transaction] ?? null : null,
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
@@ -166,6 +169,7 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
+          ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
           ...transactionResultDetails(observation.transactionResult),

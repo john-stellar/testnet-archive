@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateTransactionXdr} from "./transaction-xdr.mjs";
 import {validateTransactionChanges} from "./transaction-changes.mjs";
 import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
@@ -111,6 +112,7 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateTransactionXdr(ledger);
     validateTransactionEnvelopes(ledger, validAddress);
     validateTransactionConditions(ledger);
     validateTransactionSignatures(ledger);
