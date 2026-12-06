@@ -3,9 +3,9 @@
 
 import argparse
 import base64
-from enum import Enum
 import datetime as dt
 import json
+from enum import Enum
 from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
@@ -84,6 +84,9 @@ def ledger_entry(record):
         },
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
+        "base_fee": header.base_fee.uint32,
+        "base_reserve": header.base_reserve.uint32,
+        "max_tx_set_size": header.max_tx_set_size.uint32,
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
