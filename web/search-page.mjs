@@ -1,5 +1,5 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
+import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 
@@ -81,7 +81,7 @@ form.addEventListener("submit", async event => {
         ? "No loaded indexes for reset " + scope + ". Other archived batches may contain this identifier."
         : "No matches in the loaded indexes" + scopeLabel + ". Other archived batches may contain this identifier.";
     if (parsed.address && scopedIndexes.some(index => index.ledgers.some(ledger =>
-      !Object.hasOwn(ledger, parsed.address.startsWith("G") ? "account_addresses" : "contract_addresses")))) {
+      !Object.hasOwn(ledger, addressField(parsed.address))))) {
       status.textContent += " Some loaded ledgers lack address metadata; regenerate those indexes for address searches.";
     }
   } catch (error) {
