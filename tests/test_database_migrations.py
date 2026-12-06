@@ -17,6 +17,9 @@ class MigrationFilesTest(unittest.TestCase):
         self.assertEqual(rows[0].version, 1)
         self.assertIn("archive_storage_objects", rows[0].sql)
         self.assertEqual(len(rows[0].checksum), 64)
+        operations = next(row for row in rows if row.name.endswith("-archive-operations.sql"))
+        self.assertIn("CREATE TABLE archive_operations", operations.sql)
+        self.assertIn("CREATE TABLE archive_operation_results", operations.sql)
 
     def test_invalid_sequence_and_names(self):
         for filenames in ([], ["0002-gap.sql"], ["bad.sql"],
@@ -250,6 +253,141 @@ class PostgresMigrationTest(PostgresMigrationFixture):
             "SELECT count(*) FROM archival_objects").fetchone(), (2,))
         self.assertEqual(self.connection.execute(
             "SELECT count(*) FROM archive_object_provenance").fetchone(), (3,))
+
+    def install_operation_schema(self):
+        self.assertEqual(migrate(self.connection, self.directory), [1])
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        versions = [row.version for row in load_migrations(self.directory)]
+        self.assertEqual(migrate(self.connection, self.directory), versions[1:])
+        self.assertEqual(migrate(self.connection, self.directory), [])
+
+    def insert_operation(self, *, reset="2026-08-14", sequence=2, transaction=0,
+                         operation=0, digest=b"h" * 32, kind=1, payload=b"\x00" * 4):
+        self.connection.execute(
+            "INSERT INTO archive_operations "
+            "(reset_date, ledger_sequence, transaction_index, operation_index, "
+            "transaction_hash, operation_type, operation_xdr) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (reset, sequence, transaction, operation, digest, kind, payload))
+
+    def insert_result(self, *, reset="2026-08-14", sequence=2, transaction=0,
+                      operation=0, code=-1, payload=b"\x00" * 4):
+        self.connection.execute(
+            "INSERT INTO archive_operation_results "
+            "(reset_date, ledger_sequence, transaction_index, operation_index, "
+            "result_code, result_xdr) VALUES (%s, %s, %s, %s, %s, %s)",
+            (reset, sequence, transaction, operation, code, payload))
+
+    def test_operation_identity_and_optional_results(self):
+        import psycopg
+        self.install_operation_schema()
+        self.insert_operation()
+        self.insert_operation(operation=1)
+        self.insert_operation(transaction=1)
+        self.insert_operation(sequence=4294967295)
+        self.insert_operation(reset="2026-10-01")
+        self.insert_result()
+        self.insert_result(operation=1, code=0)
+        self.insert_result(reset="2026-10-01")
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.insert_operation()
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.insert_result()
+        for kwargs in ({"sequence": 3}, {"transaction": 2}, {"operation": 2},
+                       {"reset": "2026-12-01"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(psycopg.errors.ForeignKeyViolation):
+                self.insert_result(**kwargs)
+        rows = self.connection.execute(
+            "SELECT o.ledger_sequence, o.transaction_index, o.operation_index, r.result_code "
+            "FROM archive_operations o LEFT JOIN archive_operation_results r "
+            "USING (reset_date, ledger_sequence, transaction_index, operation_index) "
+            "WHERE o.reset_date = '2026-08-14' AND o.transaction_hash = %s "
+            "ORDER BY o.ledger_sequence, o.transaction_index, o.operation_index",
+            (b"h" * 32,)).fetchall()
+        self.assertEqual(rows, [(2, 0, 0, -1), (2, 0, 1, 0), (2, 1, 0, None),
+                                (4294967295, 0, 0, None)])
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            self.connection.execute(
+                "DELETE FROM archive_operations WHERE reset_date = '2026-08-14' "
+                "AND ledger_sequence = 2 AND transaction_index = 0 AND operation_index = 0")
+
+    def test_operation_constraints_and_atomic_rollback(self):
+        import psycopg
+        self.install_operation_schema()
+        for kwargs in ({"sequence": 1}, {"sequence": 4294967296}, {"transaction": -1},
+                       {"operation": -1}, {"digest": b"x" * 31}, {"kind": -1},
+                       {"payload": b""}, {"payload": b"abc"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(psycopg.errors.CheckViolation):
+                self.insert_operation(**kwargs)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with self.connection.transaction():
+                self.insert_operation()
+                self.insert_result(payload=b"")
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archive_operations").fetchone(), (0,))
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archive_operation_results").fetchone(), (0,))
+        self.insert_operation()
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.insert_result(payload=b"x")
+
+
+    def test_import_job_and_batch_constraints(self):
+        import psycopg
+
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        migrate(self.connection, self.directory)
+        db = self.connection
+        scan = db.execute(
+            "INSERT INTO source_scans (source, observed_at) "
+            "VALUES ('source-a', CURRENT_TIMESTAMP) RETURNING id").fetchone()[0]
+        job = db.execute(
+            "INSERT INTO import_jobs (scan_id, total_objects) VALUES (%s, 2) "
+            "RETURNING id, state, next_object", (scan,)).fetchone()
+        self.assertEqual(job[1:], ("queued", 0))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute("INSERT INTO import_jobs (scan_id, total_objects) VALUES (0, 1)")
+        insert = (
+            "INSERT INTO import_batches "
+            "(job_id, total_objects, batch_index, reset_date, object_key, "
+            "first_ledger, last_ledger, size_bytes) "
+            "VALUES (%s, %s, %s, '2026-01-01', %s, %s, %s, %s)")
+        db.execute(insert, (job[0], 2, 0, "batch-a", 2, 10, 100))
+        db.execute(insert, (job[0], 2, 1, "batch-b", 11, 20, 200))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            db.execute(insert, (job[0], 2, 0, "batch-c", 21, 30, 100))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            db.execute(insert, (job[0], 2, 1, "batch-a", 2, 10, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (job[0], 2, 2, "batch-c", 21, 30, 100))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute(insert, (job[0], 3, 2, "batch-c", 21, 30, 100))
+        other = db.execute(
+            "INSERT INTO import_jobs (scan_id, total_objects) VALUES (%s, 1) "
+            "RETURNING id", (scan,)).fetchone()[0]
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (other, 1, 0, "bad", 10, 2, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute(insert, (other, 1, 0, "bad", 2, 10, 0))
+        db.execute(insert, (other, 1, 0, "batch-a", 2, 10, 100))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            db.execute("UPDATE import_jobs SET state = 'completed' WHERE id = %s",
+                       (job[0],))
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.execute("DELETE FROM import_jobs WHERE id = %s", (job[0],))
+        with db.transaction():
+            db.execute("UPDATE import_batches SET state = 'completed', attempts = 1 "
+                       "WHERE job_id = %s AND batch_index = 0", (job[0],))
+            db.execute("UPDATE import_jobs SET state = 'running', next_object = 1 "
+                       "WHERE id = %s", (job[0],))
+        self.assertEqual(db.execute(
+            "SELECT batch_index, state FROM import_batches WHERE job_id = %s "
+            "ORDER BY batch_index", (job[0],)).fetchall(),
+            [(0, "completed"), (1, "queued")])
+        self.assertEqual(migrate(db, self.directory), [])
+
 
 class LedgerHeaderMigrationTest(PostgresMigrationFixture):
     """Exercise the real migration set independently of synthetic upgrade tests."""
