@@ -26,10 +26,16 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const ledger = index.ledgers[sequence - first];
     if (!ledger || ledger.sequence !== sequence) continue;
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
-    if (transaction !== null && !hashes.includes(transaction)) continue;
+    const position = transaction === null ? -1 : hashes.indexOf(transaction);
+    if (transaction !== null && position < 0) continue;
+    // A repeated hash cannot identify a unique processing result.
+    const fees = position >= 0 && position === hashes.lastIndexOf(transaction)
+      ? ledger.transaction_fees?.[position] : null;
     observations.push({
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      feeBid: fees?.fee_bid_stroops ?? null,
+      feeCharged: fees?.fee_charged_stroops ?? null,
       transactionConditions: transaction === null ? null :
         ledger.transaction_memo_preconditions?.[transaction] ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
@@ -141,8 +147,11 @@ export function createRecordNavigator(output, getIndexes) {
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
-        ...(record.hash === null ? ledgerCommitmentDetails(observation) :
-          transactionConditionDetails(observation.transactionConditions))
+        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
+          ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
+          ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
+          ...transactionConditionDetails(observation.transactionConditions)
+        ])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
       if (record.hash === null) {

@@ -344,6 +344,34 @@ test("transaction explorer shows source-specific memos and preconditions offline
   }, {width:375,height:800});
 });
 
+test("transaction explorer distinguishes fee bids, charged fees, and legacy omissions", async () => {
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/fees",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_fees:[
+      {fee_bid_stroops:"9223372036854775807", fee_charged_stroops:"9007199254740993"}
+    ]}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("fees.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:new RegExp(hash)}).click();
+    const observations = await page.locator('section[aria-labelledby="related-record-heading"] dl').allTextContents();
+    assert.equal(observations.length, 2);
+    assert.ok(observations.some(text => text.includes("Fee bid (stroops)9223372036854775807") &&
+      text.includes("Actual fee charged (stroops)9007199254740993")));
+    assert.ok(observations.some(text => text.includes("Fee bid (stroops)Unavailable in this index") &&
+      text.includes("Actual fee charged (stroops)Unavailable in this index")));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
+
 test("ledger explorer displays recorded Soroban resource observations", async () => {
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
