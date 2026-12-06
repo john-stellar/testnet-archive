@@ -129,8 +129,9 @@ class WorkerRegistryTest(unittest.TestCase):
             observed.extend(self.registry.list())
             self.assertEqual(observed[-1]["status"], "online")
 
+        # Stub the parent-side collector boundary; the subprocess cannot see mocks.
         args = ["--database", str(self.database), "--archive", str(self.database.parent)]
-        with patch.object(worker, "collect_object", side_effect=process), contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(worker, "run_bounded_object", side_effect=process), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(worker.main(args), 0)
             self.assertEqual(worker.main(args), 0)
         self.assertEqual(self.store.get(1)["state"], "completed")
@@ -150,7 +151,7 @@ class WorkerRegistryTest(unittest.TestCase):
             self.assertEqual(rows[0]["status"], "online")
             observed.append(rows[0]["worker_id"])
 
-        def process(*args):
+        def process(*args, **kwargs):
             observe()
 
         def idle(stop, seconds):
@@ -159,7 +160,7 @@ class WorkerRegistryTest(unittest.TestCase):
 
         args = ["--continuous", "--database", str(self.database),
                 "--archive", str(self.database.parent)]
-        with patch.object(worker, "collect_object", side_effect=process), \
+        with patch.object(worker, "run_bounded_object", side_effect=process), \
                 patch.object(worker.StopFlag, "wait", autospec=True, side_effect=idle), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(worker.main(args), 0)
@@ -186,7 +187,7 @@ class WorkerRegistryTest(unittest.TestCase):
         observed = []
         guard = threading.Lock()
 
-        def process(*args):
+        def process(*args, **kwargs):
             rows = self.registry.list()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["status"], "online")
@@ -198,7 +199,7 @@ class WorkerRegistryTest(unittest.TestCase):
 
         args = ["--continuous", "--workers", "2", "--database", str(self.database),
                 "--archive", str(self.database.parent)]
-        with patch.object(worker, "collect_object", side_effect=process), \
+        with patch.object(worker, "run_bounded_object", side_effect=process), \
                 patch.object(worker.StopFlag, "wait", autospec=True, side_effect=idle), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(worker.main(args), 0)

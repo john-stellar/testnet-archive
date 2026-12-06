@@ -27,6 +27,9 @@ class SearchIndexTest(unittest.TestCase):
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
         ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
         ledger.v0.tx_processing.append(tx)
+        ledger.v0.ledger_header.header.ledger_version = xdr.Uint32(23)
+        ledger.v0.ledger_header.header.scp_value.close_time = xdr.TimePoint.from_xdr_bytes(
+            struct.pack(">Q", 1786665600))
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
             artifact = Path(folder) / "batch.xdr.zst"
@@ -41,9 +44,11 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
+                {"sequence": 2, "close_time": "0", "protocol_version": 0,
+                 "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [],
+                {"sequence": 3, "close_time": "1786665600", "protocol_version": 23,
+                 "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
