@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Publish immutable S3 objects with a PostgreSQL location index."""
+
+import argparse
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import sys
+
+from storage_catalog import CatalogedS3Storage, StorageCatalog
+from storage_environment import connect_storage
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init")
+    put = commands.add_parser("put")
+    put.add_argument("key")
+    put.add_argument("source", type=Path)
+    lookup = commands.add_parser("lookup")
+    lookup.add_argument("key")
+    args = parser.parse_args()
+    try:
+        import psycopg
+        dsn = os.environ["TESTNET_ARCHIVE_STORAGE_CATALOG_DSN"]
+        with psycopg.connect(dsn) as connection:
+            catalog = StorageCatalog(connection)
+            if args.command == "init":
+                catalog.initialize()
+            elif args.command == "lookup":
+                print(json.dumps([asdict(row) for row in catalog.locations(args.key)]))
+            else:
+                storage = CatalogedS3Storage(connect_storage(), catalog)
+                with args.source.open("rb") as source:
+                    info = storage.put(args.key, source)
+                print(json.dumps(asdict(storage.location(info))))
+        return 0
+    except Exception as exc:
+        # Driver and SDK exceptions can include connection details.
+        print("Storage catalog operation failed: " + type(exc).__name__, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

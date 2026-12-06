@@ -1,0 +1,47 @@
+name: Database environments
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ARCHIVE_DEVELOPMENT_DB_PASSWORD: ci-local-development-only
+      ARCHIVE_TESTING_DB_PASSWORD: ci-disposable-testing-only
+      COMPOSE_PROJECT_NAME: archive-db-ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start separate PostgreSQL clusters
+        run: docker compose -f deploy/postgres/compose.yml up -d --wait --wait-timeout 90
+      - name: Verify database, role, and storage isolation
+        shell: bash
+        run: |
+          compose() { docker compose -f deploy/postgres/compose.yml "$@"; }
+          query() {
+            compose exec -T "$1" sh -ec 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "$1"' sh "$2"
+          }
+
+          test "$(query development-db 'SELECT current_database() || chr(58) || current_user')" = archive_development:archive_developer
+          test "$(query testing-db 'SELECT current_database() || chr(58) || current_user')" = archive_testing:archive_tester
+          test "$(query development-db "SELECT count(*) FROM pg_roles WHERE rolname = 'archive_tester'")" = 0
+          test "$(query testing-db "SELECT count(*) FROM pg_roles WHERE rolname = 'archive_developer'")" = 0
+
+          query development-db 'CREATE TABLE isolation_probe (value integer); INSERT INTO isolation_probe VALUES (107)'
+          test "$(query testing-db "SELECT to_regclass('public.isolation_probe') IS NULL")" = t
+          query testing-db 'CREATE TABLE isolation_probe (value integer); INSERT INTO isolation_probe VALUES (207)'
+          test "$(query development-db 'SELECT value FROM isolation_probe')" = 107
+          test "$(query testing-db 'SELECT value FROM isolation_probe')" = 207
+
+          compose stop
+          compose up -d --wait --wait-timeout 90
+          test "$(query development-db 'SELECT value FROM isolation_probe')" = 107
+          test "$(query testing-db "SELECT to_regclass('public.isolation_probe') IS NULL")" = t
+      - name: Remove disposable CI databases
+        if: always()
+        run: docker compose -f deploy/postgres/compose.yml down -v

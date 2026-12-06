@@ -165,9 +165,15 @@ class ImportJobsTest(unittest.TestCase):
         self.assertEqual(source.requests, [(RESET, KEYS[0])])
         self.store.enqueue({"scan_id": 42, "objects": [obj]})
         self.assertEqual(run_next(self.store, process)["state"], "completed")
-        self.assertEqual(source.requests, [(RESET, KEYS[0])])
+        self.assertEqual(source.requests, [(RESET, KEYS[0])] * 2)
         artifact = root / archive.backup_path(RESET, KEYS[0]) / KEYS[0]
+        original = artifact.read_bytes()
+        source.payloads[KEYS[0]] = original + b"conflicting version"
+        self.store.enqueue({"scan_id": 42, "objects": [obj]})
+        self.assertEqual(run_next(self.store, process)["state"], "failed")
+        self.assertEqual(artifact.read_bytes(), original)
+        self.assertEqual(len(list(artifact.parent.parent.glob(".*.conflict-*"))), 1)
         artifact.write_bytes(b"x" * artifact.stat().st_size)
         self.store.enqueue({"scan_id": 42, "objects": [obj]})
         self.assertEqual(run_next(self.store, process)["state"], "failed")
-        self.assertEqual(source.requests, [(RESET, KEYS[0])])
+        self.assertEqual(source.requests, [(RESET, KEYS[0])] * 3)

@@ -178,8 +178,67 @@ def verify_sequences(path, first, last, max_decoded_bytes=DEFAULT_DECODED_LIMIT,
     return total
 
 
+def verified_existing(root, folder, reset, relative, max_decoded_bytes):
+    """Validate the canonical object before comparing it with a new observation."""
+    name = Path(relative).name
+    artifact, manifest = folder / name, folder / (name + ".backref.json")
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("unsafe existing backup directory")
+    if any(path.is_symlink() or not path.is_file() for path in (artifact, manifest)):
+        raise ValueError("existing backup is incomplete or unsafe")
+    if manifest.stat().st_size > MAX_MANIFEST_BYTES:
+        raise ValueError("existing manifest exceeds size limit")
+    record = backref.verify(artifact, manifest)
+    validate_backup_location(root, manifest, record)
+    _, first, last = object_key(reset, relative)
+    validate_payload(artifact, first, last, max_decoded_bytes)
+    return record
+
+
+class ConflictingObject(ValueError):
+    """A complete upstream observation disagrees with the immutable backup."""
+
+
+def quarantine_conflict(parent, stage, artifact, name, key, existing, digest, source):
+    # Do not use the canonical artifact/manifest suffixes: archive discovery,
+    # replication, and publication must not mistake evidence for a backup.
+    target = parent / ("." + name + ".conflict-" + digest)
+    size = artifact.stat().st_size
+    evidence = {
+        "schema": "stellar-testnet-object-conflict-v1",
+        "source_uri": "s3://aws-public-blockchain/" + key,
+        "existing_sha256": existing["artifact_sha256"],
+        "observed_sha256": digest,
+        "observed_size_bytes": size,
+        "source_headers": source,
+    }
+    if os.path.lexists(target):
+        payload, metadata = target / "artifact.bin", target / "conflict.json"
+        if (target.is_symlink() or not target.is_dir()
+                or any(p.is_symlink() or not p.is_file() for p in (payload, metadata))
+                or metadata.stat().st_size > MAX_MANIFEST_BYTES):
+            raise ValueError("unsafe existing quarantine evidence")
+        previous = json.loads(metadata.read_text(encoding="utf-8"),
+                              object_pairs_hook=backref.unique_keys)
+        if (not isinstance(previous, dict)
+                or any(previous.get(k) != v for k, v in evidence.items() if k != "source_headers")
+                or backref.fingerprint(payload) != (size, digest)):
+            raise ValueError("existing quarantine evidence does not match conflict")
+    else:
+        artifact.rename(stage / "artifact.bin")
+        with (stage / "conflict.json").open("x", encoding="utf-8") as destination:
+            json.dump(evidence, destination, indent=2, sort_keys=True)
+            destination.write("\n")
+            sync_file(destination)
+        sync_directory(stage)
+        stage.rename(target)
+        sync_directory(parent)
+    return target
+
+
 def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
-            max_decoded_bytes=DEFAULT_DECODED_LIMIT, expected_sha256=None, sleep=time.sleep):
+            max_decoded_bytes=DEFAULT_DECODED_LIMIT, expected_sha256=None, sleep=time.sleep,
+            recheck_existing=False, expected_size=None):
     key, first, last = object_key(reset, relative)
     if type(max_bytes) is not int or max_bytes <= 0:
         raise ValueError("download limit must be positive")
@@ -187,14 +246,18 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         expected_sha256 = backref.validate_digest(expected_sha256)
     location = backup_path(reset, relative)
     parent = safe_directory(root, location.parent.parts)
+    root = Path(root).resolve(strict=True)
     name = Path(relative).name
     folder = parent / location.name
     lock = parent / ("." + name + ".lock")
     lock.mkdir()  # Exclusive reservation across cooperating collectors.
     stage = None
     try:
+        existing = None
         if os.path.lexists(folder):
-            raise FileExistsError(f"backup already exists: {folder}")
+            if not recheck_existing:
+                raise FileExistsError(f"backup already exists: {folder}")
+            existing = verified_existing(root, folder, reset, relative, max_decoded_bytes)
         stage = Path(tempfile.mkdtemp(prefix="." + name + ".partial-", dir=parent))
         artifact = stage / name
         url = BUCKET + "/" + urllib.parse.quote(key, safe="/")
@@ -204,6 +267,8 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
             with opener(url) as response, artifact.open("wb") as destination:
                 headers = response.headers
                 length = response_length(response, max_bytes)
+                if existing is None and expected_size is not None and length != expected_size:
+                    raise ValueError("response size differs from listing")
                 for field, expected in (("start-ledger", str(first)), ("end-ledger", str(last)),
                                         ("network-passphrase", backref.PASSPHRASE),
                                         ("compression-type", "zstd")):
@@ -228,8 +293,18 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
             return digest.hexdigest(), source
 
         received_digest, source = retry(download, attempts, sleep)
+        if existing is not None and received_digest != existing["artifact_sha256"]:
+            target = quarantine_conflict(parent, stage, artifact, name, key, existing,
+                                         received_digest, source)
+            if not stage.exists():
+                stage = None
+            raise ConflictingObject(f"upstream object conflicts with backup; quarantined at {target}")
+        if expected_size is not None and artifact.stat().st_size != expected_size:
+            raise ValueError("response size differs from listing")
         if expected_sha256 is not None and received_digest != expected_sha256:
             raise ValueError("download does not match independent SHA-256")
+        if existing is not None:
+            return {"reused": True, "artifact_sha256": received_digest}
         decoded_size = validate_payload(artifact, first, last, max_decoded_bytes)
         manifest = backref.make_manifest(artifact, reset, "s3://aws-public-blockchain/" + key, first, last)
         if manifest["artifact_sha256"] != received_digest:
@@ -253,7 +328,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                 "decoded_size_bytes": decoded_size,
                 "scope": "Complete Zstandard frame and XDR batch header checked; individual ledgers and consensus not verified."}
     finally:
-        if stage is not None:
+        if stage is not None and stage.exists():
             shutil.rmtree(stage)
         lock.rmdir()
 

@@ -16,6 +16,7 @@ _STAGE_PREFIX = ".object-stage-"
 class ObjectInfo:
     key: str
     size_bytes: int
+    version_id: str | None = None
 
 
 def validate_key(key: str) -> str:

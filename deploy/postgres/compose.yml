@@ -1,0 +1,43 @@
+# Local-only PostgreSQL instances; never use production credentials or data.
+services:
+  development-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: archive_development
+      POSTGRES_USER: archive_developer
+      POSTGRES_PASSWORD: ${ARCHIVE_DEVELOPMENT_DB_PASSWORD:?set a local development password}
+    ports:
+      - "127.0.0.1:${ARCHIVE_DEVELOPMENT_DB_PORT:-55432}:5432"
+    volumes:
+      - development-data:/var/lib/postgresql/data
+    networks:
+      - development
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  testing-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: archive_testing
+      POSTGRES_USER: archive_tester
+      POSTGRES_PASSWORD: ${ARCHIVE_TESTING_DB_PASSWORD:?set a disposable testing password}
+    ports:
+      - "127.0.0.1:${ARCHIVE_TESTING_DB_PORT:-55433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - testing
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  development-data:
+
+networks:
+  development:
+  testing:

@@ -1,0 +1,105 @@
+"""Integration tests for the PostgreSQL batch transaction boundary."""
+
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+
+import zstandard
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import ledger_ingestion as ingestion
+import testnet_backref as backref
+from test_verify_ledger_records import record
+
+DSN = os.environ.get("ARCHIVE_INGESTION_TEST_DSN")
+
+
+@unittest.skipUnless(DSN, "requires dedicated PostgreSQL integration service")
+class TransactionTest(unittest.TestCase):
+    def setUp(self):
+        import psycopg
+        self.db = psycopg.connect(DSN)
+        self.addCleanup(self.db.close)
+        # CI supplies an isolated, disposable database.
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers")
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def batch(self, first, last, records, reset="2025-06-18", partition=False):
+        name = f"{2**32 - 1 - first:08X}--{first}-{last}.xdr.zst"
+        relative = "FFFFFFFF--0-63/" + name if partition else name
+        folder = Path(self.temp.name) / reset / relative
+        folder.mkdir(parents=True, exist_ok=True)
+        artifact = folder / name
+        manifest = folder / "manifest.json"
+        raw = struct.pack(">III", first, last, len(records)) + b"".join(records)
+        artifact.write_bytes(zstandard.ZstdCompressor().compress(raw))
+        source = "s3://aws-public-blockchain/v1.1/stellar/ledgers/testnet/" + reset + "/" + relative
+        manifest.write_text(json.dumps(backref.make_manifest(artifact, reset, source, first, last)))
+        return artifact, manifest
+
+    def counts(self):
+        # An independent reader sees only committed records.
+        import psycopg
+        with psycopg.connect(DSN) as reader:
+            return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
+                         for table in ("ingested_batches", "ingested_ledgers"))
+
+    def test_commit_retry_overlap_and_reset_identity(self):
+        pair = self.batch(2, 3, [record(2), record(3)])
+        self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
+        self.assertEqual(self.counts(), (1, 2))
+        ingestion.ingest(self.db, *pair)
+        self.assertEqual(self.counts(), (1, 2))
+        ingestion.ingest(self.db, *self.batch(3, 4, [record(3), record(4)]))
+        self.assertEqual(self.counts(), (2, 3))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
+        self.assertEqual(self.counts(), (3, 5))
+
+    def test_late_invalid_xdr_rolls_back_earlier_record(self):
+        pair = self.batch(2, 3, [record(2), record(3)[:-1]])
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *pair)
+        self.assertEqual(self.counts(), (0, 0))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        self.assertEqual(self.counts(), (1, 2))
+
+    def test_database_failure_rolls_back_batch_and_first_ledger(self):
+        import psycopg
+        with self.db.transaction():
+            self.db.execute("ALTER TABLE ingested_ledgers ADD CONSTRAINT reject_three CHECK (sequence <> 3)")
+        try:
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+            self.assertEqual(self.counts(), (0, 0))
+        finally:
+            with self.db.transaction():
+                self.db.execute("ALTER TABLE ingested_ledgers DROP CONSTRAINT reject_three")
+
+    def test_conflicting_overlap_preserves_original_rows(self):
+        ingestion.ingest(self.db, *self.batch(3, 4, [record(3), record(4)]))
+        # Simulate a conflicting existing payload (not a consensus assertion).
+        with self.db.transaction():
+            self.db.execute("UPDATE ingested_ledgers SET close_meta = %s WHERE sequence = 3", (b"old",))
+        with self.assertRaisesRegex(ValueError, "Conflicting reset-qualified ledger"):
+            ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        self.assertEqual(self.counts(), (1, 2))
+        with self.db.transaction():
+            self.assertEqual(bytes(self.db.execute(
+                "SELECT close_meta FROM ingested_ledgers WHERE sequence = 3").fetchone()[0]), b"old")
+
+    def test_outer_transaction_rejected(self):
+        with self.db.transaction():
+            with self.assertRaisesRegex(ValueError, "idle connection"):
+                ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        self.assertEqual(self.counts(), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

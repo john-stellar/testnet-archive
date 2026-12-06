@@ -1,0 +1,54 @@
+# PostgreSQL connection pooling
+
+Install the optional dependencies with
+`python -m pip install -r requirements-pool.txt`. The existing SQLite tools
+do not require them. PostgreSQL services should create one pool per worker
+process and database identity after forking, wait for its minimum connections
+at startup, borrow one connection per short unit of work, and close the pool
+at graceful shutdown. Do not create a pool per request or share a connection
+between concurrent requests.
+
+```python
+import os
+from database_pool import open_database_pool
+
+with open_database_pool(os.environ["TESTNET_ARCHIVE_STORAGE_CATALOG_DSN"]) as pool:
+    with pool.connection() as connection:
+        result = connection.execute("SELECT 1").fetchone()
+    # Keep the pool alive for the lifetime of the service.
+```
+
+The context manager returns connections on success or error, committing or
+rolling back the transaction, and checks their health before handing them
+out. A bounded waiting queue and timeout prevent indefinite buildup; handle
+pool exhaustion as temporary unavailability, not as successful work. Avoid
+holding a connection during S3 reads or writes. Avoid persistent session
+state (including temporary tables and session-level SET); use transaction-local
+settings instead. The pool does not retry application transactions.
+
+Configure these non-secret environment settings per process:
+
+| Variable (prefix TESTNET_ARCHIVE_DB_POOL_) | Default | Allowed |
+| --- | ---: | --- |
+| MIN_SIZE | 1 | 1–64 |
+| MAX_SIZE | 4 | 1–64 |
+| TIMEOUT_SECONDS | 5 | 1–60 |
+| MAX_WAITING | 16 | 1–1024 |
+| MAX_IDLE_SECONDS | 300 | 1–3600 |
+| MAX_LIFETIME_SECONDS | 1800 | 1–86400 |
+
+The minimum may not exceed the maximum. The total database connection budget
+is the sum of maximum sizes across processes, replicas, and database
+identities, plus direct migration, monitoring, and administrative sessions.
+Leave reserved server capacity; for example, four processes with the default
+maximum can use up to 16 pooled connections. Monitor pool statistics and
+timeouts before increasing limits. Store connection strings in the private
+runtime environment and require verified TLS for remote databases. Never
+log the DSN or expose it in a command-line argument.
+
+The existing SQLite services are unchanged; this module is the connection
+lifecycle for PostgreSQL consumers as they are introduced. It does not
+provision a hosted database or automatically migrate SQLite. CI starts an
+isolated PostgreSQL 16 service with test-only credentials and exercises
+reuse, exhaustion, rollback, recovery from a terminated connection, and
+shutdown. Ordinary archive CI also exercises configuration validation.
