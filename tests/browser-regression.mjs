@@ -535,3 +535,29 @@ test("transaction explorer displays scoped state mutations and distinguishes mis
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("transaction explorer shows submitted operations in original order", async () => {
+  const hash = "ab".repeat(32);
+  const index = (source, operations) => ({schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
+    ledgers:[{sequence:2, transaction_hashes:[hash],
+      ...(operations === null ? {} : {transaction_operations:{[hash]:operations}})}]});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([["PAYMENT", "CREATE_ACCOUNT", "PAYMENT"], [], null].map((operations, i) => ({
+      name:i + ".json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(index(String(i), operations)))
+    })));
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows").getByRole("button", {name:new RegExp("^" + hash)}).first().click();
+    const panel = page.locator('section[aria-labelledby="related-record-heading"]');
+    const observations = await panel.locator("dl").allTextContents();
+    assert.equal(observations.length, 3);
+    assert.ok(observations.some(text => text.includes("Operation 0 (zero-based)PAYMENTOperation 1 (zero-based)CREATE_ACCOUNTOperation 2 (zero-based)PAYMENT")));
+    assert.ok(observations.some(text => text.includes("Submitted operations (original order)None")));
+    assert.ok(observations.some(text => text.includes("Submitted operations (original order)Unavailable")));
+    assert.match(await panel.textContent(), /not applied effects/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});

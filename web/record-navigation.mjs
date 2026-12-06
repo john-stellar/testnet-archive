@@ -6,6 +6,7 @@ import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
 import {transactionSignatureDetails} from "./transaction-signatures.mjs";
 import {transactionResultDetails} from "./transaction-results.mjs";
+import {transactionOperationDetails} from "./transaction-operations.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -45,6 +46,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       feeCharged: fees?.fee_charged_stroops ?? null,
       transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
         ? ledger.transaction_signatures?.[transaction] ?? null : null,
+      transactionOperations: position < 0 || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_operations?.[transaction] ?? null,
       transactionResult: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_results?.[transaction] ?? null,
       transactionConditions: transaction === null ? null :
@@ -164,11 +167,13 @@ export function createRecordNavigator(output, getIndexes) {
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
           ...transactionResultDetails(observation.transactionResult),
           ...transactionConditionDetails(observation.transactionConditions),
+          ...transactionOperationDetails(observation.transactionOperations),
           ...transactionChangeDetails(observation.transactionChanges),
           ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
+      if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
