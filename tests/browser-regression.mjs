@@ -314,3 +314,32 @@ test("ledger details display complete header commitments and identify legacy omi
     await checkCommitments(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
 });
+
+test("transaction explorer shows source-specific memos and preconditions offline", async () => {
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_memo_preconditions:{
+      [hash]:{memo_xdr:"00000001000000033c613e00", preconditions_xdr:"0000000100000000000000050000000000000000"}
+    }}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("current.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows").getByRole("button", {name:new RegExp("^" + hash)}).first().click();
+    const panel = page.locator('section[aria-labelledby="related-record-heading"]');
+    const observations = await panel.locator("dl").allTextContents();
+    assert.equal(observations.length, 2);
+    assert.ok(observations.some(text => text.includes('MemoText: "<a>" (hex: 3c613e)') &&
+      text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
+    assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
+      text.includes("PreconditionsUnavailable in this index")));
+    assert.equal(await panel.locator("dd a").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});

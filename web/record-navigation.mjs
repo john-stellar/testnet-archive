@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {transactionConditionDetails} from "./transaction-conditions.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -27,6 +28,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      transactionConditions: transaction === null ? null :
+        ledger.transaction_memo_preconditions?.[transaction] ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
       txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
       baseFee: ledger.base_fee ?? null,
@@ -135,7 +138,8 @@ export function createRecordNavigator(output, getIndexes) {
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
-        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [])
+        ...(record.hash === null ? ledgerCommitmentDetails(observation) :
+          transactionConditionDetails(observation.transactionConditions))
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
       if (record.hash === null) {
