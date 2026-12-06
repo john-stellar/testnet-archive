@@ -811,6 +811,33 @@ test("operation explorer shows submitted liquidity-pool deposits and withdrawals
   }, {width:375,height:800});
 });
 
+test("operation explorer displays submitted Soroban host functions", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const target = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const type = "INVOKE_HOST_FUNCTION";
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:[type,type,type]},
+      transaction_operation_host_functions:{[hash]:[
+        {source,kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target,target_type:"SC_ADDRESS_TYPE_CONTRACT",
+          function_hex:"6d696e74",argument_count:1,authorization_count:2},
+        {source,kind:"HOST_FUNCTION_TYPE_UPLOAD_CONTRACT_WASM",wasm_sha256:hash,wasm_bytes:123,authorization_count:0},
+        null]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"host-functions.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    assert.match(await rows.nth(0).locator("td").nth(13).textContent(),/Function: mint; Arguments: 1; Authorization entries: 2/);
+    assert.match(await rows.nth(1).locator("td").nth(13).textContent(),/Wasm bytes: 123/);
+    assert.match(await rows.nth(2).locator("td").nth(13).textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("operation explorer renders claimable balance predicates and recorded outcomes", async () => {
   const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
   const balance_id = "00000000" + hash;

@@ -2,11 +2,12 @@ import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {operationTypeContext} from "./classic-operation-types.mjs";
 import {offerSummary} from "./operation-offers.mjs";
 import {trustlineSummary} from "./operation-trustlines.mjs";
-import {claimableBalanceSummary} from "./operation-claimable-balances.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
 import {transferSummary} from "./operation-transfers.mjs";
 import {configurationSummary} from "./operation-configuration.mjs";
+import {hostFunctionSummary} from "./operation-host-functions.mjs";
+import {claimableBalanceSummary} from "./operation-claimable-balances.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
@@ -51,6 +52,9 @@ function renderPage() {
     const trustlineCell = document.createElement("td");
     trustlineCell.textContent = trustlineSummary(row.type, row.trustline);
     tr.append(trustlineCell);
+    const hostCell = document.createElement("td");
+    hostCell.textContent = hostFunctionSummary(row.type, row.hostFunction);
+    tr.append(hostCell);
     const claimableCell = document.createElement("td");
     claimableCell.textContent = claimableBalanceSummary(row.type, row.claimableBalance);
     tr.append(claimableCell);
