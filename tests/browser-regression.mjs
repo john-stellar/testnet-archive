@@ -503,3 +503,35 @@ test("transaction signatures display opaque hints and bytes without claiming sig
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("transaction explorer displays scoped state mutations and distinguishes missing indexes", async () => {
+  const hash = "ab".repeat(32), key = "00000009" + "12".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/changes",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_state_changes:{
+      [hash]:{count:1, rows:[{scope:"fee_processing", operation_index:null, stream_index:0,
+        change_index:1, change_type:1, key_type:9, key_xdr:key}]}
+    }}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const empty = {...index, source_uri:"s3://example/empty",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_state_changes:{[hash]:{count:0, rows:[]}}}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([
+      fixture("changes.json", index), fixture("legacy.json", legacy), fixture("empty.json", empty)
+    ]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:new RegExp(hash)}).click();
+    const observations = await page.locator('section[aria-labelledby="related-record-heading"] dl').allTextContents();
+    assert.equal(observations.length, 3);
+    assert.ok(observations.some(text => text.includes("Recorded state mutations1") &&
+      text.includes("Fee processing") && text.includes("Updated TTL") && text.includes(key)));
+    assert.ok(observations.some(text => text.includes("Recorded state mutationsUnavailable in this index")));
+    assert.ok(observations.some(text => text.includes("Recorded state mutations0")));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
