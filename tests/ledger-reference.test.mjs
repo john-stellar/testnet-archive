@@ -14,7 +14,7 @@ test("malformed and ambiguous ledger detail references fail closed", () => {
   for (const fragment of ["", "#ledger=2", "#reset=2025-02-30&ledger=2",
     "#reset=2025-06-18&ledger=1", "#reset=2025-06-18&ledger=4294967296",
     "#reset=2025-06-18&ledger=02", "#reset=2025-06-18&ledger=2&ledger=3",
-    "#reset=2025-06-18&ledger=2&url=https://example.com", "#reset=2025-06-18&ledger=2%0a"]) {
+    "#reset=2025-06-18&ledger=2&url=https://example.com", "#reset=2025-06-18&ledger=2%0a", "#reset=2025-06-18&ledger=2\n"]) {
     assert.throws(() => parseLedgerDetail(fragment));
   }
   assert.throws(() => ledgerDetailHref("2025-06-18", "2"));

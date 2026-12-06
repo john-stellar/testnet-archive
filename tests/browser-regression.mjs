@@ -253,7 +253,8 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     await load.click();
     await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
-    await open(page, "ledger.html#reset=2025-06-18&ledger=1");
-    assert.match(await page.locator("#ledger-status").textContent(), /Invalid/);
+    await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1"; });
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("Invalid"));
+    assert.equal(await page.locator("#ledger-detail").isVisible(), false);
   }, {width:375,height:800});
 });

@@ -9,7 +9,7 @@ export function ledgerDetailHref(reset, sequence) {
 
 export function parseLedgerDetail(fragment) {
   const match = /^#reset=(\d{4}-\d{2}-\d{2})&ledger=([1-9][0-9]{0,9})$/.exec(fragment);
-  if (!match) throw new Error("Invalid ledger detail reference. Open a ledger from the explorer.");
+  if (!match || match[0] !== fragment) throw new Error("Invalid ledger detail reference. Open a ledger from the explorer.");
   const reset = match[1], sequence = Number(match[2]);
   ledgerDetailHref(reset, sequence);
   return {reset, sequence};
