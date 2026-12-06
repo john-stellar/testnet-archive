@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 import tempfile
 
+from database_pool import connect_utc
+
 import testnet_archive as archive
 import testnet_backref as backref
 
@@ -125,7 +127,7 @@ def main(argv=None):
     import json
     try:
         # libpq configuration is supplied by the operator, not by CLI secrets.
-        with psycopg.connect() as connection:
+        with connect_utc() as connection:
             if args.initialize:
                 initialize(connection)
             else:

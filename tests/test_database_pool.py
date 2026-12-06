@@ -1,5 +1,6 @@
 """Connection-pool configuration and live PostgreSQL service regressions."""
 
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import sys
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from database_pool import PoolSettings, open_database_pool, PREFIX
+from database_pool import PoolSettings, configure_utc, connect_utc, open_database_pool, PREFIX
 
 
 class PoolConfigTest(unittest.TestCase):
@@ -35,6 +36,22 @@ class PoolConfigTest(unittest.TestCase):
             with open_database_pool("", environ={}):
                 self.fail("unexpected connection")
 
+    def test_direct_connection_configures_utc(self):
+        module = Mock()
+        context = module.connect.return_value
+        connection = context.__enter__ = Mock(return_value=Mock())
+        context.__exit__ = Mock(return_value=False)
+        db = connection.return_value
+        transaction = db.transaction.return_value
+        transaction.__enter__ = Mock()
+        transaction.__exit__ = Mock(return_value=False)
+        with patch.dict(sys.modules, {"psycopg": module}):
+            with connect_utc("synthetic", autocommit=True) as actual:
+                self.assertIs(actual, db)
+                db.execute.assert_called_once_with("SET TIME ZONE 'UTC'")
+            module.connect.assert_called_once_with("synthetic", autocommit=True)
+            transaction.__exit__.assert_called_once_with(None, None, None)
+
     def test_lifecycle_and_startup_failure(self):
         module = Mock()
         pool = module.ConnectionPool.return_value
@@ -45,6 +62,7 @@ class PoolConfigTest(unittest.TestCase):
                 conninfo="synthetic", min_size=1, max_size=4, timeout=5,
                 max_waiting=16, max_idle=300, max_lifetime=1800,
                 kwargs={"connect_timeout": 5},
+                configure=configure_utc, reset=configure_utc,
                 check=module.ConnectionPool.check_connection, open=False)
             pool.open.assert_called_once_with(wait=True, timeout=5)
             pool.close.assert_called_once()
@@ -59,6 +77,38 @@ class PoolConfigTest(unittest.TestCase):
 @unittest.skipUnless(os.getenv("ARCHIVE_TEST_POOL_DSN"),
                      "PostgreSQL pool integration service not configured")
 class PostgresPoolTest(unittest.TestCase):
+    def test_utc_direct_and_pooled_connections(self):
+        from psycopg.conninfo import make_conninfo
+        from psycopg.pq import TransactionStatus
+        dsn = make_conninfo(os.environ["ARCHIVE_TEST_POOL_DSN"],
+                            options="-c timezone=America/New_York")
+        expected = datetime(2025, 11, 2, 6, 30, 0, 123456, tzinfo=timezone.utc)
+        original = datetime(2025, 11, 2, 1, 30, 0, 123456,
+                            tzinfo=timezone(timedelta(hours=-5)))
+
+        def check(connection):
+            self.assertEqual(connection.info.transaction_status, TransactionStatus.IDLE)
+            self.assertEqual(connection.execute("SHOW TimeZone").fetchone()[0], "UTC")
+            connection.execute("CREATE TEMP TABLE utc_probe (stamp TIMESTAMPTZ)")
+            connection.execute("INSERT INTO utc_probe VALUES (%s)", (original,))
+            stamp, rendered = connection.execute(
+                "SELECT stamp, stamp::text FROM utc_probe").fetchone()
+            self.assertEqual(stamp, expected)
+            self.assertEqual(stamp.utcoffset(), timedelta(0))
+            self.assertEqual(rendered, "2025-11-02 06:30:00.123456+00")
+            connection.execute("DROP TABLE utc_probe")
+
+        for autocommit in (False, True):
+            with self.subTest(autocommit=autocommit):
+                with connect_utc(dsn, autocommit=autocommit) as connection:
+                    check(connection)
+        with open_database_pool(dsn, environ={PREFIX + "MAX_SIZE": "1"}) as pool:
+            with pool.connection() as connection:
+                check(connection)
+                connection.execute("SET TIME ZONE 'Asia/Tokyo'")
+            with pool.connection() as connection:
+                self.assertEqual(connection.execute("SHOW TimeZone").fetchone()[0], "UTC")
+
     def test_reuse_bound_and_recovery(self):
         from psycopg_pool import PoolTimeout
         env = {PREFIX + "MAX_SIZE": "1"}
