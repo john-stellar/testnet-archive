@@ -77,10 +77,17 @@ export async function readIndex(file) {
   return validateIndex(strictManifest(new TextDecoder("utf-8", {fatal:true}).decode(bytes)));
 }
 
-export function searchIndexes(indexes, query) {
+// A reset is part of historical identity, not a property of the hash or address.
+export function indexesForReset(indexes, reset = "") {
+  if (reset === "") return indexes;
+  if (!validDate(reset)) throw new Error("Enter a valid reset date (YYYY-MM-DD).");
+  return indexes.filter(index => index.reset_date === reset);
+}
+
+export function searchIndexes(indexes, query, reset = "") {
   const parsed = parseQuery(query);
   const matches = [];
-  for (const index of indexes) {
+  for (const index of indexesForReset(indexes, reset)) {
     for (const ledger of index.ledgers) {
       const addresses = parsed.address?.startsWith("G") ? ledger.account_addresses : ledger.contract_addresses;
       if (parsed.sequence === ledger.sequence ||
