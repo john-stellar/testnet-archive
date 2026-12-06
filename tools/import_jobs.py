@@ -194,7 +194,7 @@ class JobStore:
             db.execute("UPDATE import_jobs SET lease_expires_at = ? WHERE id = ?",
                        (now + self.lease_seconds, job_id))
 
-    def boundary(self, job_id, *, token, completed=False, failed=False):
+    def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False):
         """Advance only after successful publication or verification of one batch."""
         with self.connection(write=True) as db:
             now = self.clock()
@@ -209,6 +209,8 @@ class JobStore:
                 state = "paused"
             elif failed:
                 state = "failed"
+            elif requeue:
+                state = "queued"
             active = state in ACTIVE_STATES
             db.execute("""UPDATE import_jobs SET state = ?, next_object = ?,
                           lease_token = ?, lease_expires_at = ? WHERE id = ?""",
@@ -217,17 +219,19 @@ class JobStore:
             return {**self.public(row), "state": state, "next_object": cursor}
 
 
-def run_next(store, process_object):
+def run_next(store, process_object, *, stop_requested=lambda: False):
     """Process one FIFO job, renewing its lease during whole-object work."""
     import fcntl
 
-    if not store.database.exists():
+    if stop_requested() or not store.database.exists():
         return None
     lock_path = store.database.with_name(store.database.name + ".worker.lock")
     with lock_path.open("a") as lock:
         # Retain the host-level lock to protect filesystem operations. Lease
         # tokens additionally fence durable checkpoints after expiry/reclaim.
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if stop_requested():
+            return None
         claimed = store.claim()
         if claimed is None:
             return None
@@ -253,7 +257,7 @@ def run_next(store, process_object):
         thread.start()
         try:
             for obj in objects[job["next_object"]:]:
-                job = boundary()
+                job = boundary(requeue=stop_requested())
                 if job["state"] != "running":
                     return job
                 try:
@@ -261,7 +265,7 @@ def run_next(store, process_object):
                 except Exception:
                     # Do not expose filesystem paths or remote error contents.
                     return boundary(failed=True)
-                job = boundary(completed=True)
+                job = boundary(completed=True, requeue=stop_requested())
                 if job["state"] != "running":
                     return job
             return boundary()

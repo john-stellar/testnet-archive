@@ -128,6 +128,18 @@ class ImportJobsTest(unittest.TestCase):
             with self.assertRaises(LeaseLost):
                 self.store.boundary(job_id, token=claimed["lease_token"])
 
+    def test_requeue_releases_lease_immediately(self):
+        job_id = self.enqueue()
+        job, _ = self.store.claim()
+        old = job["lease_token"]
+        result = self.store.boundary(job_id, token=old, completed=True, requeue=True)
+        self.assertEqual((result["state"], result["next_object"]), ("queued", 1))
+        with self.assertRaises(LeaseLost):
+            self.store.renew(job_id, old)
+        seen = []
+        self.assertEqual(run_next(self.store, seen.append)["state"], "completed")
+        self.assertEqual(seen, PLAN["objects"][1:])
+
     def test_legacy_active_job_is_recovered_without_losing_cursor(self):
         import sqlite3
 
