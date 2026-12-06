@@ -594,6 +594,67 @@ class TransactionTest(unittest.TestCase):
             self.assertEqual(bytes(self.db.execute(
                 "SELECT close_meta FROM ingested_ledgers WHERE sequence = 3").fetchone()[0]), b"old")
 
+    def test_rejected_batches_are_quarantined_after_rollback(self):
+        from unittest.mock import patch
+        import hashlib
+
+        # Keep the XDR structurally valid so ledger 2 is actually inserted
+        # before ledger 3 fails its header hash check.
+        corrupt = bytearray(record(3))
+        corrupt[4] ^= 1
+        pair = self.batch(2, 3, [record(2), bytes(corrupt)])
+        original = [path.read_bytes() for path in pair]
+        with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1):
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, "ledger 3: header hash mismatch"):
+                    ingestion.ingest(self.db, *pair)
+                self.assertEqual(self.counts(), (0, 0))
+        root = pair[0].parent / ".ledger-quarantine"
+        entries = list(root.iterdir())
+        self.assertEqual(len(entries), 1)
+        report = json.loads((entries[0] / "rejection.json").read_text())
+        self.assertEqual(report["reason"], "malformed")
+        self.assertEqual(report["artifact_sha256"], hashlib.sha256(original[0]).hexdigest())
+        self.assertEqual((entries[0] / "artifact.bin").read_bytes(), original[0])
+        self.assertEqual((entries[0] / "manifest.bin").read_bytes(), original[1])
+        self.assertEqual([path.read_bytes() for path in pair], original)
+        self.assertFalse(list(root.rglob("*.backref.json")))
+
+        # A corrected batch remains importable. A later conflicting batch
+        # cannot overwrite that committed history or its rejection evidence.
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        conflicting = self.batch(2, 3, [record(2), bytes(corrupt)])
+        with self.assertRaisesRegex(ValueError, "Conflicting ingested batch identity"):
+            ingestion.ingest(self.db, *conflicting)
+        self.assertEqual(self.counts(), (1, 2))
+        self.assertEqual(sorted(json.loads((entry / "rejection.json").read_text())["reason"]
+                                for entry in root.iterdir()), ["conflict", "malformed"])
+        self.assertEqual((entries[0] / "artifact.bin").read_bytes(), original[0])
+
+    def test_invalid_manifest_quarantined_but_database_error_is_not(self):
+        import psycopg
+
+        pair = self.batch(2, 2, [record(2)])
+        pair[1].write_bytes(b"not json")
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *pair)
+        root = pair[0].parent / ".ledger-quarantine"
+        entry, = root.iterdir()
+        self.assertEqual((entry / "manifest.bin").read_bytes(), b"not json")
+        self.assertEqual(self.counts(), (0, 0))
+        pair = self.batch(3, 3, [record(3)])
+        with self.db.transaction():
+            self.db.execute("ALTER TABLE ingested_ledgers ADD CONSTRAINT quarantine_test "
+                            "CHECK (sequence <> 3)")
+        try:
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                ingestion.ingest(self.db, *pair)
+            self.assertFalse((pair[0].parent / ".ledger-quarantine").exists())
+            self.assertEqual(self.counts(), (0, 0))
+        finally:
+            with self.db.transaction():
+                self.db.execute("ALTER TABLE ingested_ledgers DROP CONSTRAINT quarantine_test")
+
     def test_outer_transaction_rejected(self):
         with self.db.transaction():
             with self.assertRaisesRegex(ValueError, "idle connection"):
