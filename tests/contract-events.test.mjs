@@ -94,3 +94,27 @@ test("distinguish committed system and contract events from all diagnostic obser
   }
   assert.throws(()=>batch([],undefined,{transaction_contract_diagnostics:{[hash]:[diagnostic,diagnostic]}}),/Invalid contract event/);
 });
+
+test("source recording status is independent of contract-address filtering",()=>{
+  const diagnostic = {address:other,diagnostic_index:1,type:2,in_successful_contract_call:false,
+    topics:[topic],data:event.data};
+  const summary = (field,rows) => contractEventSummary(activity(batch([event],undefined,{
+    ...(field === undefined ? {} : {transaction_diagnostic_availability:{[hash]:field}}),
+    ...(rows === undefined ? {} : {transaction_contract_diagnostics:{[hash]:rows}})
+  }))[1]);
+  assert.match(summary({state:"available",count:3},[diagnostic]),
+    /Source diagnostics recorded: yes \(3 transaction-wide\).*No recorded diagnostic observations from this contract/);
+  assert.match(summary({state:"available",count:1},[]),/Source diagnostics recorded: yes \(1 transaction-wide\)/);
+  assert.match(summary({state:"available",count:0},[]),/empty vector; collection setting unknown/);
+  assert.match(summary({state:"unsupported",count:null},undefined),/unsupported by transaction metadata version/);
+  assert.match(summary({state:"not_applicable",count:null},[]),/absent \(no Soroban metadata\)/);
+  assert.match(summary(undefined,[]),/Source diagnostic recording unknown/);
+  assert.match(summary(undefined,undefined),/Source diagnostic recording unknown/);
+  assert.match(summary(undefined,[diagnostic]),/Source diagnostics recorded: yes \(total unknown/);
+  for (const [field,rows] of [[{state:"available",count:1},[diagnostic]],
+    [{state:"available",count:0},undefined],[{state:"available",count:-1},[]],
+    [{state:"unsupported",count:0},[]],[{state:"not_applicable",count:null},[diagnostic]],
+    [{state:"invented",count:null},[]]]) {
+    assert.throws(()=>summary(field,rows),/Invalid contract event/);
+  }
+});
