@@ -6,7 +6,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from contract_events import indexed_contract_diagnostics, indexed_contract_events
+from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
+                             indexed_diagnostic_availability)
+from stellar_sdk import xdr
 from test_event_order import diagnostic, v3, v4, vector, words
 
 ADDRESS = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
@@ -77,3 +79,23 @@ class ContractEventTest(unittest.TestCase):
                 tx_processing=[processing(meta), processing(meta)])), {})
         self.assertEqual(indexed_contract_diagnostics(SimpleNamespace(
             tx_processing=[processing(v3([], []))])), {DIGEST.hex(): []})
+
+    def test_diagnostic_source_availability_before_contract_filtering(self):
+        for meta, expected in (
+            (xdr.TransactionMeta.from_xdr_bytes(words(0, 0)), ("unsupported", None)),
+            (xdr.TransactionMeta.from_xdr_bytes(words(1, 0, 0)), ("unsupported", None)),
+            (xdr.TransactionMeta.from_xdr_bytes(words(2, 0, 0, 0)), ("unsupported", None)),
+            (xdr.TransactionMeta.from_xdr_bytes(words(3, 0, 0, 0, 0, 0)), ("not_applicable", None)),
+            (v3([], []), ("available", 0)),
+            (v4([], [], []), ("available", 0)),
+            (v3([], [diagnostic(7, False)]), ("available", 1)),
+            (v4([], [], [diagnostic(7, True), diagnostic(8, False)]), ("available", 2)),
+        ):
+            with self.subTest(version=meta.v, expected=expected):
+                arm = SimpleNamespace(tx_processing=[processing(meta)])
+                self.assertEqual(indexed_diagnostic_availability(arm),
+                                 {DIGEST.hex(): {"state": expected[0], "count": expected[1]}})
+                self.assertEqual(indexed_diagnostic_availability(SimpleNamespace(
+                    tx_processing=[processing(meta), processing(meta)])), {})
+                if meta.v in (3, 4):
+                    self.assertEqual(indexed_contract_diagnostics(arm), {DIGEST.hex(): []})

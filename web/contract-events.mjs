@@ -26,6 +26,8 @@ function valueText(value) {
 export function validateContractEvents(ledger, validAddress) {
   const map = ledger.transaction_contract_events;
   const diagnostics = ledger.transaction_contract_diagnostics;
+  const availability = ledger.transaction_diagnostic_availability;
+  if (Object.hasOwn(ledger,"transaction_diagnostic_availability") && !object(availability)) invalid();
   if (Object.hasOwn(ledger,"transaction_contract_events") && !object(map)) invalid();
   if (Object.hasOwn(ledger,"transaction_contract_diagnostics") && !object(diagnostics)) invalid();
   const counts = new Map(), addresses = new Set(ledger.contract_addresses ?? []);
@@ -51,6 +53,16 @@ export function validateContractEvents(ledger, validAddress) {
       for (const topic of event.topics) valueText(topic);
       valueText(event.data);
     }
+  }
+  for (const [hash,field] of Object.entries(availability ?? {})) {
+    if (counts.get(hash) !== 1 || !object(field) ||
+        !["available","unsupported","not_applicable"].includes(field.state)) invalid();
+    const rows = diagnostics?.[hash];
+    if (field.state === "available") {
+      if (!position(field.count) || !Array.isArray(rows) || rows.length > field.count ||
+          rows.some(row => !object(row) || !position(row.diagnostic_index) ||
+            row.diagnostic_index >= field.count)) invalid();
+    } else if (field.count !== null || (rows !== undefined && (!Array.isArray(rows) || rows.length))) invalid();
   }
   for (const [hash,events] of Object.entries(diagnostics ?? {})) {
     if (counts.get(hash) !== 1 || !Array.isArray(events)) invalid();
@@ -78,6 +90,24 @@ export function contractDiagnostics(ledger, hash, address) {
   return Array.isArray(events) ? events.filter(event => event.address === address) : null;
 }
 
+export function diagnosticAvailability(ledger, hash) {
+  const field = ledger.transaction_diagnostic_availability?.[hash];
+  if (field) return field;
+  // Older indexes may have discarded diagnostics without a contract ID.
+  // A nonempty projection proves presence, but cannot establish the total.
+  return {state:ledger.transaction_contract_diagnostics?.[hash]?.length ? "recorded" : "unavailable"};
+}
+
+function diagnosticSourceSummary(field) {
+  if (field?.state === "available") return field.count
+    ? "Source diagnostics recorded: yes (" + field.count + " transaction-wide)"
+    : "Source diagnostics recorded: none (empty vector; collection setting unknown)";
+  if (field?.state === "unsupported") return "Source diagnostic vector unsupported by transaction metadata version";
+  if (field?.state === "not_applicable") return "Source diagnostic vector absent (no Soroban metadata)";
+  if (field?.state === "recorded") return "Source diagnostics recorded: yes (total unknown; regenerate index)";
+  return "Source diagnostic recording unknown — regenerate from XDR";
+}
+
 function payloadText(event) {
   const topics = event.topics.slice(0,16).map((topic,i) => "Topic " + i + ": " + valueText(topic));
   if (event.topics.length > 16) topics.push("Showing 16 of " + event.topics.length + " topics");
@@ -97,7 +127,8 @@ function diagnosticSummary(events) {
 
 export function contractEventSummary(row) {
   if (!row.hash) return "—";
-  return committedSummary(row.events) + " | " + diagnosticSummary(row.diagnostics);
+  return committedSummary(row.events) + " | " + diagnosticSourceSummary(row.diagnosticAvailability) +
+    " | " + diagnosticSummary(row.diagnostics);
 }
 
 function committedSummary(events) {

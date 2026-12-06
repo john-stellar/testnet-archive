@@ -1,7 +1,7 @@
 import {parseQuery} from "./search.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationResultSummary} from "./invocation-results.mjs";
-import {contractDiagnostics, contractEvents} from "./contract-events.mjs";
+import {contractDiagnostics, contractEvents, diagnosticAvailability} from "./contract-events.mjs";
 import {contractAuthorizationSummary} from "./contract-authorization.mjs";
 import {contractCreationActivity, validateContractDeployments} from "./contract-deployments.mjs";
 
@@ -89,7 +89,7 @@ function* sourceRows(index, ordinal, address, cursor) {
       const diagnostics = contractDiagnostics(ledger,hash,address);
       if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        events, diagnostics, invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        events, diagnostics, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
         authorization:contractAuthorizationSummary(ledger,hash),
         result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }

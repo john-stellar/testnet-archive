@@ -74,3 +74,30 @@ def indexed_contract_diagnostics(arm):
             })
         rows[digest.hex()] = recorded
     return rows
+
+
+def indexed_diagnostic_availability(arm):
+    """Report the entire source diagnostic vector, before contract filtering.
+
+    Empty vectors prove only that no diagnostics were recorded in this source,
+    not that diagnostic collection was enabled or that no diagnostics occurred.
+    """
+    hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
+    counts = Counter(hashes)
+    rows = {}
+    for digest, processing in zip(hashes, arm.tx_processing):
+        if counts[digest] != 1:
+            continue
+        meta = processing.tx_apply_processing
+        if meta.v in (0, 1, 2):
+            state, count = "unsupported", None
+        elif meta.v == 3 and meta.v3.soroban_meta is None:
+            state, count = "not_applicable", None
+        elif meta.v == 3:
+            state, count = "available", len(meta.v3.soroban_meta.diagnostic_events)
+        elif meta.v == 4:
+            state, count = "available", len(meta.v4.diagnostic_events)
+        else:
+            raise ValueError("Unsupported TransactionMeta version")
+        rows[digest.hex()] = {"state": state, "count": count}
+    return rows
