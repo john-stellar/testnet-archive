@@ -25,7 +25,10 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     if (!ledger || ledger.sequence !== sequence) continue;
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
+    const version = ledger.protocol_version;
     observations.push({
+      protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
+        ? version : null,
       source: index.source_uri, digest: index.artifact_sha256, hashes
     });
   }
@@ -107,6 +110,10 @@ export function createRecordNavigator(output, getIndexes) {
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length]
       ]) details.append(element("dt", label), element("dd", value));
+      if (record.hash === null) {
+        details.append(element("dt", "Protocol version"),
+          element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+      }
       group.append(details);
       if (record.hash === null) {
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
