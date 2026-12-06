@@ -919,7 +919,13 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     artifact_sha256:hash,source_uri:source,ledgers:[{sequence:2,transaction_hashes:[hash],
       contract_addresses:[address],...extra}]});
   const indexes = [batch(reset,"current",{transaction_contract_addresses:{[hash]:[address]},
-    transaction_results:{[hash]:{code:-1,name:"txFAILED"}}}),batch("2025-08-14","old-format",{})];
+    transaction_results:{[hash]:{code:-1,name:"txFAILED"}},
+    transaction_operations:{[hash]:["INVOKE_HOST_FUNCTION"]},
+    transaction_operation_host_functions:{[hash]:[{
+      source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+      kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
+      function_hex:"6d696e74",argument_count:1,authorization_count:0
+    }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
     await page.locator("#contract-indexes").setInputFiles(indexes.map((index,i)=>({
@@ -931,6 +937,9 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.equal(await rows.count(),3);
     assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
     assert.match(await rows.last().textContent(),/Failed transaction/);
+    assert.match(await rows.last().textContent(),/Operation 0: mint/);
+    assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
+      "contract.html#reset="+reset+"&contract="+address);
     await page.locator("#contract-reset").fill(reset);
     assert.equal(await page.locator("#contract-output").isHidden(),true);
     await page.getByRole("button",{name:"Search contract activity"}).click();
@@ -939,5 +948,56 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     await rows.last().getByRole("button",{name:hash+" in reset "+reset+", ledger 2"}).click();
     assert.match(await page.locator("#related-record-heading").textContent(),/Transaction.*Reset/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
+test("contract detail references are reset-qualified, shareable, and offline", async () => {
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const reset = "2025-06-18", other = "2025-08-14", hash = "ab".repeat(32);
+  const data = (date,source,ledgers) => ({schema:"stellar-testnet-search-v1",reset_date:date,
+    source_uri:source,artifact_sha256:hash,ledgers});
+  const ledger = (sequence,addresses) => ({sequence,transaction_hashes:[hash],
+    ...(addresses === undefined ? {} : {contract_addresses:addresses})});
+  const files = [data(reset,"first",Array.from({length:51},(_,i) => ledger(i+2,[contract]))),
+    data(reset,"overlap",[ledger(2,[contract])]),data(reset,"legacy",[ledger(3)]),
+    data(other,"other-reset",[ledger(2,[contract])])].map((index,i) =>
+    ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))}));
+  await withPage(async page => {
+    await open(page,"search.html#q="+contract);
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#search-reset").fill(reset);
+    await page.locator("#search button[type=submit]").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#search-output").waitFor({state:"visible"});
+    const link = page.locator("#search-rows").getByRole("link",{name:contract,exact:true}).first();
+    const href = "contract.html#reset="+reset+"&contract="+contract;
+    assert.equal(await link.getAttribute("href"),href);
+    await link.focus();
+    await Promise.all([page.waitForURL(new URL(href,base).href),page.keyboard.press("Enter")]);
+    assert.equal(await page.locator("#contract-reset").inputValue(),reset);
+    assert.equal(await page.locator("#contract-address").inputValue(),contract);
+    await page.locator("#contract-indexes").setInputFiles(files);
+    const submit = page.getByRole("button",{name:"Load contract details"});
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#contract-detail").waitFor({state:"visible"});
+    const rows = page.locator("#contract-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
+    assert.match(await page.locator("#contract-status").textContent(),/of 52.*lack contract address metadata/);
+    await page.getByRole("button",{name:"Next page"}).click();
+    assert.equal(await rows.count(),2);
+    await page.locator("#contract-reset").fill(other);
+    assert.equal(await page.locator("#contract-detail").isHidden(),true);
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#contract-detail").waitFor({state:"visible"});
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/other-reset/);
+    assert.equal(new URL(page.url()).hash,"#reset="+other+"&contract="+contract);
+    await page.goBack();
+    await page.waitForFunction(date => document.querySelector("#contract-reset").value === date,reset);
+    assert.equal(await rows.count(),50);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });

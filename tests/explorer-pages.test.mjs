@@ -30,6 +30,11 @@ test("dedicated archive destinations are linked and retain offline restrictions"
   assert.match(read("contracts"), /src="contract-activity-page\.mjs"/);
   assert.match(read("contracts"), /id="contract-rows"/);
   assert.match(read("contracts"), /Hosted contract activity is not yet available/);
+  assert.match(read("contracts"), /href="contract\.html"/);
+  const contract = read("contract");
+  assert.match(contract, /src="contract-detail-page\.mjs"/);
+  assert.match(contract, /connect-src 'none'/);
+  assert.match(contract, /id="contract-rows"/);
   assert.match(read("resets"), /not imported resets or proof of complete coverage/);
   assert.match(read("downloads"), /src="download-page\.mjs"/);
 });

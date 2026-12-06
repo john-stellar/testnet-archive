@@ -1,7 +1,8 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
-import {contractAddress, contractActivityPage, contractReferenceStatus} from "./contract-activity.mjs";
+import {contractAddress, contractActivityPage, contractReferenceStatus, contractInvocationSummary} from "./contract-activity.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
+import {contractDetailHref} from "./contract-reference.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("contract-search"), input = el("contract-indexes"), address = el("contract-address");
@@ -33,9 +34,13 @@ function renderPage() {
   const fragment = document.createDocumentFragment();
   for (const row of page.rows) {
     const tr = document.createElement("tr");
-    for (const value of [row.reset, navigator.recordButton(row.reset, row.sequence, null, String(row.sequence)),
+    const detail = document.createElement("a");
+    detail.href = contractDetailHref(row.reset,query);
+    detail.textContent = row.reset;
+    detail.setAttribute("aria-label","Contract details in reset " + row.reset);
+    for (const value of [detail, navigator.recordButton(row.reset, row.sequence, null, String(row.sequence)),
       row.kind, row.hash ? navigator.recordButton(row.reset, row.sequence, row.hash, row.hash) : "—",
-      row.hash ? row.position : "—", contractReferenceStatus(row), row.source, row.digest]) {
+      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), row.source, row.digest]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
