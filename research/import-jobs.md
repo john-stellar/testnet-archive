@@ -34,7 +34,7 @@ remains partial: only listed objects are queued, not missing ledger ranges.
 ## Persistent worker service
 
 The same CLI can continuously drain the FIFO queue and wait interruptibly
-when there is no eligible job. It does not start an HTTP server, and job
+when there is no eligible job. It does not accept HTTP job submissions;
 submission still requires the administrator's existing authorization.
 
     python tools/import-job-worker.py --continuous --poll-seconds 5 --database /path/to/jobs.sqlite --archive /path/to/archive
@@ -98,3 +98,31 @@ manual maintenance with both services. Existing per-object immutable
 collector reservations remain in effect.
 This service uses the current SQLite queue, not the separate PostgreSQL
 job schema; no host is provisioned or service enabled by CI.
+
+## Optional worker health probe
+
+Set `TESTNET_ARCHIVE_WORKER_HEALTH_PORT` to an unused TCP port (1–65535)
+for the continuous worker. For example, add this user-service override
+with `systemctl --user edit testnet-archive-worker.service`:
+
+    [Service]
+    Environment=TESTNET_ARCHIVE_WORKER_HEALTH_PORT=8765
+
+Restart the service, then check its liveness from the same host:
+
+    systemctl --user restart testnet-archive-worker.service
+    curl --fail --max-time 3 http://127.0.0.1:8765/healthz
+
+GET returns HTTP 200 and `{"status":"ok"}`; HEAD returns the same status
+without a body. The listener binds only to IPv4 loopback, returns no
+job or configuration details, and cannot submit work or modify the
+queue. Do not proxy it publicly. Leave the variable unset to disable
+the listener; use different ports for separate workers. Invalid ports
+or occupied sockets prevent continuous worker startup rather than
+silently disabling monitoring. One-shot invocations do not listen.
+
+The probe runs independently of collection, including while the worker
+is idle, processing an object, or draining during graceful shutdown.
+It stops when the worker exits. This is a process liveness check, not
+proof of database readiness, recent progress, upstream availability,
+or successful imports; monitor queue progress and failures separately.

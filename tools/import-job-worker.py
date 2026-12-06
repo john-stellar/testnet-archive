@@ -12,6 +12,7 @@ import time
 import testnet_archive as archive
 from collection_ingestion import collect_object
 from import_jobs import JobStore, MAX_WORKERS, run_next, run_parallel
+from worker_health import run_with_health
 
 
 def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False):
@@ -110,8 +111,9 @@ def main(argv=None):
                         for sig in (signal.SIGTERM, signal.SIGINT)}
             try:
                 options = {} if args.workers == 1 else {"workers": args.workers}
-                serve(store, process, stop, args.poll_seconds,
-                      lambda job: print(json.dumps(job), flush=True), **options)
+                run_with_health(lambda: serve(
+                    store, process, stop, args.poll_seconds,
+                    lambda job: print(json.dumps(job), flush=True), **options))
             finally:
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)

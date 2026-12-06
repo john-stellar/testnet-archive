@@ -256,6 +256,21 @@ class WorkerServiceTest(unittest.TestCase):
             self.assertEqual(worker.main(args + ["--continuous", "--workers", "3"]), 0)
             self.assertEqual(serve.call_args.kwargs, {"workers": 3})
 
+    def test_continuous_mode_invokes_health_wrapper(self):
+        with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
+            with patch.object(worker, "serve") as serve:
+                self.assertEqual(worker.main(["--continuous", "--database", str(self.store.database),
+                                             "--archive", str(self.store.database.parent / "archive")]), 0)
+            health.assert_called_once()
+            serve.assert_called_once()
+        with patch.object(worker, "run_with_health", side_effect=lambda callback: callback()) as health:
+            with patch.object(worker, "serve") as serve:
+                self.assertEqual(worker.main(["--continuous", "--workers", "3",
+                                             "--database", str(self.store.database),
+                                             "--archive", str(self.store.database.parent / "archive")]), 0)
+            health.assert_called_once()
+            self.assertEqual(serve.call_args.kwargs, {"workers": 3})
+
     def test_service_config(self):
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read(ROOT / "deploy/systemd/testnet-archive-worker.service")
