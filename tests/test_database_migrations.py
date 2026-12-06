@@ -45,7 +45,7 @@ class PostgresMigrationTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
-        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+        for path in MIGRATION_DIRECTORY.glob("0001-*.sql"):
             (self.directory / path.name).write_bytes(path.read_bytes())
 
     def test_fresh_install_and_idempotence(self):
