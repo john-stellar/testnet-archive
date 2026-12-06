@@ -7,12 +7,14 @@ import hashlib
 import json
 from pathlib import Path
 import signal
+import sqlite3
 import time
 
 import testnet_archive as archive
 from collection_ingestion import collect_object
-from import_jobs import DEFAULT_LEASE_SECONDS, JobStore, LeaseLost, MAX_WORKERS, run_next, run_parallel
+from import_jobs import DEFAULT_LEASE_SECONDS, JobStore, MAX_WORKERS, run_next, run_parallel
 from worker_health import run_with_health
+from worker_registry import WorkerSession
 
 
 def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False):
@@ -37,16 +39,17 @@ class StopFlag:
 
     def __init__(self):
         self.requested = False
+        self.heartbeat = None
 
     def set(self):
         self.requested = True
 
     def is_set(self):
-        return self.requested
+        return self.requested or (self.heartbeat is not None and self.heartbeat.failed)
 
     def wait(self, seconds):
         deadline = time.monotonic() + seconds
-        while not self.requested:
+        while not self.is_set():
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
@@ -83,7 +86,10 @@ def main(argv=None):
     parser.add_argument("--lease-seconds", type=int, default=DEFAULT_LEASE_SECONDS)
     parser.add_argument("--workers", type=int, default=1,
                         help="Maximum simultaneous jobs in continuous mode (1-32)")
+    parser.add_argument("--heartbeat-seconds", type=int, default=10)
     args = parser.parse_args(argv)
+    if not 1 <= args.heartbeat_seconds <= 300:
+        parser.error("Heartbeat interval must be between 1 and 300 seconds")
     if not 1 <= args.workers <= MAX_WORKERS or (args.workers != 1 and not args.continuous):
         parser.error("Workers must be between 1 and 32; multiple workers require --continuous")
     if not 1 <= args.poll_seconds <= 300:
@@ -113,16 +119,19 @@ def main(argv=None):
             previous = {sig: signal.signal(sig, request_stop)
                         for sig in (signal.SIGTERM, signal.SIGINT)}
             try:
-                options = {} if args.workers == 1 else {"workers": args.workers}
-                run_with_health(lambda: serve(
-                    store, process, stop, args.poll_seconds,
-                    lambda job: print(json.dumps(job), flush=True), **options))
+                with WorkerSession(store, args.heartbeat_seconds) as session:
+                    stop.heartbeat = session
+                    options = {} if args.workers == 1 else {"workers": args.workers}
+                    run_with_health(lambda: serve(
+                        store, process, stop, args.poll_seconds,
+                        lambda job: print(json.dumps(job), flush=True), **options))
             finally:
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)
             return 0
-        result = run_next(store, process)
-    except (OSError, ValueError, LeaseLost):
+        with WorkerSession(store, args.heartbeat_seconds) as session:
+            result = run_next(store, process, stop_requested=lambda: session.failed)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Import worker unavailable or already running\n")
     print(json.dumps(result))
     return int(result is not None and result["state"] == "failed")
