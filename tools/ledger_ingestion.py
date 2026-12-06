@@ -1,0 +1,139 @@
+"""Transactional PostgreSQL ingestion of verified, reset-qualified Galexie batches."""
+
+import argparse
+from pathlib import Path
+import tempfile
+
+import testnet_archive as archive
+import testnet_backref as backref
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS ingested_batches (
+        reset_date DATE NOT NULL,
+        source_key TEXT NOT NULL,
+        first_ledger BIGINT NOT NULL,
+        last_ledger BIGINT NOT NULL,
+        artifact_sha256 TEXT NOT NULL,
+        artifact_size BIGINT NOT NULL CHECK (artifact_size > 0),
+        PRIMARY KEY (reset_date, source_key),
+        CHECK (first_ledger BETWEEN 2 AND last_ledger
+               AND last_ledger <= 4294967295)
+    )""",
+    """CREATE TABLE IF NOT EXISTS ingested_ledgers (
+        reset_date DATE NOT NULL,
+        sequence BIGINT NOT NULL CHECK (sequence BETWEEN 2 AND 4294967295),
+        close_meta BYTEA NOT NULL,
+        PRIMARY KEY (reset_date, sequence)
+    )""",
+)
+
+
+def require_idle(connection):
+    from psycopg.pq import TransactionStatus
+    if connection.info.transaction_status != TransactionStatus.IDLE:
+        raise ValueError("Ingestion requires an idle connection")
+
+
+def initialize(connection):
+    require_idle(connection)
+    with connection.transaction():
+        for statement in SCHEMA:
+            connection.execute(statement)
+
+
+def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
+           max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT):
+    """Publish a complete batch or nothing, including on late XDR or SQL failure."""
+    require_idle(connection)
+    if type(max_compressed_bytes) is not int or max_compressed_bytes <= 0:
+        raise ValueError("Invalid compressed byte limit")
+    # Freeze the bytes that are checked and decoded, not a mutable input path.
+    with tempfile.TemporaryDirectory(prefix="ledger-ingestion-") as directory:
+        staged = Path(directory) / "artifact"
+        staged_manifest = Path(directory) / "manifest.json"
+        with Path(artifact).open("rb") as source, staged.open("wb") as target:
+            size = 0
+            while chunk := source.read(1024 * 1024):
+                size += len(chunk)
+                if size > max_compressed_bytes:
+                    raise ValueError("Compressed artifact exceeds limit")
+                target.write(chunk)
+        with Path(manifest).open("rb") as source:
+            raw = source.read(archive.MAX_MANIFEST_BYTES + 1)
+        if len(raw) > archive.MAX_MANIFEST_BYTES:
+            raise ValueError("Manifest exceeds limit")
+        staged_manifest.write_bytes(raw)
+        metadata = backref.verify(staged, staged_manifest)
+        reset = metadata["reset_date"]
+        prefix = "s3://aws-public-blockchain/" + archive.PREFIX + reset + "/"
+        if not metadata["source_uri"].startswith(prefix):
+            raise ValueError("Expected reset-qualified Galexie source")
+        relative = metadata["source_uri"][len(prefix):]
+        key, first, last = archive.object_key(reset, relative)
+        if (metadata["ledger_range"] != {"first": first, "last": last}
+                or metadata["artifact_name"] != Path(relative).name
+                or Path(artifact).name != Path(relative).name):
+            raise ValueError("Manifest identity does not match Galexie object")
+        identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
+        with connection.transaction():
+            # Claim the immutable batch identity before writing ledger rows.
+            connection.execute(
+                """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (reset_date, source_key) DO NOTHING""",
+                (reset, key, *identity))
+            current = connection.execute(
+                """SELECT first_ledger, last_ledger, artifact_sha256, artifact_size
+                   FROM ingested_batches WHERE reset_date = %s AND source_key = %s
+                   FOR UPDATE""", (reset, key)).fetchone()
+            if current != identity:
+                raise ValueError("Conflicting ingested batch identity")
+
+            def store(record):
+                arm = getattr(record, f"v{record.v}")
+                sequence = arm.ledger_header.header.ledger_seq.uint32
+                payload = record.to_xdr_bytes()
+                connection.execute(
+                    """INSERT INTO ingested_ledgers VALUES (%s, %s, %s)
+                       ON CONFLICT (reset_date, sequence) DO NOTHING""",
+                    (reset, sequence, payload))
+                saved = connection.execute(
+                    """SELECT close_meta FROM ingested_ledgers
+                       WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
+                    (reset, sequence)).fetchone()
+                if saved is None or bytes(saved[0]) != payload:
+                    raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+
+            archive.verify_sequences(staged, first, last, max_decoded_bytes,
+                                     on_record=store)
+        # The outer transaction has committed before the caller sees success.
+        return {"reset_date": reset, "source_key": key,
+                "ledger_count": last - first + 1}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--initialize", action="store_true")
+    parser.add_argument("--artifact", type=Path)
+    parser.add_argument("--manifest", type=Path)
+    args = parser.parse_args(argv)
+    if args.initialize:
+        if args.artifact or args.manifest:
+            parser.error("Initialize separately from ingestion")
+    elif not args.artifact or not args.manifest:
+        parser.error("Supply an artifact and manifest")
+    import psycopg
+    import json
+    try:
+        # libpq configuration is supplied by the operator, not by CLI secrets.
+        with psycopg.connect() as connection:
+            if args.initialize:
+                initialize(connection)
+            else:
+                print(json.dumps(ingest(connection, args.artifact, args.manifest)))
+    except (OSError, ValueError, psycopg.Error):
+        parser.exit(1, "Database initialization or batch ingestion failed\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
