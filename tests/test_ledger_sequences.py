@@ -68,7 +68,10 @@ class SequenceTest(unittest.TestCase):
         # Exercise both multiple compressed reads and a highly expanding frame
         # without an advertised decoded size. Only the header is validated here.
         raw = struct.pack(">III", 2, 2, 1) + random.Random(17).randbytes(256 * 1024) + bytes(2 * 1024**2)
-        compressed = zstandard.ZstdCompressor(write_content_size=False).compress(raw)
+        parameters = zstandard.ZstdCompressionParameters.from_level(
+            3, window_log=16, write_content_size=0)
+        compressed = zstandard.ZstdCompressor(compression_params=parameters).compress(raw)
+        self.assertLessEqual(zstandard.get_frame_parameters(compressed).window_size, 64 * 1024)
         self.assertGreater(len(compressed), 1024)
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "batch.xdr.zst"
