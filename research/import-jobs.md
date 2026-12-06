@@ -144,3 +144,42 @@ is idle, processing an object, or draining during graceful shutdown.
 It stops when the worker exits. This is a process liveness check, not
 proof of database readiness, recent progress, upstream availability,
 or successful imports; monitor queue progress and failures separately.
+
+## Per-job resource ceilings
+
+The worker enforces positive, operator-only limits in both continuous and
+one-shot mode. Override the defaults in the worker command or systemd
+ExecStart override:
+
+| Flag | Default |
+| --- | --- |
+| `--job-memory-bytes` | 1 GiB |
+| `--job-disk-bytes` | 128 GiB |
+| `--job-network-bytes` | 256 GiB |
+| `--job-runtime-seconds` | 86400 (24 hours) |
+
+Each collection attempt runs in a fresh POSIX subprocess with a hard
+address-space limit (not a shared process-wide RSS limit). The coordinator
+and other parallel jobs remain independent. Before reading any valid
+HTTP response body, the worker durably charges its declared compressed
+length against both network and disk budgets, plus a maximum-size manifest
+allowance against disk. This conservatively counts retries and rechecks,
+including discarded partial downloads, without charging already-published
+objects verified locally on recovery. Reservations are never refunded.
+Disk measures logical archive payload/metadata bytes written, not filesystem
+allocation, directory entries, queue overhead, or pre-existing archives;
+network measures HTTP object payload, not headers, TLS, or transport overhead.
+These are not host disk quotas or cloud billing limits. Keep separate
+host-level limits and free-space monitoring.
+
+Runtime is elapsed wall time from the first bounded object attempt, including
+pauses and recovery downtime, so restarting the coordinator cannot renew
+the allowance. The remaining duration bounds the entire child invocation,
+including lock acquisition, retries, and validation. On expiry the child
+is terminated and, if necessary, killed after a two-second cleanup grace.
+A hard kill may leave a reservation requiring the existing recovery procedure.
+Budget exhaustion or child failure fails the current job without advancing
+its checkpoint; other jobs can continue. Already-published immutable data
+is never deleted. Limits are persisted as consumption in the private queue,
+and the current operator ceilings apply on resume. Existing queues acquire
+zeroed counters on upgrade; earlier resource use is not reconstructed.

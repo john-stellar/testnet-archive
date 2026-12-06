@@ -78,6 +78,13 @@ class JobStore:
                     db.execute("ALTER TABLE import_jobs ADD COLUMN lease_expires_at REAL")
                 if "object_started" not in columns:
                     db.execute("ALTER TABLE import_jobs ADD COLUMN object_started INTEGER NOT NULL DEFAULT 0")
+                for name, declaration in (
+                    ("resource_started_at", "REAL"),
+                    ("resource_network_bytes", "INTEGER NOT NULL DEFAULT 0"),
+                    ("resource_disk_bytes", "INTEGER NOT NULL DEFAULT 0"),
+                ):
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE import_jobs ADD COLUMN {name} {declaration}")
             yield db
 
     @staticmethod
@@ -200,6 +207,32 @@ class JobStore:
             db.execute("UPDATE import_jobs SET lease_expires_at = ? WHERE id = ?",
                        (now + self.lease_seconds, job_id))
 
+    def resource_time_remaining(self, job_id, token, max_seconds):
+        """Persist the first execution time; pausing/recovery cannot reset a budget."""
+        with self.connection(write=True) as db:
+            now = self.clock()
+            row = self._owned(db, job_id, token, now)
+            started = row["resource_started_at"]
+            if started is None:
+                started = now
+                db.execute("UPDATE import_jobs SET resource_started_at = ? WHERE id = ?",
+                           (started, job_id))
+            return max(0, max_seconds - max(0, now - started))
+
+    def reserve_resources(self, job_id, token, network, disk, max_network, max_disk):
+        """Debit before I/O, retaining reservations even after a crash or retry."""
+        if any(type(n) is not int or n < 0 for n in (network, disk)):
+            raise ValueError("Invalid resource reservation")
+        with self.connection(write=True) as db:
+            row = self._owned(db, job_id, token, self.clock())
+            network += row["resource_network_bytes"]
+            disk += row["resource_disk_bytes"]
+            if network > max_network or disk > max_disk:
+                raise ValueError("Job resource budget exceeded")
+            db.execute("""UPDATE import_jobs SET resource_network_bytes = ?,
+                          resource_disk_bytes = ? WHERE id = ?""",
+                       (network, disk, job_id))
+
     def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False, started=False):
         """Advance only after successful publication or verification of one batch."""
         with self.connection(write=True) as db:
@@ -244,7 +277,7 @@ def worker_lock(store):
         yield
 
 
-def process_claimed(store, process_object, claimed, stop_requested, resume_object=None):
+def process_claimed(store, process_object, claimed, stop_requested, resume_object=None, job_processor=None):
     """Renew this job's lease during whole-object work, including parallel jobs."""
     job, objects = claimed
     job_id, token = job["id"], job["lease_token"]
@@ -274,7 +307,10 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
             try:
                 processor = (resume_object if job["retry_object"] and resume_object is not None
                              else process_object)
-                processor(obj)
+                if job_processor is None:
+                    processor(obj)
+                else:
+                    job_processor(job_id, token, obj, job["retry_object"])
             except Exception:
                 # Do not expose filesystem paths or remote error contents.
                 return boundary(failed=True)
@@ -287,7 +323,7 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
         thread.join()
 
 
-def run_next(store, process_object, *, stop_requested=lambda: False, resume_object=None):
+def run_next(store, process_object, *, stop_requested=lambda: False, resume_object=None, job_processor=None):
     """Process one FIFO job with a single cooperating worker per database."""
     if stop_requested() or not store.database.exists():
         return None
@@ -297,10 +333,10 @@ def run_next(store, process_object, *, stop_requested=lambda: False, resume_obje
         claimed = store.claim()
         if claimed is None:
             return None
-        return process_claimed(store, process_object, claimed, stop_requested, resume_object)
+        return process_claimed(store, process_object, claimed, stop_requested, resume_object, job_processor)
 
 
-def run_parallel(store, process_object, workers, *, stop_requested=lambda: False, resume_object=None):
+def run_parallel(store, process_object, workers, *, stop_requested=lambda: False, resume_object=None, job_processor=None):
     """Process up to workers distinct FIFO jobs under one coordinator lock."""
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
         raise ValueError("Invalid worker concurrency")
@@ -315,7 +351,7 @@ def run_parallel(store, process_object, workers, *, stop_requested=lambda: False
             if claimed is None:
                 break
             futures.append(pool.submit(process_claimed, store, process_object,
-                                       claimed, stop_requested, resume_object))
+                                       claimed, stop_requested, resume_object, job_processor))
         # Wait for every claimed job before releasing the coordinator lock,
         # even when a worker raises an infrastructure error.
         return [future.result() for future in futures]
