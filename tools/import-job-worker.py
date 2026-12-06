@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 from pathlib import Path
 import signal
@@ -10,15 +11,24 @@ import time
 
 import testnet_archive as archive
 from collection_ingestion import collect_object
-from import_jobs import JobStore, run_next
+from import_jobs import JobStore, MAX_WORKERS, run_next, run_parallel
 
 
-def collect_locked(root, obj, max_bytes, max_decoded_bytes):
+def collect_locked(root, obj, max_bytes, max_decoded_bytes, *, parallel=False):
     """Coordinate publication with scheduled collection and full archive audits."""
     root.mkdir(parents=True, exist_ok=True)
     with (root / ".scheduled.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        collect_object(root, obj, max_bytes, max_decoded_bytes)
+        fcntl.flock(lock, fcntl.LOCK_SH if parallel else fcntl.LOCK_EX)
+        if not parallel:
+            collect_object(root, obj, max_bytes, max_decoded_bytes)
+            return
+        # Fixed, stable lock stripes bound the number of files and serialize
+        # matching reset-qualified keys across parallel worker processes.
+        identity = json.dumps([obj["reset_date"], obj["object_key"]]).encode()
+        stripe = hashlib.sha256(identity).hexdigest()[:2]
+        with (root / (".worker-batch-" + stripe + ".lock")).open("a") as batch:
+            fcntl.flock(batch, fcntl.LOCK_EX)
+            collect_object(root, obj, max_bytes, max_decoded_bytes)
 
 
 class StopFlag:
@@ -42,17 +52,21 @@ class StopFlag:
             time.sleep(min(remaining, 1))
 
 
-def serve(store, process_object, stop, poll_seconds, report):
+def serve(store, process_object, stop, poll_seconds, report, *, workers=1):
     """Drain available work; wait interruptibly when idle.
 
     Job failures are terminal queue records, not daemon failures. Errors
     accessing the queue or acquiring its lock propagate to the supervisor.
     """
     while not stop.is_set():
-        result = run_next(store, process_object, stop_requested=stop.is_set)
-        if result is None:
-            stop.wait(poll_seconds)
+        if workers == 1:
+            result = run_next(store, process_object, stop_requested=stop.is_set)
+            results = [] if result is None else [result]
         else:
+            results = run_parallel(store, process_object, workers, stop_requested=stop.is_set)
+        if not results:
+            stop.wait(poll_seconds)
+        for result in results:
             report(result)
 
 
@@ -65,7 +79,11 @@ def main(argv=None):
     parser.add_argument("--continuous", action="store_true",
                         help="Keep polling the persistent queue until stopped")
     parser.add_argument("--poll-seconds", type=int, default=5)
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Maximum simultaneous jobs in continuous mode (1-32)")
     args = parser.parse_args(argv)
+    if not 1 <= args.workers <= MAX_WORKERS or (args.workers != 1 and not args.continuous):
+        parser.error("Workers must be between 1 and 32; multiple workers require --continuous")
     if not 1 <= args.poll_seconds <= 300:
         parser.error("Poll interval must be between 1 and 300 seconds")
     if args.max_bytes <= 0 or args.max_decoded_bytes < 12:
@@ -76,7 +94,10 @@ def main(argv=None):
         parser.error("Job database parent directory must exist")
 
     def process(obj):
-        collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes)
+        if args.workers == 1:
+            collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes)
+        else:
+            collect_locked(root, obj, args.max_bytes, args.max_decoded_bytes, parallel=True)
 
     try:
         if args.continuous:
@@ -88,8 +109,9 @@ def main(argv=None):
             previous = {sig: signal.signal(sig, request_stop)
                         for sig in (signal.SIGTERM, signal.SIGINT)}
             try:
+                options = {} if args.workers == 1 else {"workers": args.workers}
                 serve(store, process, stop, args.poll_seconds,
-                      lambda job: print(json.dumps(job), flush=True))
+                      lambda job: print(json.dumps(job), flush=True), **options)
             finally:
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)
