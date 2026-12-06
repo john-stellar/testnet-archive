@@ -13,6 +13,7 @@ from ledger_header_hash import validate_ledger_hash
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
 from archive_statistics import add_counts, initialize_statistics, read_archive_statistics
+from historical_quarantine import ConflictingHistoricalRecord, quarantine_rejected
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
@@ -76,7 +77,7 @@ def insert_ledger_chunk(connection, reset, rows):
     by_sequence = {row[0]: (bytes(row[1]), *row[2:]) for row in saved}
     for sequence, *values in rows:
         if by_sequence.get(sequence) != tuple(values):
-            raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+            raise ConflictingHistoricalRecord(f"Conflicting reset-qualified ledger {sequence}")
     return [row[0] for row in inserted]
 
 
@@ -159,6 +160,9 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
     require_idle(connection)
     if type(max_compressed_bytes) is not int or max_compressed_bytes <= 0:
         raise ValueError("Invalid compressed byte limit")
+    if type(max_decoded_bytes) is not int or max_decoded_bytes < 12:
+        raise ValueError("decoded byte limit must be at least 12")
+    quarantine_parent = Path(artifact).parent
     # Freeze the bytes that are checked and decoded, not a mutable input path.
     with tempfile.TemporaryDirectory(prefix="ledger-ingestion-") as directory:
         staged = Path(directory) / Path(artifact).name
@@ -175,71 +179,73 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
         if len(raw) > archive.MAX_MANIFEST_BYTES:
             raise ValueError("Manifest exceeds limit")
         staged_manifest.write_bytes(raw)
-        metadata = backref.verify(staged, staged_manifest)
-        reset = metadata["reset_date"]
-        prefix = "s3://aws-public-blockchain/" + archive.PREFIX + reset + "/"
-        if not metadata["source_uri"].startswith(prefix):
-            raise ValueError("Expected reset-qualified Galexie source")
-        relative = metadata["source_uri"][len(prefix):]
-        key, first, last = archive.object_key(reset, relative)
-        if (metadata["ledger_range"] != {"first": first, "last": last}
-                or metadata["artifact_name"] != Path(relative).name
-                or Path(artifact).name != Path(relative).name):
-            raise ValueError("Manifest identity does not match Galexie object")
+        with quarantine_rejected(quarantine_parent, staged, staged_manifest):
+            metadata = backref.verify(staged, staged_manifest)
+            reset = metadata["reset_date"]
+            prefix = "s3://aws-public-blockchain/" + archive.PREFIX + reset + "/"
+            if not metadata["source_uri"].startswith(prefix):
+                raise ValueError("Expected reset-qualified Galexie source")
+            relative = metadata["source_uri"][len(prefix):]
+            key, first, last = archive.object_key(reset, relative)
+            if (metadata["ledger_range"] != {"first": first, "last": last}
+                    or metadata["artifact_name"] != Path(relative).name
+                    or Path(artifact).name != Path(relative).name):
+                raise ValueError("Manifest identity does not match Galexie object")
         evidence = verify_available(staged, staged_manifest, metadata, relative,
                                     max_decoded_bytes, pin_catalog=pin_catalog,
                                     pin_catalog_sha256=pin_catalog_sha256,
                                     checkpoint=checkpoint)
         identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
-        with connection.transaction():
-            # Claim the immutable batch identity before writing ledger rows.
-            inserted_batch = connection.execute(
-                """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (reset_date, source_key) DO NOTHING""",
-                (reset, key, *identity)).rowcount
-            current = connection.execute(
-                """SELECT first_ledger, last_ledger, artifact_sha256, artifact_size
-                   FROM ingested_batches WHERE reset_date = %s AND source_key = %s
-                   FOR UPDATE""", (reset, key)).fetchone()
-            if current != identity:
-                raise ValueError("Conflicting ingested batch identity")
+        with quarantine_rejected(quarantine_parent, staged, staged_manifest):
+            with connection.transaction():
+                # Claim the immutable batch identity before writing ledger rows.
+                inserted_batch = connection.execute(
+                    """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (reset_date, source_key) DO NOTHING""",
+                    (reset, key, *identity)).rowcount
+                current = connection.execute(
+                    """SELECT first_ledger, last_ledger, artifact_sha256, artifact_size
+                       FROM ingested_batches WHERE reset_date = %s AND source_key = %s
+                       FOR UPDATE""", (reset, key)).fetchone()
+                if current != identity:
+                    raise ConflictingHistoricalRecord("Conflicting ingested batch identity")
 
-            delta = [inserted_batch, identity[3] * inserted_batch, 0, 0, 0, 0, 0]
+                delta = [inserted_batch, identity[3] * inserted_batch, 0, 0, 0, 0, 0]
 
-            rows = []
-            buffered_bytes = 0
+                rows = []
+                buffered_bytes = 0
 
-            def flush():
-                nonlocal buffered_bytes
-                if rows:
-                    inserted = set(insert_ledger_chunk(connection, reset, rows))
-                    for sequence, payload, version, *counts in rows:
-                        if sequence in inserted:
-                            for i, value in enumerate((1, len(payload), *counts), 2):
-                                delta[i] += value
-                    rows.clear()
-                    buffered_bytes = 0
+                def flush():
+                    nonlocal buffered_bytes
+                    if rows:
+                        inserted = set(insert_ledger_chunk(connection, reset, rows))
+                        for sequence, payload, version, *counts in rows:
+                            if sequence in inserted:
+                                for i, value in enumerate((1, len(payload), *counts), 2):
+                                    delta[i] += value
+                        rows.clear()
+                        buffered_bytes = 0
 
-            def store(record):
-                nonlocal buffered_bytes
-                validate_ledger_hash(record)
-                arm = getattr(record, f"v{record.v}")
-                sequence = arm.ledger_header.header.ledger_seq.uint32
-                payload = record.to_xdr_bytes()
-                version = ledger_protocol_version(record)
-                counts = ledger_counts(record)
-                if rows and buffered_bytes + len(payload) > INSERT_CHUNK_BYTES:
-                    flush()
-                rows.append((sequence, payload, version, *counts))
-                buffered_bytes += len(payload)
-                if (len(rows) >= INSERT_CHUNK_ROWS
-                        or buffered_bytes >= INSERT_CHUNK_BYTES):
-                    flush()
+                def store(record):
+                    nonlocal buffered_bytes
+                    validate_ledger_hash(record)
+                    arm = getattr(record, f"v{record.v}")
+                    sequence = arm.ledger_header.header.ledger_seq.uint32
+                    payload = record.to_xdr_bytes()
+                    version = ledger_protocol_version(record)
+                    counts = ledger_counts(record)
+                    if rows and buffered_bytes + len(payload) > INSERT_CHUNK_BYTES:
+                        flush()
+                    rows.append((sequence, payload, version, *counts))
+                    buffered_bytes += len(payload)
+                    if (len(rows) >= INSERT_CHUNK_ROWS
+                            or buffered_bytes >= INSERT_CHUNK_BYTES):
+                        flush()
 
-            archive.verify_sequences(staged, first, last, max_decoded_bytes,
-                                     on_record=store)
-            flush()
-            add_counts(connection, reset, delta)
+                archive.verify_sequences(staged, first, last, max_decoded_bytes,
+                                         on_record=store)
+                flush()
+                add_counts(connection, reset, delta)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
                 "ledger_count": last - first + 1, "independent_verification": evidence}
