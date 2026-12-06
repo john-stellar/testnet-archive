@@ -25,7 +25,9 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
-      source: index.source_uri, digest: index.artifact_sha256, hashes
+      source: index.source_uri, digest: index.artifact_sha256, hashes,
+      ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
+      previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null
     });
   }
   return {
@@ -99,6 +101,10 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
+        ...(record.hash === null ? [
+          ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+          ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"]
+        ] : []),
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length]

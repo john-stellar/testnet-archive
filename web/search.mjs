@@ -65,6 +65,13 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
+    // Older indexes omit header hashes; never substitute artifact or transaction hashes.
+    for (const field of ["ledger_hash", "previous_ledger_hash"]) {
+      if (Object.hasOwn(ledger, field) && (typeof ledger[field] !== "string" ||
+          ledger[field].length !== 64 || !hashPattern.test(ledger[field]))) {
+        throw new Error("Invalid ledger header hash in search index.");
+      }
+    }
     for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
       if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||

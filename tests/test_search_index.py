@@ -27,6 +27,10 @@ class SearchIndexTest(unittest.TestCase):
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
         ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
         ledger.v0.tx_processing.append(tx)
+        # Distinct recorded header hashes must not be confused with the transaction
+        # or the artifact digest. The index does not certify header authenticity.
+        ledger.v0.ledger_header.hash = xdr.Hash(bytes.fromhex("12" * 32))
+        ledger.v0.ledger_header.header.previous_ledger_hash = xdr.Hash(bytes.fromhex("34" * 32))
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
             artifact = Path(folder) / "batch.xdr.zst"
@@ -41,9 +45,11 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
+                {"sequence": 2, "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32,
+                 "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [],
+                {"sequence": 3, "ledger_hash": "12" * 32, "previous_ledger_hash": "34" * 32,
+                 "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
