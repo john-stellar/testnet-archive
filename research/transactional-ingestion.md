@@ -14,7 +14,14 @@ One reset-qualified Galexie batch is one database transaction. A bounded
 private copy of the compressed bytes and manifest is checked for digest,
 size, source identity, XDR structure, and exact contiguous ledger sequences.
 The transaction inserts the immutable batch identity and its raw ledger
-close metadata. The reset and sequence form the ledger primary key.
+close metadata and its unsigned 32-bit protocol version, taken directly from
+`LedgerHeader.ledgerVersion`, not the `LedgerCloseMeta` union discriminant or
+the network's current version. The reset and sequence form the ledger primary
+key. Ordered transaction and operation projections carry that same version.
+Re-run `--initialize` on existing ingestion databases to backfill versions
+from their canonical XDR in one transaction; no historical version is guessed.
+The separate normalized schema already retains `ledger_version` on its
+reset-qualified ledger header; its population remains separate integration work.
 A repeated or overlapping batch must agree with existing bytes; conflicting
 metadata or records abort instead of overwriting data. A late decoding error,
 constraint violation, or failed commit cannot acknowledge partial ingestion.
