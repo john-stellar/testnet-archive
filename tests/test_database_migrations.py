@@ -30,7 +30,7 @@ class MigrationFilesTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("ARCHIVE_TEST_MIGRATION_DSN"),
                      "PostgreSQL migration service not configured")
-class PostgresMigrationTest(unittest.TestCase):
+class PostgresMigrationFixture(unittest.TestCase):
     def setUp(self):
         import psycopg
         from psycopg import sql
@@ -48,6 +48,8 @@ class PostgresMigrationTest(unittest.TestCase):
         first = load_migrations()[0]
         (self.directory / first.name).write_bytes((MIGRATION_DIRECTORY / first.name).read_bytes())
 
+
+class PostgresMigrationTest(PostgresMigrationFixture):
     def test_fresh_install_and_idempotence(self):
         self.assertEqual(migrate(self.connection, self.directory), [1])
         self.assertEqual(migrate(self.connection, self.directory), [])
@@ -248,3 +250,51 @@ class PostgresMigrationTest(unittest.TestCase):
             "SELECT count(*) FROM archival_objects").fetchone(), (2,))
         self.assertEqual(self.connection.execute(
             "SELECT count(*) FROM archive_object_provenance").fetchone(), (3,))
+
+class LedgerHeaderMigrationTest(PostgresMigrationFixture):
+    """Exercise the real migration set independently of synthetic upgrade tests."""
+
+    def setUp(self):
+        super().setUp()
+        for path in MIGRATION_DIRECTORY.glob("*.sql"):
+            (self.directory / path.name).write_bytes(path.read_bytes())
+        migrate(self.connection, self.directory)
+
+    def insert_header(self, reset="2025-06-18", sequence=2, raw=b"header",
+                      previous=b"p" * 32, close_time=0, version=23, digest=None):
+        import hashlib
+        if digest is None:
+            digest = hashlib.sha256(raw).digest()
+        self.connection.execute(
+            "INSERT INTO archive_ledger_headers "
+            "(reset_date, ledger_sequence, ledger_hash, previous_ledger_hash, "
+            "close_time, ledger_version, header_xdr) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (reset, sequence, digest, previous, close_time, version, raw))
+
+    def test_header_identity_and_unsigned_boundaries(self):
+        self.insert_header()
+        self.insert_header(reset="2025-08-14")
+        self.insert_header(sequence=4294967295, raw=b"last",
+                           close_time=18446744073709551615, version=4294967295)
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archive_ledger_headers").fetchone(), (3,))
+        self.assertEqual(self.connection.execute(
+            "SELECT close_time FROM archive_ledger_headers WHERE ledger_sequence = 4294967295"
+        ).fetchone()[0], 18446744073709551615)
+        self.assertEqual(migrate(self.connection, self.directory), [])
+
+    def test_header_constraints(self):
+        import psycopg
+        self.insert_header()
+        for values in ({"raw": b"conflicting"}, {"sequence": 3}):
+            with self.subTest(values=values), self.assertRaises(psycopg.errors.UniqueViolation):
+                self.insert_header(**values)
+        for values in ({"sequence": 0}, {"sequence": 4294967296},
+                       {"previous": b"short"}, {"digest": b"x" * 32},
+                       {"raw": b""}, {"close_time": -1},
+                       {"close_time": 18446744073709551616}, {"version": -1},
+                       {"version": 4294967296}):
+            with self.subTest(values=values), self.assertRaises(psycopg.errors.CheckViolation):
+                self.insert_header(**({"sequence": 4, "raw": b"other"} | values))
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM archive_ledger_headers").fetchone(), (1,))
