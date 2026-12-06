@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh complete Stellar Testnet source inventory
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/testnet-archive
+StateDirectory=testnet-archive
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=1h
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/refresh-source-inventory.py --output %S/testnet-archive/source-inventory.json

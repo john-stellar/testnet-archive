@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Ledger coverage | Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
   <script type="module" src="coverage-page.mjs"></script>
 </head>
 <body>
@@ -15,23 +16,49 @@
       <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
       <nav class="site-nav" aria-label="Primary">
         <a href="index.html">Explore archive</a>
-        <a href="search.html">Search local indexes</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
         <a href="coverage.html" aria-current="page">Ledger coverage</a>
         <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
         <a href="local.html">Local tools</a>
       </nav>
       <span class="local">Public Testnet history</span>
     </div>
   </header>
   <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
-      <h1>Imported ledger coverage</h1>
-      <p>Explore the ledger ranges and gaps in each archived Testnet reset.</p>
+      <h1>Historical ledger coverage</h1>
+      <p>Compare source-listed ledger ranges, retained archive data, and known gaps by Testnet reset.</p>
     </section>
-    <aside class="notice">Coverage reflects the published snapshot of saved archive batches that passed byte and decoded-sequence checks. It does not establish consensus authenticity or live import status. Missing ranges are relative to ledger 2 through the last imported ledger of each reset; the final ledger and any trailing gaps are unknown. Other resets may exist.</aside>
+    <aside class="notice">Coverage reflects the published snapshot of saved archive batches that passed byte and decoded-sequence checks. It does not establish consensus authenticity or live import status. Missing ranges are relative to ledger 2 through the last imported ledger of each reset; the final ledger and any trailing gaps are unknown. Other resets may exist. Missing archive ranges are not evidence of unavailable upstream data; upstream availability must be assessed separately.</aside>
     <section class="panel">
-      <h2>Coverage by reset</h2>
+      <h2>Source and archive comparison</h2>
+      <p id="source-coverage-status" class="status" role="status" aria-live="polite">Loading source coverage…</p>
+      <p class="hint">Available means listed in the dated public Galexie inventory, not proven downloadable. Imported means saved and sequence-checked in the published archive snapshot. Source gaps are unlisted ranges from ledger 2 through the highest listed ledger; the terminal ledger is unknown. Snapshots may describe different observation times.</p>
+      <div id="comparison-table" class="table-wrap" hidden>
+        <table aria-label="Historical source and archive comparison">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Available upstream</th><th scope="col">Imported ranges</th><th scope="col">Available but not imported</th><th scope="col">Missing upstream within listed bounds</th><th scope="col">Source assessed through</th></tr></thead>
+          <tbody id="comparison-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Imported coverage by reset</h2>
       <p id="import-coverage-status" class="status" role="status" aria-live="polite">Loading archive coverage…</p>
       <div id="import-coverage-table" class="table-wrap" hidden>
         <table aria-label="Imported ledger coverage by reset">

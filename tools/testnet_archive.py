@@ -2,28 +2,32 @@
 """Discover, collect, and audit reset-specific public Stellar Testnet backups."""
 
 import argparse
+from email.utils import parsedate_to_datetime
 import hashlib
 import http.client
 import json
 import mmap
 import os
+import random
 import re
 import shutil
+import ssl
 import struct
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import testnet_backref as backref
-# Compatibility exports for the collector and existing CLI callers.
 from datalake_discovery import (
-    BUCKET, PREFIX, NS, MAX_LIST_BYTES, RETRY_CODES, KEY_PATTERN, NoRedirect,
-    InterruptedDownload, request, retry, object_key, list_page, all_entries,
-    list_resets, inventory, coverage,
+    BUCKET, PREFIX, NS, MAX_LIST_BYTES, RETRY_CODES, REQUEST_TIMEOUT,
+    MAX_RETRY_DELAY, KEY_PATTERN, LISTED_METADATA, NoRedirect, InterruptedDownload,
+    request, retry_after_seconds, retry, object_key, listed_metadata, list_page,
+    all_entries, list_resets, batch_overlaps, inventory, coverage,
 )
 
 MAX_MANIFEST_BYTES = 256 * 1024
@@ -254,14 +258,31 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         lock.rmdir()
 
 
+def ledger_close_time(record):
+    """Return the XDR header's SCP close time in Unix seconds."""
+    arm = getattr(record, f"v{record.v}")
+    value = int.from_bytes(arm.ledger_header.header.scp_value.close_time.to_xdr_bytes(), "big")
+    if value > 253402300799:
+        raise ValueError("ledger close time exceeds supported UTC date range")
+    return value
+
+
+def extend_timestamp_bounds(bounds, value):
+    bounds[0] = value if bounds[0] is None else min(bounds[0], value)
+    bounds[1] = value if bounds[1] is None else max(bounds[1], value)
+
+
 def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
-          max_decoded_bytes=DEFAULT_DECODED_LIMIT):
+          max_decoded_bytes=DEFAULT_DECODED_LIMIT, include_timestamps=False):
     root = Path(root)
     if not root.is_dir():
         raise ValueError("archive directory does not exist")
     results = []
     by_reset = {}
     chains = {}
+    timestamp_bounds = [None, None]
+    if include_timestamps:
+        verify_ledger_sequences = True
     if verify_hash_chain:
         from ledger_chain import BatchChain, compare_batches
     for path in sorted(root.rglob("*.backref.json")):
@@ -287,13 +308,26 @@ def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
             verified = backref.verify(artifact, path)
             reset = verified["reset_date"]
             bounds = verified["ledger_range"]
-            if verify_hash_chain:
-                chain = BatchChain()
+            if verify_ledger_sequences or verify_hash_chain:
+                batch_times = [None, None]
+                chain = BatchChain() if verify_hash_chain else None
+
+                def inspect_ledger(record):
+                    if chain is not None:
+                        chain.add(record)
+                    if include_timestamps:
+                        extend_timestamp_bounds(batch_times, ledger_close_time(record))
+
                 verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes,
-                                 on_record=chain.add)
-                chains.setdefault(reset, []).append(chain)
-            elif verify_ledger_sequences:
-                verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes)
+                                 on_record=inspect_ledger if include_timestamps or verify_hash_chain else None)
+                if chain is not None:
+                    chains.setdefault(reset, []).append(chain)
+                if include_timestamps and batch_times[0] is not None:
+                    for value in batch_times:
+                        extend_timestamp_bounds(timestamp_bounds, value)
+            if include_timestamps:
+                row.update(first_close_time=batch_times[0], last_close_time=batch_times[1],
+                           source_uri=verified["source_uri"], size_bytes=verified["artifact_size_bytes"])
             by_reset.setdefault(reset, []).append((bounds["first"], bounds["last"]))
             row.update(status=("header-chain-match" if verify_hash_chain else
                                "sequence-match" if verify_ledger_sequences else "byte-match"),
@@ -314,6 +348,12 @@ def audit(root, *, verify_ledger_sequences=False, verify_hash_chain=False,
     report = {"scope": scope,
               "results": results, "resets": {date: coverage(ranges) for date, ranges in sorted(by_reset.items())},
               "failed": sum(row["status"] == "failed" for row in results)}
+    if include_timestamps:
+        report["ledger_timestamps"] = {
+            "schema": "stellar-testnet-archive-timestamps-v1",
+            "earliest_close_time": timestamp_bounds[0],
+            "latest_close_time": timestamp_bounds[1],
+        }
     if verify_hash_chain:
         report["scope"] = ("Byte, sequence, header hash, and within-batch chain checks; "
                            "cross-batch links reported separately. Gaps are unverified, "
@@ -357,6 +397,9 @@ def main():
     check.add_argument("--verify-hash-chain", action="store_true",
                        help="Verify header hashes and previous-ledger links within and across batches per reset")
     check.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
+    timestamps = sub.add_parser("timestamps", help="Generate public ledger close-time bounds")
+    timestamps.add_argument("archive", type=Path)
+    timestamps.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
     try:
         if args.command == "resets" and args.all:
@@ -369,6 +412,12 @@ def main():
             report = collect(args.reset, args.key, args.archive, args.max_bytes,
                              attempts=args.attempts, max_decoded_bytes=args.max_decoded_bytes,
                              expected_sha256=args.expected_sha256)
+        elif args.command == "timestamps":
+            report = audit(args.archive, include_timestamps=True,
+                           max_decoded_bytes=args.max_decoded_bytes)
+            if report["failed"]:
+                raise ValueError("archive audit failed; refusing to publish partial timestamp bounds")
+            report = report["ledger_timestamps"]
         else:
             report = audit(args.archive, verify_ledger_sequences=args.verify_sequences,
                            verify_hash_chain=args.verify_hash_chain,

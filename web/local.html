@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
   <title>Local archive tools · Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
@@ -15,15 +16,30 @@
       <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
       <nav class="site-nav" aria-label="Primary">
         <a href="index.html">Explore archive</a>
-        <a href="search.html">Search local indexes</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
         <a href="coverage.html">Ledger coverage</a>
         <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
         <a href="local.html" aria-current="page">Local tools</a>
       </nav>
       <span class="local"><i aria-hidden="true"></i> Local processing</span>
     </div>
   </header>
   <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
     <section class="intro">
       <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Local archive tools</h1>

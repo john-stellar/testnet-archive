@@ -5,6 +5,9 @@ The default transport reads the public Testnet bucket; callers can inject an
 opener or a page loader. Complete reports fail closed if any page fails.
 """
 
+import datetime as dt
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 import http.client
 import random
 import re
@@ -14,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import testnet_backref as backref
 
@@ -23,6 +26,8 @@ PREFIX = "v1.1/stellar/ledgers/testnet/"
 NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 MAX_LIST_BYTES = 8 * 1024 * 1024
 RETRY_CODES = {408, 429, 500, 502, 503, 504}
+REQUEST_TIMEOUT = 60
+MAX_RETRY_DELAY = 60
 KEY_PATTERN = re.compile(
     r"(?:(?P<partition>[A-Fa-f0-9]{8}--\d+-\d+)/)?"
     r"(?P<batch>[A-Fa-f0-9]{8})--(?P<first>\d+)(?:-(?P<last>\d+))?\.xdr\.zst(?:d)?\Z"
@@ -65,10 +70,28 @@ def request(url):
     # The public bucket is fixed; never follow redirects to another host.
     req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
                                                "User-Agent": "stellar-testnet-archive/1"})
-    return urllib.request.build_opener(NoRedirect()).open(req, timeout=60)
+    return urllib.request.build_opener(NoRedirect()).open(req, timeout=REQUEST_TIMEOUT)
 
 
-def retry(operation, attempts=3, sleep=time.sleep):
+def retry_after_seconds(value, now):
+    """Parse both HTTP Retry-After forms without shortening server delays."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if re.fullmatch(r"[0-9]+", value):
+        # Avoid converting an unbounded integer from an untrusted header.
+        digits = value.lstrip("0") or "0"
+        return int(digits) if len(digits) <= 2 else MAX_RETRY_DELAY + 1
+    try:
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is None:
+            return None
+        return max(0, when.timestamp() - now)
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def retry(operation, attempts=3, sleep=time.sleep, *, clock=time.time):
     if type(attempts) is not int or not 1 <= attempts <= 8:
         raise ValueError("attempts must be between 1 and 8")
     for attempt in range(attempts):
@@ -80,12 +103,17 @@ def retry(operation, attempts=3, sleep=time.sleep):
             exc.close()
             if not transient or attempt + 1 == attempts:
                 raise
-            delay = min(int(retry_after), 60) if retry_after.isascii() and retry_after.isdecimal() and len(retry_after) <= 4 else None
+            delay = retry_after_seconds(retry_after, clock())
+            # Fail visibly rather than hammering a rate-limited source or
+            # sleeping indefinitely when the server asks for a long delay.
+            if delay is not None and delay > MAX_RETRY_DELAY:
+                raise
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, ssl.SSLError) or attempt + 1 == attempts:
                 raise
             delay = None
-        except (TimeoutError, ConnectionError, http.client.IncompleteRead, InterruptedDownload):
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead,
+                http.client.RemoteDisconnected, InterruptedDownload):
             if attempt + 1 == attempts:
                 raise
             delay = None
@@ -94,6 +122,28 @@ def retry(operation, attempts=3, sleep=time.sleep):
 
 class InterruptedDownload(ValueError):
     """A short response can be retried from byte zero."""
+
+
+LISTED_METADATA = {
+    "etag": "ETag",
+    "last_modified": "LastModified",
+    "storage_class": "StorageClass",
+}
+
+
+def listed_metadata(entry):
+    """Validate optional opaque listing observations, including saved snapshots."""
+    result = {}
+    for field in LISTED_METADATA:
+        if field not in entry:
+            continue
+        value = entry[field]
+        if (not isinstance(value, str) or not 1 <= len(value) <= 1024
+                or not value.isascii() or not value.isprintable()
+                or value.strip() != value):
+            raise ValueError(f"invalid listed object metadata: {field}")
+        result[field] = value
+    return result
 
 
 def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sleep=time.sleep):
@@ -112,7 +162,22 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
 
     def load():
         with opener(BUCKET + "/?" + urllib.parse.urlencode(params)) as response:
-            return response.read(MAX_LIST_BYTES + 1)
+            headers = getattr(response, "headers", {})
+            if getattr(response, "status", 200) != 200 or headers.get("Content-Range"):
+                raise ValueError("expected a complete HTTP 200 listing")
+            if headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("unexpected listing content encoding")
+            length = headers.get("Content-Length")
+            if length is not None:
+                if not re.fullmatch(r"[0-9]{1,20}", length) or not 0 < int(length) <= MAX_LIST_BYTES:
+                    raise ValueError("invalid listing Content-Length")
+                length = int(length)
+            body = response.read(MAX_LIST_BYTES + 1)
+            if length is not None and len(body) != length:
+                if len(body) < length:
+                    raise InterruptedDownload("incomplete listing response")
+                raise ValueError("listing exceeds declared Content-Length")
+            return body
 
     raw = retry(load, attempts, sleep)
     if len(raw) > MAX_LIST_BYTES:
@@ -142,14 +207,26 @@ def list_page(reset=None, token=None, limit=100, opener=request, attempts=3, sle
                 continue
             relative = value[len(prefix):]
             try:
-                _, first, last = object_key(reset, relative)
+                source_key, first, last = object_key(reset, relative)
             except ValueError:
                 continue
             size = element.findtext(NS + "Size", "")
             if not re.fullmatch(r"[0-9]{1,20}", size) or int(size) <= 0:
                 raise ValueError("invalid listed object size")
-            entries.append({"key": relative, "first": first, "last": last,
-                            "size_bytes": int(size)})
+            # Both supported Galexie suffixes denote Zstandard; the listing
+            # describes the object, not the actual contents of its frame.
+            metadata = {}
+            for field, tag in LISTED_METADATA.items():
+                values = element.findall(NS + tag)
+                if len(values) > 1:
+                    raise ValueError(f"duplicate listed object metadata: {field}")
+                if values:
+                    metadata[field] = values[0].text
+            entries.append({"key": relative, "source_key": source_key,
+                            "first": first, "last": last, "size_bytes": int(size),
+                            "compression": "zstd",
+                            "compression_suffix": Path(relative).suffix,
+                            **listed_metadata(metadata)})
     next_token = root.findtext(NS + "NextContinuationToken") or None
     truncated = root.findtext(NS + "IsTruncated")
     if truncated == "true" and not next_token:
@@ -219,6 +296,47 @@ def list_resets(limit=1000, opener=request, attempts=3, sleep=time.sleep):
     ), "next_token": None}
 
 
+def batch_overlaps(entries):
+    """Summarize duplicate declared coverage for distinct keys in one reset.
+
+    Sweep inclusive interval boundaries rather than individual ledger numbers.
+    Track the farthest-reaching earlier batch to identify every affected key
+    without enumerating potentially quadratic numbers of overlapping pairs.
+    """
+    events = {}
+    affected = set()
+    farthest = None
+    for entry in sorted(entries, key=lambda row: (row["first"], row["last"], row["key"])):
+        first, last, key = entry["first"], entry["last"], entry["key"]
+        backref.validate_bounds(first, last)
+        events[first] = events.get(first, 0) + 1
+        events[last + 1] = events.get(last + 1, 0) - 1
+        if farthest is not None and first <= farthest["last"]:
+            affected.update((key, farthest["key"]))
+        if farthest is None or last > farthest["last"]:
+            farthest = entry
+
+    depth = 0
+    previous = None
+    overlaps = []
+    for point, delta in sorted(events.items()):
+        if not delta:
+            continue
+        if depth >= 2:
+            overlaps.append({"first": previous, "last": point - 1, "batch_count": depth})
+        depth += delta
+        previous = point
+
+    return {
+        "overlapping_batch_keys": sorted(affected),
+        "overlapping_batch_count": len(affected),
+        "overlap_ranges": overlaps,
+        "duplicate_ledger_count": sum(row["last"] - row["first"] + 1 for row in overlaps),
+        "redundant_ledger_occurrences": sum(
+            (row["last"] - row["first"] + 1) * (row["batch_count"] - 1) for row in overlaps),
+    }
+
+
 def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.sleep):
     """Inventory public batch keys, without downloading or decoding payloads."""
     options = dict(limit=limit, opener=opener, attempts=attempts, sleep=sleep)
@@ -239,6 +357,7 @@ def inventory(reset=None, *, limit=1000, opener=request, attempts=3, sleep=time.
             "batch_count": len(entries),
             "size_bytes": sum(entry["size_bytes"] for entry in entries),
             **summary,
+            **batch_overlaps(entries),
             "first_available_ledger": first,
             "last_available_ledger": last,
             "leading_gap": [2, first - 1] if first is not None and first > 2 else None,
@@ -314,34 +433,169 @@ def discover_gaps(reset=None, *, expected_last=None, page_size=1000, attempts=3,
     }
 
 
-def estimate(page_reader=list_page, *, attempts=3):
+def validate_selection(reset, first, last):
+    if reset is not None:
+        if not isinstance(reset, str) or date.fromisoformat(reset).isoformat() != reset:
+            raise ValueError("reset date must be YYYY-MM-DD")
+    if first is None and last is None:
+        return
+    if reset is None:
+        raise ValueError("a ledger range requires a reset date")
+    if (type(first) is not int or type(last) is not int
+            or not 2 <= first <= last <= 2**32 - 1):
+        raise ValueError("range must specify both inclusive ledger bounds (2–4294967295)")
+
+
+def selected_missing_ranges(first, last, ranges):
+    """Find uncovered intervals without iterating through individual ledgers."""
+    cursor = first
+    gaps = []
+    for low, high in sorted(ranges):
+        if low > cursor:
+            gaps.append([cursor, low - 1])
+        cursor = max(cursor, high + 1)
+    if cursor <= last:
+        gaps.append([cursor, last])
+    return gaps
+
+
+def sample_strata(batches, count):
+    """Partition by ledger order, then choose the median compressed size in each."""
+    ordered = sorted(batches, key=lambda row: (row["first"], row["last"], row["key"]))
+    count = min(count, len(ordered))
+    for index in range(count):
+        group = ordered[index * len(ordered) // count:(index + 1) * len(ordered) // count]
+        by_size = sorted(group, key=lambda row: (row["size_bytes"], row["key"]))
+        yield group, by_size[len(by_size) // 2]
+
+
+def scaled_bytes(total, measured, sampled):
+    # Integer ceiling preserves precision even for very large archives.
+    return (total * measured + sampled - 1) // sampled
+
+
+def sample_estimate(reset, batches, sample_reader, count, attempts):
+    samples = []
+    for group, batch in sample_strata(batches, count):
+        observed = sample_reader(reset, batch, attempts=attempts)
+        compressed = batch["size_bytes"]
+        if observed["compressed_bytes"] != compressed:
+            raise ValueError("sample compressed size differs from listing")
+        for field in ("decoded_bytes", "database_bytes"):
+            if type(observed[field]) is not int or observed[field] <= 0:
+                raise ValueError("invalid measured sample size: " + field)
+        for field in ("transaction_count", "event_count"):
+            if type(observed.get(field)) is not int or observed[field] < 0:
+                raise ValueError("invalid measured sample count: " + field)
+        population = sum(row["size_bytes"] for row in group)
+        samples.append({
+            **observed, "key": batch["key"], "first": batch["first"], "last": batch["last"],
+            "stratum_objects": len(group), "stratum_compressed_bytes": population,
+            "estimated_decoded_bytes": scaled_bytes(population, observed["decoded_bytes"], compressed),
+            "estimated_database_bytes": scaled_bytes(population, observed["database_bytes"], compressed),
+            "estimated_transaction_count": scaled_bytes(population, observed["transaction_count"], compressed),
+            "estimated_event_count": scaled_bytes(population, observed["event_count"], compressed),
+        })
+    return {
+        "samples": samples,
+        "estimated_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in samples),
+        "estimated_database_bytes": sum(row["estimated_database_bytes"] for row in samples),
+        "estimated_transaction_count": sum(row["estimated_transaction_count"] for row in samples),
+        "estimated_event_count": sum(row["estimated_event_count"] for row in samples),
+    }
+
+
+def estimate(page_reader=list_page, *, attempts=3, reset=None, first=None, last=None,
+             sample_reader=None, samples_per_reset=3, retained=None):
+    if type(samples_per_reset) is not int or not 1 <= samples_per_reset <= 100:
+        raise ValueError("samples per reset must be between 1 and 100")
+    validate_selection(reset, first, last)
     started = datetime.now(timezone.utc).isoformat()
     resets = []
-    for row in iter_entries(page_loader=page_reader, attempts=attempts):
-        reset = row["reset_date"]
-        count = total = 0
-        for batch in iter_entries(reset, page_loader=page_reader, attempts=attempts):
+    dates = [row["reset_date"] for row in iter_entries(page_loader=page_reader, attempts=attempts)]
+    if reset is not None and reset not in dates:
+        raise ValueError("reset date was not found in the public listing")
+    selected = dates if reset is None else [reset]
+    for reset_date in selected:
+        count = total = retained_count = retained_bytes = 0
+        ranges = []
+        batches = []
+        for batch in iter_entries(reset_date, page_loader=page_reader, attempts=attempts):
             size = batch["size_bytes"]
             if type(size) is not int or size <= 0:
                 raise ValueError("invalid listed object size")
+            if first is not None:
+                low, high = batch.get("first"), batch.get("last")
+                if (type(low) is not int or type(high) is not int
+                        or not 2 <= low <= high <= 2**32 - 1):
+                    raise ValueError("invalid listed ledger bounds")
+                if high < first or low > last:
+                    continue
+                ranges.append((max(low, first), min(high, last)))
             total += size
             count += 1
-        resets.append({"reset_date": reset, "object_count": count,
-                       "compressed_bytes": total})
-    return {
+            if retained is not None and (reset_date, "v1.1/stellar/ledgers/testnet/"
+                    + reset_date + "/" + batch["key"], batch.get("first"),
+                    batch.get("last"), size) in retained:
+                retained_count += 1
+                retained_bytes += size
+            if sample_reader is not None:
+                batches.append(batch)
+        result = {"reset_date": reset_date, "object_count": count,
+                  "compressed_bytes": total}
+        if retained is not None:
+            result.update(retained_object_count=retained_count,
+                          retained_compressed_bytes=retained_bytes,
+                          incremental_object_count=count - retained_count,
+                          incremental_compressed_bytes=total - retained_bytes)
+        if first is not None:
+            gaps = selected_missing_ranges(first, last, ranges)
+            result.update(requested_range={"first": first, "last": last},
+                          missing_ranges=gaps,
+                          listed_ledger_count=last - first + 1 -
+                          sum(high - low + 1 for low, high in gaps))
+        if sample_reader is not None:
+            result.update(sample_estimate(reset_date, batches, sample_reader, samples_per_reset, attempts))
+        resets.append(result)
+    report = {
         "started_at_utc": started,
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
         "resets": sorted(resets, key=lambda row: row["reset_date"]),
         "total_objects": sum(row["object_count"] for row in resets),
         "total_compressed_bytes": sum(row["compressed_bytes"] for row in resets),
         "scope": "Listed compressed Galexie batch objects only; excludes missing history, "
-                 "manifests, filesystem overhead, and decoded data. Not an atomic snapshot.",
+                 "manifests, filesystem overhead, and decoded data. Not an atomic snapshot."
+                 + (" Selected ranges count full intersecting objects, not prorated bytes."
+                    if first is not None else ""),
     }
+    if retained is not None:
+        report.update({
+            "retention_status": "snapshot",
+            "retained_object_count": sum(row["retained_object_count"] for row in resets),
+            "retained_compressed_bytes": sum(row["retained_compressed_bytes"] for row in resets),
+            "incremental_object_count": sum(row["incremental_object_count"] for row in resets),
+            "incremental_compressed_bytes": sum(row["incremental_compressed_bytes"] for row in resets),
+            "incremental_scope": "Exact destination snapshot matches only; unmatched objects count in full. "
+                                 "Not a live destination or upstream digest check. Sampled database and "
+                                 "processing estimates remain gross; retention does not prove database import.",
+        })
+    if sample_reader is not None:
+        report.update({
+            "estimated_total_decoded_bytes": sum(row["estimated_decoded_bytes"] for row in resets),
+            "estimated_total_database_bytes": sum(row["estimated_database_bytes"] for row in resets),
+            "estimated_total_transaction_count": sum(row["estimated_transaction_count"] for row in resets),
+            "estimated_total_event_count": sum(row["estimated_event_count"] for row in resets),
+            "count_scope": "Processed transactions (including failures) and recorded non-diagnostic events in transaction metadata. Full intersecting objects; overlaps counted again. No reconstruction of absent historical events.",
+            "sample_method": "Equal object-count chronological strata per reset; median compressed-size object per stratum; scale measured bytes and counts by stratum compressed bytes.",
+            "database_model": "SQLite raw ledger XDR, reset-qualified ledger primary key, and indexed transaction hashes. Independent sample databases include page and schema overhead.",
+            "sample_scope": "Estimates cover listed objects only, including overlaps; no missing history, additional indexes, staging, WAL, replicas, or growth. Not statistical confidence bounds.",
+        })
+    return report
 
 
 def snapshot_index(snapshot):
     """Validate the snapshot and index by reset and exact relative object key."""
-    if (not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1
+    if (not isinstance(snapshot, dict) or snapshot.get("schema_version") not in (1, 2)
             or snapshot.get("source") != SOURCE
             or not isinstance(snapshot.get("resets"), dict)):
         raise ValueError("invalid discovery snapshot")
@@ -365,29 +619,99 @@ def snapshot_index(snapshot):
             if identity in result:
                 raise ValueError("duplicate snapshot batch")
             result[identity] = dict(reset_date=reset, key=key, first=first,
-                                    last=last, size_bytes=size)
+                                    last=last, size_bytes=size,
+                                    **listed_metadata(entry))
     return result
 
 
-def discover(previous=None, *, inventory_loader=inventory, **options):
+def utc_timestamp(value):
+    if not isinstance(value, str):
+        raise ValueError("invalid observation timestamp")
+    timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if timestamp.utcoffset() != dt.timedelta(0):
+        raise ValueError("observation timestamp must be UTC")
+    return timestamp
+
+
+def observation_history(previous, old):
+    """Read existing history; never invent timestamps for v1 snapshots."""
+    if previous is None or previous["schema_version"] == 1:
+        return {identity: {"first_observed_at_utc": None, "last_observed_at_utc": None}
+                for identity in old}, None
+    scan_time = utc_timestamp(previous.get("observed_at_utc"))
+    groups = previous.get("observations")
+    if not isinstance(groups, dict):
+        raise ValueError("invalid observation history")
+    history = {}
+    for reset, objects in groups.items():
+        backref.validate_reset_date(reset)
+        if not isinstance(objects, dict):
+            raise ValueError("invalid observation objects")
+        for key, record in objects.items():
+            object_key(reset, key)
+            if not isinstance(record, dict) or set(record) != {
+                    "first_observed_at_utc", "last_observed_at_utc"}:
+                raise ValueError("invalid observation record")
+            first, last = record["first_observed_at_utc"], record["last_observed_at_utc"]
+            if first is None and last is None:
+                if (reset, key) in old:
+                    raise ValueError("visible object lacks observation timestamps")
+            else:
+                first_time, last_time = utc_timestamp(first), utc_timestamp(last)
+                if not first_time <= last_time <= scan_time:
+                    raise ValueError("invalid observation chronology")
+                if (reset, key) in old and last_time != scan_time:
+                    raise ValueError("visible object lacks latest observation")
+            history[(reset, key)] = dict(record)
+    if not old.keys() <= history.keys():
+        raise ValueError("snapshot missing observation history")
+    return history, scan_time
+
+
+def changed_fields(previous, current):
+    """Compare only fields observed on both sides; absent metadata is unknown."""
+    return [field for field in ("size_bytes", *LISTED_METADATA)
+            if field in previous and field in current and previous[field] != current[field]]
+
+
+def discover(previous=None, *, inventory_loader=inventory, clock=lambda: dt.datetime.now(dt.timezone.utc), **options):
     """Scan every reset and page; never infer publication from ledger numbers."""
     old = snapshot_index(previous) if previous is not None else {}
+    history, prior_time = observation_history(previous, old)
     report = inventory_loader(**options)
     snapshot = {
-        "schema_version": 1,
+        "schema_version": 2,
         "source": SOURCE,
         "resets": {date: row["batches"] for date, row in report["resets"].items()},
     }
     current = snapshot_index(snapshot)
+    # A single completion timestamp labels a successful full scan, not the
+    # publication or ledger-close time of any individual object.
+    observed = clock()
+    if not isinstance(observed, dt.datetime) or observed.utcoffset() != dt.timedelta(0):
+        raise ValueError("observation clock must return UTC datetime")
+    if prior_time is not None and observed < prior_time:
+        raise ValueError("observation clock precedes previous scan")
+    stamp = observed.isoformat()
+    for identity in current:
+        first = history.get(identity, {}).get("first_observed_at_utc") or stamp
+        history[identity] = {"first_observed_at_utc": first, "last_observed_at_utc": stamp}
+    snapshot["observed_at_utc"] = stamp
+    snapshot["observations"] = {}
+    for (reset, key), record in sorted(history.items()):
+        snapshot["observations"].setdefault(reset, {})[key] = record
+    changes = []
+    for key in sorted(old.keys() & current.keys()):
+        fields = changed_fields(old[key], current[key])
+        if fields:
+            changes.append({"previous": old[key], "current": current[key],
+                            "changed_fields": fields})
     return {
         "scope": "Public listing observations only; not downloaded or verified.",
         "initial_scan": previous is None,
         "new_batches": [current[key] for key in sorted(current.keys() - old.keys())],
         "missing_batches": [old[key] for key in sorted(old.keys() - current.keys())],
-        "changed_batches": [
-            {"previous": old[key], "current": current[key]}
-            for key in sorted(old.keys() & current.keys()) if old[key] != current[key]
-        ],
+        "changed_batches": changes,
         "snapshot": snapshot,
     }
 

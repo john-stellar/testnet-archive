@@ -4,6 +4,31 @@ export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const hashPattern = /^[0-9a-f]{64}$/i;
 const maxLedger = 4294967295;
+const base32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function validAddress(value) {
+  if (!/^[GC][A-Z2-7]{55}$/.test(value)) return false;
+  const bytes = [];
+  let bits = 0, buffer = 0;
+  for (const char of value) {
+    buffer = (buffer << 5) | base32.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 255);
+    }
+  }
+  if (bytes[0] !== (value[0] === "G" ? 48 : 16)) return false;
+  // StrKey CRC-16/XMODEM is stored little-endian.
+  let crc = 0;
+  for (const byte of bytes.slice(0, 33)) {
+    crc ^= byte << 8;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff;
+    }
+  }
+  return bytes[33] === (crc & 255) && bytes[34] === (crc >> 8);
+}
 
 export function parseQuery(value) {
   const query = value.trim();
@@ -12,7 +37,8 @@ export function parseQuery(value) {
     const sequence = Number(query);
     if (Number.isInteger(sequence) && sequence >= 2 && sequence <= maxLedger) return {sequence};
   }
-  throw new Error("Enter a ledger sequence from 2 to 4294967295 or a 64-character hexadecimal transaction hash.");
+  if (validAddress(query)) return {address: query};
+  throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G or C address.");
 }
 
 export function validateIndex(index) {
@@ -29,6 +55,15 @@ export function validateIndex(index) {
         !Array.isArray(ledger.transaction_hashes) ||
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
+    }
+    for (const field of ["account_addresses", "contract_addresses"]) {
+      const addresses = ledger[field];
+      const prefix = field === "account_addresses" ? "G" : "C";
+      if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||
+          addresses.some(address => typeof address !== "string" ||
+            !address.startsWith(prefix) || !validAddress(address)))) {
+        throw new Error("Invalid address in search index.");
+      }
     }
     previous = ledger.sequence;
   }
@@ -47,11 +82,14 @@ export function searchIndexes(indexes, query) {
   const matches = [];
   for (const index of indexes) {
     for (const ledger of index.ledgers) {
+      const addresses = parsed.address?.startsWith("G") ? ledger.account_addresses : ledger.contract_addresses;
       if (parsed.sequence === ledger.sequence ||
-          (parsed.hash && ledger.transaction_hashes.some(hash => hash.toLowerCase() === parsed.hash))) {
+          (parsed.hash && ledger.transaction_hashes.some(hash => hash.toLowerCase() === parsed.hash)) ||
+          (parsed.address && addresses?.includes(parsed.address))) {
         matches.push({
           reset: index.reset_date, sequence: ledger.sequence,
-          hash: parsed.hash || "", transactions: ledger.transaction_hashes.length,
+          hash: parsed.hash || "", ...(parsed.address ? {address: parsed.address} : {}),
+          transactions: ledger.transaction_hashes.length,
           source: index.source_uri, digest: index.artifact_sha256,
           verification: "Not checked — index only"
         });

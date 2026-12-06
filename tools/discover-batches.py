@@ -2,6 +2,7 @@
 """Find newly listed public Testnet batches relative to a complete prior scan."""
 
 import argparse
+import datetime as dt
 import http.client
 import json
 import sys
@@ -11,12 +12,14 @@ from pathlib import Path
 import testnet_archive as archive
 import testnet_backref as backref
 
-from datalake_discovery import SOURCE, snapshot_index as index, discover as discover_batches
+from datalake_discovery import (
+    SOURCE, snapshot_index as index, utc_timestamp, observation_history,
+    changed_fields, discover as discover_batches,
+)
 
 
-def discover(previous=None, **options):
-    """Retain the CLI's inventory injection point for existing callers."""
-    return discover_batches(previous, inventory_loader=archive.inventory, **options)
+def discover(previous=None, *, clock=lambda: dt.datetime.now(dt.timezone.utc), **options):
+    return discover_batches(previous, inventory_loader=archive.inventory, clock=clock, **options)
 
 
 def main():

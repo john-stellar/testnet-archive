@@ -8,6 +8,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from object_storage import LocalObjectStorage, copy_objects
+
 # Reuse the existing verifier and its reset-specific path rules.
 spec = importlib.util.spec_from_file_location(
     "archive_pins", Path(__file__).with_name("archive-pins.py"))
@@ -33,13 +35,10 @@ def replicate(source, destination, catalog, expected_sha256):
     # Exclusive creation: never merge into or overwrite an existing archive.
     destination.mkdir(mode=0o700)
     try:
-        for reset, key in sorted(entries):
-            for relative in pins.backup_paths(reset, key):
-                origin = pins.checked_file(source, relative)
-                target = destination / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with origin.open("rb") as incoming, target.open("xb") as outgoing:
-                    shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+        keys = (relative.as_posix()
+                for reset, key in sorted(entries)
+                for relative in pins.backup_paths(reset, key))
+        copy_objects(LocalObjectStorage(source), LocalObjectStorage(destination), keys)
         report = pins.verify_catalog(destination, catalog, expected_sha256)
         if report["failed"]:
             raise ValueError("destination failed independent pin verification")

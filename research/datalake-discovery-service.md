@@ -22,10 +22,11 @@ changes = discover()  # Pass changes["snapshot"] on the next complete scan.
   or backend callers can inject a transport with `opener`, or inject a
   `page_loader` into the pagination and gap helpers; `estimate` accepts a
   page reader, and `discover` accepts an inventory loader.
-- Calls return data, not console output. They do not persist state, download
-  ledger payloads, claim complete reset coverage, or verify consensus.
+- Calls return data, not console output. By default they do not persist state, download
+  ledger payloads, claim complete reset coverage, or verify consensus. An explicitly
+  injected sample reader may measure verified samples for storage estimates.
   Listing errors propagate to the caller; an empty result is not an error.
 - Existing `testnet_archive.py` imports and CLI commands, as well as
   `testnet-gaps.py`, `estimate-storage.py`, and `discover-batches.py`, retain
-  their original interfaces and JSON report formats. No server framework or
+  their existing interfaces and current JSON report formats. No server framework or
   HTTP endpoint is introduced by this refactor.
