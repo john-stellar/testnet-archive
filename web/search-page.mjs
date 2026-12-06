@@ -3,6 +3,7 @@ import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, MAX
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
+import {transactionPage} from "./transaction-listing.mjs";
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -13,9 +14,11 @@ const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
 const browse = document.getElementById("browse-ledgers");
-const pagination = document.getElementById("ledger-pagination");
-const previous = document.getElementById("previous-ledgers");
-const next = document.getElementById("next-ledgers");
+const transactionListing = form.hasAttribute("data-transaction-listing");
+const listingKind = transactionListing ? "transaction" : "ledger";
+const pagination = document.getElementById(listingKind + "-pagination");
+const previous = document.getElementById("previous-" + listingKind + "s");
+const next = document.getElementById("next-" + listingKind + "s");
 const heading = output.querySelector("h2");
 const pageSize = 50;
 let cursors = [], continuation = null, pageNumber = 0;
@@ -25,7 +28,7 @@ const navigator = createRecordNavigator(output, () => indexes);
 function clear() {
   output.hidden = true;
   if (pagination) pagination.hidden = true;
-  heading.textContent = "Matching ledger records";
+  heading.textContent = transactionListing ? "Transaction observations" : "Matching ledger records";
   cursors = [];
   continuation = null;
   pageNumber = 0;
@@ -65,11 +68,14 @@ function renderMatches(matches) {
   output.hidden = !matches.length;
 }
 
-function renderLedgerPage() {
+function renderListingPage() {
   navigator.clear();
-  const page = ledgerPage(indexes, cursors[pageNumber], pageSize);
+  const scopedIndexes = transactionListing ? indexesForReset(indexes, reset.value) : indexes;
+  const page = transactionListing
+    ? transactionPage(scopedIndexes, query.value.trim(), cursors[pageNumber], pageSize)
+    : ledgerPage(scopedIndexes, cursors[pageNumber], pageSize);
   continuation = page.nextCursor;
-  heading.textContent = "Historical ledger observations";
+  heading.textContent = transactionListing ? "Transaction observations" : "Historical ledger observations";
   renderMatches(page.rows);
   pagination.hidden = !page.rows.length;
   previous.disabled = pageNumber === 0;
@@ -77,15 +83,17 @@ function renderLedgerPage() {
   const start = pageNumber * pageSize + 1;
   status.textContent = page.rows.length
     ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1)
-      + " from " + indexes.length + " selected index(es)." + (next.disabled ? " End of selected history." : "")
-    : "No ledger observations in the selected indexes.";
+      + " from " + scopedIndexes.length + " selected index(es)." + (next.disabled ? " End of selected history." : "")
+    : transactionListing
+      ? "No transaction observations in the selected indexes for this search. Other archived batches may contain matches."
+      : "No ledger observations in the selected indexes.";
 }
 
 function movePage(direction) {
   if (pagination.hidden || (direction > 0 ? continuation === null : pageNumber === 0)) return;
   if (direction > 0) cursors[++pageNumber] = continuation;
   else pageNumber--;
-  renderLedgerPage();
+  renderListingPage();
   // A button may become disabled on the new page; retain a useful focus target.
   heading.tabIndex = -1;
   heading.focus();
@@ -96,7 +104,7 @@ next?.addEventListener("click", () => movePage(1));
 browse?.addEventListener("click", () => loadResults(true));
 form.addEventListener("submit", event => {
   event.preventDefault();
-  loadResults(false);
+  loadResults(transactionListing);
 });
 
 async function loadResults(listing) {
@@ -122,7 +130,7 @@ async function loadResults(listing) {
     }
     if (listing) {
       cursors = [null];
-      renderLedgerPage();
+      renderListingPage();
       return;
     }
     const scope = reset?.value || "";
