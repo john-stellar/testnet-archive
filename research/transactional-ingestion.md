@@ -41,6 +41,28 @@ not assert consensus authenticity or independent digest pinning. The
 PostgreSQL CI service exercises real commits, rollback, overlap, and retries
 using synthetic XDR in an isolated database.
 
+## Publish committed batch coverage
+
+Use the same database connection configuration to export the public coverage
+snapshot from completed ingestion transactions:
+
+```sh
+python tools/publish-coverage.py --committed-database
+```
+
+This read-only snapshot uses the reset-qualified `ingested_batches` ranges,
+which are committed atomically with their decoded ledger records. A separate
+reader cannot see a partially inserted batch, and the publisher rejects
+connections already in a transaction to avoid exposing their uncommitted
+writes. Failed transactions leave the previously published coverage unchanged.
+Adjacent and overlapping committed ranges are merged per reset; gaps remain
+uncovered. The JSON shape is the same as the existing file-audit mode, which
+continues to report verified local artifacts rather than database imports.
+Use the committed-database mode for imported coverage; it does not publish
+normalized explorer records or claim independent consensus verification.
+The command emits a snapshot to stdout only after its read transaction succeeds;
+deploy it using the existing snapshot hosting mechanism.
+
 ## Imported archive statistics
 
 Each newly ingested ledger stores its transaction, submitted operation, and
