@@ -25,6 +25,8 @@ SCHEMA = (
         close_meta BYTEA NOT NULL,
         PRIMARY KEY (reset_date, sequence)
     )""",
+    """CREATE INDEX IF NOT EXISTS ingested_batches_reset_range_idx
+        ON ingested_batches (reset_date, first_ledger, last_ledger)""",
 )
 
 

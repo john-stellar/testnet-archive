@@ -62,6 +62,31 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_reset_and_ledger_indexes_on_existing_database(self):
+        # Reinitializing an older installation adds the batch index without
+        # dropping records; the exact ledger lookup uses its existing PK.
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
+        with self.db.transaction():
+            self.db.execute("DROP INDEX ingested_batches_reset_range_idx")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.db.execute("SET LOCAL enable_seqscan = off")
+            for query, name in (
+                ("SELECT close_meta FROM ingested_ledgers "
+                 "WHERE reset_date = DATE '2025-06-18' AND sequence = 3",
+                 "ingested_ledgers_pkey"),
+                ("SELECT source_key FROM ingested_batches "
+                 "WHERE reset_date = DATE '2025-06-18' "
+                 "AND first_ledger <= 3 AND last_ledger >= 3",
+                 "ingested_batches_reset_range_idx"),
+            ):
+                plan = self.db.execute("EXPLAIN " + query).fetchall()
+                self.assertIn(name, "\n".join(row[0] for row in plan))
+                self.assertEqual(len(self.db.execute(query).fetchall()), 1)
+        self.assertEqual(self.counts(), (2, 4))
+
     def test_transaction_and_operation_order_round_trip(self):
         from ledger_order import read_ordered_transactions
         from test_ledger_order import ordered_fixture
