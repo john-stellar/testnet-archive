@@ -44,6 +44,19 @@ class S3ObjectStorageTest(unittest.TestCase):
             self.assertEqual(stream.read(), b"bc")
         self.assertTrue(raw.closed)
 
+    def test_version_identifiers_are_not_etags(self):
+        self.stub.add_response("head_object", {"ContentLength": 3, "VersionId": "version-a"},
+                               self.params)
+        self.assertEqual(self.store.head(self.key), ObjectInfo(self.key, 3, "version-a"))
+        self.stub.add_response("put_object", {"VersionId": "version-b", "ETag": '"opaque"',
+                                              "ServerSideEncryption": "AES256"},
+                               {**self.params, "Body": ANY, "ContentLength": 3,
+                                "IfNoneMatch": "*", "ServerSideEncryption": "AES256"})
+        self.stub.add_response("get_object", {"Body": StreamingBody(io.BytesIO(b"abc"), 3)},
+                               self.params)
+        self.assertEqual(self.store.put(self.key, io.BytesIO(b"abc")),
+                         ObjectInfo(self.key, 3, "version-b"))
+
     def test_truncated_download_is_not_a_successful_copy(self):
         self.stub.add_response("get_object", {"Body": StreamingBody(io.BytesIO(b"abc"), 4)},
                                self.params)

@@ -115,10 +115,12 @@ class S3ObjectStorage:
         return self.prefix + validate_key(key)
 
     @staticmethod
-    def _info(key, size):
+    def _info(key, size, version_id=None):
         if type(size) is not int or size < 0:
             raise ValueError("Invalid S3 object size")
-        return ObjectInfo(key, size)
+        if version_id is not None and (not isinstance(version_id, str) or not version_id):
+            raise ValueError("Invalid S3 object version identifier")
+        return ObjectInfo(key, size, version_id)
 
     @contextmanager
     def _read_errors(self, key):
@@ -134,7 +136,7 @@ class S3ObjectStorage:
         remote_key = self._remote_key(key)
         with self._read_errors(key):
             result = self.client.head_object(Bucket=self.bucket, Key=remote_key)
-        return self._info(key, result["ContentLength"])
+        return self._info(key, result["ContentLength"], result.get("VersionId"))
 
     def open(self, key):
         remote_key = self._remote_key(key)
@@ -181,7 +183,7 @@ class S3ObjectStorage:
         # be opaque, encrypted, or multipart identifiers, not content hashes.
         # Failure after PUT is ambiguous: never delete or overwrite the key.
         self._verify_upload(key, size, digest.digest())
-        return ObjectInfo(key, size)
+        return self._info(key, size, result.get("VersionId"))
 
     def _verify_upload(self, key, expected_size, expected_digest):
         digest = hashlib.sha256()
