@@ -41,6 +41,17 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
   };
 }
 
+// A missing neighbor is a statement about selected indexes, not the archive.
+export function missingAdjacentLedgerMessage(sequence, direction) {
+  const previous = direction === "previous";
+  const label = previous ? "Previous ledger" : "Next ledger";
+  if ((previous && sequence === 2) || (!previous && sequence === MAX_LEDGER)) {
+    return label + ": outside the supported ledger sequence range.";
+  }
+  return label + " " + (sequence + (previous ? -1 : 1)) +
+    ": missing from the selected indexes for this reset.";
+}
+
 export function ledgerCommitmentDetails(observation) {
   const unavailable = "Unavailable in this index — regenerate from XDR";
   return [
@@ -106,7 +117,9 @@ export function createRecordNavigator(output, getIndexes) {
         detail.href = ledgerDetailHref(reset, sequence);
         actions.append(detail);
         if (record.previous !== null) actions.append(recordButton(reset, record.previous, null, "Previous ledger " + record.previous));
+        else actions.append(element("span", missingAdjacentLedgerMessage(sequence, "previous")));
         if (record.next !== null) actions.append(recordButton(reset, record.next, null, "Next ledger " + record.next));
+        else actions.append(element("span", missingAdjacentLedgerMessage(sequence, "next")));
       }
     }
     panel.replaceChildren(heading, notice, actions);

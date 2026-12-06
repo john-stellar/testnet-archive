@@ -225,6 +225,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     await page.locator("#search-rows tr").first().getByRole("button", {name:"3 in reset 2025-06-18"}).click();
     const detailLink = page.getByRole("link", {name:"Open ledger detail page"});
     assert.equal(await detailLink.getAttribute("href"), "ledger.html#reset=2025-06-18&ledger=3");
+    assert.equal(await page.getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
     await Promise.all([
       page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
       detailLink.click()
@@ -242,14 +243,19 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.match(await observations.textContent(), new RegExp(hash));
     assert.doesNotMatch(await observations.textContent(), /other-reset/);
     assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
+    assert.equal(await page.locator("#ledger-adjacent").getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByRole("link", {name:"Previous ledger 2"}).click();
     await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 2"));
     assert.equal(await observations.locator("section").count(), 1);
     assert.match(await observations.textContent(), /No transactions/);
+    assert.equal(await page.locator("#ledger-adjacent").getByText("Previous ledger: outside the supported ledger sequence range.", {exact:true}).isVisible(), true);
+    assert.equal(await page.locator("#ledger-adjacent").getByText(/missing from the selected indexes/).count(), 0);
     await page.getByRole("link", {name:"Next ledger 3"}).click();
     await page.waitForFunction(() => document.querySelector("#ledger-observations").children.length === 2);
     await input.setInputFiles(files[2]);
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    assert.equal(await page.locator("#ledger-adjacent").locator("span").count(), 0);
     await load.click();
     await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
