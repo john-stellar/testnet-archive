@@ -436,3 +436,57 @@ class LedgerHeaderMigrationTest(PostgresMigrationFixture):
                 self.insert_header(**({"sequence": 4, "raw": b"other"} | values))
         self.assertEqual(self.connection.execute(
             "SELECT count(*) FROM archive_ledger_headers").fetchone(), (1,))
+
+    def test_administrator_audit_schema(self):
+        import psycopg
+
+        # LedgerHeaderMigrationTest.setUp already installed the repository migrations.
+        self.assertEqual(migrate(self.connection), [])
+        execute = self.connection.execute
+        request = uuid4()
+        denied_request = uuid4()
+
+        def record(event, principal=None, status=None, reason=None,
+                   method="POST", route="/admin/imports", request_id=request):
+            return execute(
+                "INSERT INTO administrator_audit "
+                "(request_id, principal, method, route, event, status, reason) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id, observed_at_utc",
+                (request_id, principal, method, route, event, status, reason)
+            ).fetchone()
+
+        first = record("authenticated", "administrator")
+        second = record("response", "administrator", 202)
+        third = record("error", "administrator", reason="handler_failed")
+        for status, reason in ((403, "https_required"),
+                               (400, "query_not_supported"),
+                               (401, "authentication_failed")):
+            record("denied", status=status, reason=reason, request_id=denied_request)
+        self.assertLess(first[0], second[0])
+        self.assertLess(second[0], third[0])
+        self.assertIsNotNone(first[1].utcoffset())
+        self.assertEqual(execute(
+            "SELECT event, status FROM administrator_audit "
+            "WHERE request_id=%s ORDER BY id", (request,)).fetchall(),
+            [("authenticated", None), ("response", 202), ("error", None)])
+        for args, kwargs in (
+            (("denied",), {"status": 401}),
+            (("denied",), {"status": 403, "reason": "authentication_failed"}),
+            (("denied", "administrator"), {"status": 401, "reason": "authentication_failed"}),
+            (("authenticated",), {}),
+            (("authenticated", "administrator"), {"status": 200}),
+            (("response", "administrator"), {}),
+            (("response", "administrator", 600), {}),
+            (("error", "administrator"), {}),
+            (("error", "administrator"), {"reason": "raw exception"}),
+            (("authenticated", "untrusted identity"), {}),
+            (("authenticated", "administrator"), {"method": "raw method"}),
+            (("authenticated", "administrator"), {"route": "/admin/imports/raw-id"}),
+            (("unknown", "administrator"), {}),
+        ):
+            with self.subTest(args=args, kwargs=kwargs):
+                with self.assertRaises(psycopg.errors.CheckViolation):
+                    record(*args, **kwargs)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            execute("UPDATE administrator_audit SET observed_at_utc='infinity'")
+        self.assertEqual(execute("SELECT count(*) FROM administrator_audit").fetchone(), (6,))
