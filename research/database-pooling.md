@@ -46,6 +46,20 @@ timeouts before increasing limits. Store connection strings in the private
 runtime environment and require verified TLS for remote databases. Never
 log the DSN or expose it in a command-line argument.
 
+## Timestamp convention
+
+Store wall-clock instants in PostgreSQL as `TIMESTAMPTZ` and pass offset-aware
+datetime values; never assume an unqualified local time is UTC. The pool sets
+the session time zone to UTC when creating and returning connections.
+Direct migration, ingestion, and storage catalog commands use `connect_utc`
+for the same behavior, even if libpq or the server defaults to another zone.
+Use this helper for new direct connections. PostgreSQL stores the instant
+independently of its presentation zone; existing checksummed migrations need
+no rewrite. Keep reset identities as calendar dates and Stellar ledger close
+times as exact unsigned Unix seconds, including values beyond the database
+timestamp range. SQLite and JSON timestamps retain their existing explicit
+UTC conventions.
+
 The existing SQLite services are unchanged; this module is the connection
 lifecycle for PostgreSQL consumers as they are introduced. It does not
 provision a hosted database or automatically migrate SQLite. CI starts an

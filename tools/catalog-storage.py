@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sys
 
+from database_pool import connect_utc
 from storage_catalog import CatalogedS3Storage, StorageCatalog
 from storage_environment import connect_storage
 
@@ -23,9 +24,8 @@ def main():
     lookup.add_argument("key")
     args = parser.parse_args()
     try:
-        import psycopg
         dsn = os.environ["TESTNET_ARCHIVE_STORAGE_CATALOG_DSN"]
-        with psycopg.connect(dsn) as connection:
+        with connect_utc(dsn) as connection:
             catalog = StorageCatalog(connection)
             if args.command == "init":
                 catalog.initialize()
