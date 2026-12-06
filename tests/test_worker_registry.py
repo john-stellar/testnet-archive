@@ -207,3 +207,23 @@ class WorkerRegistryTest(unittest.TestCase):
         self.assertEqual(self.registry.list()[0]["status"], "stopped")
         self.assertEqual([self.store.get(i)["state"] for i in (1, 2)],
                          ["completed", "completed"])
+
+    def test_health_wrapper_runs_with_active_registration(self):
+        worker = self.load_worker()
+        observed = []
+
+        def health(callback):
+            observed.append(self.registry.list()[0]["status"])
+            result = callback()
+            observed.append(self.registry.list()[0]["status"])
+            return result
+
+        args = ["--continuous", "--database", str(self.database),
+                "--archive", str(self.database.parent)]
+        with patch.object(worker, "run_with_health", side_effect=health) as wrapper, \
+                patch.object(worker, "serve") as serve:
+            self.assertEqual(worker.main(args), 0)
+            wrapper.assert_called_once()
+            serve.assert_called_once()
+        self.assertEqual(observed, ["online", "online"])
+        self.assertEqual(self.registry.list()[0]["status"], "stopped")

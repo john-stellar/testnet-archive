@@ -17,7 +17,9 @@ slow object downloads, verification, and idle polling. On orderly shutdown, the 
 thread is joined and the registration is marked stopped. A hard process kill
 leaves the last committed heartbeat for later inspection. Heartbeat failures request shutdown at the next whole-object checkpoint
 (or idle polling boundary), then surface as a supervisor-visible failure.
-They do not classify a successfully processed object as failed.
+They do not classify a successfully processed object as failed. The optional
+loopback HTTP liveness endpoint remains independent of this durable registry
+and closes as the worker exits.
 
 Inspect the same database from the trusted operator host:
 
