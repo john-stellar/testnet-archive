@@ -6,6 +6,7 @@ import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
 import {transferSummary} from "./operation-transfers.mjs";
 import {configurationSummary} from "./operation-configuration.mjs";
+import {hostFunctionSummary} from "./operation-host-functions.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
@@ -50,6 +51,9 @@ function renderPage() {
     const trustlineCell = document.createElement("td");
     trustlineCell.textContent = trustlineSummary(row.type, row.trustline);
     tr.append(trustlineCell);
+    const hostCell = document.createElement("td");
+    hostCell.textContent = hostFunctionSummary(row.type, row.hostFunction);
+    tr.append(hostCell);
     fragment.append(tr);
   }
   rows.replaceChildren(fragment);
