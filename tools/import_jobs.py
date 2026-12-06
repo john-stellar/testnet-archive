@@ -13,9 +13,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
+    from .job_metrics import JobMetrics
     from .import_history import history_parameters
     from .import_object_resolution import unique_fields
 else:
+    from job_metrics import JobMetrics
     from import_history import history_parameters
     from import_object_resolution import unique_fields
 
@@ -133,6 +135,18 @@ class JobStore:
             row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
             return self.public(row) if row else None
 
+    def metrics(self, job_id):
+        """Read the latest checkpoint measurement without upgrading the queue."""
+        if not self.database.exists():
+            return None
+        with self.connection() as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                              "AND name = 'import_job_metrics'").fetchone():
+                return None
+            row = db.execute("SELECT snapshot FROM import_job_metrics WHERE job_id = ?",
+                             (job_id,)).fetchone()
+            return json.loads(row["snapshot"]) if row else None
+
     def control(self, job_id, action):
         if not self.database.exists():
             return None
@@ -200,7 +214,8 @@ class JobStore:
             db.execute("UPDATE import_jobs SET lease_expires_at = ? WHERE id = ?",
                        (now + self.lease_seconds, job_id))
 
-    def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False, started=False):
+    def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False, started=False,
+                 metrics=None):
         """Advance only after successful publication or verification of one batch."""
         with self.connection(write=True) as db:
             now = self.clock()
@@ -227,6 +242,13 @@ class JobStore:
                        (state, cursor, token if active else None,
                         now + self.lease_seconds if active else None, object_started, job_id))
             result = {**self.public(row), "state": state, "next_object": cursor}
+            if metrics is not None:
+                db.execute("""CREATE TABLE IF NOT EXISTS import_job_metrics (
+                    job_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL
+                )""")
+                db.execute("""INSERT INTO import_job_metrics(job_id, snapshot) VALUES (?, ?)
+                    ON CONFLICT(job_id) DO UPDATE SET snapshot = excluded.snapshot""",
+                           (job_id, json.dumps(metrics.snapshot(result), allow_nan=False)))
             if started and state == "running":
                 result["retry_object"] = bool(row["object_started"])
             return result
@@ -248,6 +270,7 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     """Renew this job's lease during whole-object work, including parallel jobs."""
     job, objects = claimed
     job_id, token = job["id"], job["lease_token"]
+    metrics = JobMetrics(job)
     stop = threading.Event()
     lost = threading.Event()
 
@@ -262,7 +285,7 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     def boundary(**kwargs):
         if lost.is_set():
             raise LeaseLost("Job lease renewal failed")
-        return store.boundary(job_id, token=token, **kwargs)
+        return store.boundary(job_id, token=token, metrics=metrics, **kwargs)
 
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
@@ -274,7 +297,9 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
             try:
                 processor = (resume_object if job["retry_object"] and resume_object is not None
                              else process_object)
-                processor(obj)
+                with metrics:
+                    processor(obj)
+                metrics.checkpoint(obj)
             except Exception:
                 # Do not expose filesystem paths or remote error contents.
                 return boundary(failed=True)
