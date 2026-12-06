@@ -1,5 +1,6 @@
 import {parseQuery} from "./search.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
+import {invocationArgumentSummary} from "./invocation-arguments.mjs";
 
 export function contractAddress(value) {
   try {
@@ -42,7 +43,8 @@ export function contractInvocations(ledger, hash, address) {
     }
     if (host.kind === "HOST_FUNCTION_TYPE_INVOKE_CONTRACT" &&
         host.target_type === "SC_ADDRESS_TYPE_CONTRACT" && host.target === address) {
-      invocations.push({position, functionHex:host.function_hex, name:hostFunctionName(host.function_hex)});
+      invocations.push({position, functionHex:host.function_hex, name:hostFunctionName(host.function_hex),
+        argumentCount:host.argument_count, arguments:host.arguments});
     }
   }
   return {invocations, complete};
@@ -54,6 +56,15 @@ export function contractInvocationSummary(row) {
   const names = invocations.map(call => "Operation " + call.position + ": " + call.name);
   if (!complete) names.push("Invocation metadata incomplete — regenerate from XDR");
   return names.join("; ") || "No recorded direct invocation";
+}
+
+export function contractArgumentSummary(row) {
+  if (!row.hash) return "—";
+  const {invocations, complete} = row.invocationDetails;
+  const details = invocations.map(call => "Operation " + call.position + ": " +
+    invocationArgumentSummary(call.argumentCount,call.arguments));
+  if (!complete) details.push("Invocation metadata incomplete — regenerate from XDR");
+  return details.join("; ") || "No recorded direct invocation";
 }
 
 function* sourceRows(index, ordinal, address, cursor) {

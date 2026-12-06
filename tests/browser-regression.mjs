@@ -924,7 +924,8 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     transaction_operation_host_functions:{[hash]:[{
       source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
       kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
-      function_hex:"6d696e74",argument_count:1,authorization_count:0
+      function_hex:"6d696e74",argument_count:2,authorization_count:0,
+      arguments:[{type:"SCV_U64",value:"18446744073709551615"},{type:"SCV_STRING",hex:"3c696d673e"}]
     }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
@@ -938,6 +939,9 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
     assert.match(await rows.last().textContent(),/Failed transaction/);
     assert.match(await rows.last().textContent(),/Operation 0: mint/);
+    assert.match(await rows.last().textContent(),/Argument 0: SCV_U64 18446744073709551615/);
+    assert.match(await rows.last().textContent(),/Argument 1: SCV_STRING "<img>"/);
+    assert.equal(await rows.last().locator("img").count(),0);
     assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+address);
     await page.locator("#contract-reset").fill(reset);
