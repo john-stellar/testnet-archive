@@ -1001,3 +1001,27 @@ test("contract detail references are reset-qualified, shareable, and offline", a
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("contract activity displays recorded event topics and data without live requests", async () => {
+  const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",
+    source_uri:"archive",artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      contract_addresses:[address],transaction_contract_events:{[hash]:[{
+        address,event_index:0,type:1,source:"soroban",source_index:0,
+        operation_index:null,stage:null,topics:[{xdr_hex:"0000000f000000046d696e74"}],
+        data:{xdr_hex:"000000030000002a"}
+      }]}}]};
+  await withPage(async page => {
+    await open(page,"contracts.html");
+    await page.locator("#contract-indexes").setInputFiles({
+      name:"events.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))});
+    await page.locator("#contract-address").fill(address);
+    await page.getByRole("button",{name:"Search contract activity"}).click();
+    await page.locator("#contract-output").waitFor({state:"visible"});
+    const rows = page.locator("#contract-rows tr");
+    assert.equal(await rows.count(),2);
+    assert.equal(await rows.first().locator("td").last().textContent(),"—");
+    assert.match(await rows.last().locator("td").last().textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Data: SCV_U32 42/);
+  });
+});

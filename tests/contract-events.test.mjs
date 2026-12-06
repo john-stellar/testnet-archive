@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateIndex,indexesForReset} from "../web/search.mjs";
+import {contractActivityPage} from "../web/contract-activity.mjs";
+import {contractEventSummary} from "../web/contract-events.mjs";
+
+const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+const other = "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526";
+const hash = "ab".repeat(32);
+const topic = {xdr_hex:"0000000f000000046d696e74"};
+const event = {address,event_index:1,type:1,source:"operation",source_index:0,
+  operation_index:2,stage:null,topics:[topic,topic],data:{xdr_hex:"000000050020000000000001"}};
+const batch = (events, reset = "2025-06-18", extra = {}) => validateIndex({
+  schema:"stellar-testnet-search-v1",reset_date:reset,source_uri:"archive",artifact_sha256:hash,
+  ledgers:[{sequence:2,transaction_hashes:[hash],contract_addresses:[address,other],
+    ...(events === undefined ? {} : {transaction_contract_events:{[hash]:events}}),...extra}]});
+const activity = index => contractActivityPage([index],address).rows;
+
+test("recorded emitters create transaction activity without submitted invocation evidence",()=>{
+  const index = batch([event,{...event,address:other,event_index:2},{...event,event_index:3}]);
+  const rows = activity(index);
+  assert.equal(rows.length,2);
+  assert.equal(contractEventSummary(rows[0]),"—");
+  const summary = contractEventSummary(rows[1]);
+  assert.match(summary,/Event 1 .*operation 2.*Topic 0: SCV_SYMBOL "mint"; Topic 1: SCV_SYMBOL "mint"/);
+  assert.match(summary,/SCV_U64 9007199254740993/);
+  assert.match(summary,/Event 3 /);
+  assert.doesNotMatch(summary,/Event 2 /);
+  assert.equal(contractActivityPage(indexesForReset([index],"2025-08-14"),address).rows.length,0);
+});
+
+test("legacy metadata, empty vectors and bounded values remain distinct",()=>{
+  const reference = {transaction_contract_addresses:{[hash]:[address]}};
+  assert.match(contractEventSummary(activity(batch(undefined,undefined,reference))[1]),/unavailable/);
+  assert.match(contractEventSummary(activity(batch([],undefined,reference))[1]),/No recorded events/);
+  const oversized = {type:"SCV_BYTES",xdr_bytes:520,sha256:hash};
+  const repeated = Array.from({length:17},(_,i)=>({...event,event_index:i,data:oversized,
+    topics:Array(17).fill(topic)}));
+  const summary = contractEventSummary(activity(batch(repeated))[1]);
+  assert.match(summary,/Showing 16 of 17 topics/);
+  assert.match(summary,/oversized XDR: 520 bytes/);
+  assert.match(summary,/Showing 16 of 17 events/);
+});
+
+test("reject invalid event positions, diagnostic types, emitter addresses, and SCVal encodings",()=>{
+  for (const events of [[event,event],[{...event,type:2}],[{...event,address:"Cbad"}],
+    [{...event,operation_index:null}],[{...event,stage:1}],[{...event,topics:[{xdr_hex:"00"}]}]]) {
+    assert.throws(()=>batch(events),/Invalid contract event/);
+  }
+  assert.throws(()=>batch([event],undefined,{transaction_hashes:[hash,hash]}),/Invalid contract event/);
+});

@@ -1,0 +1,50 @@
+"""Exercise event projections from serialized transaction metadata."""
+
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from contract_events import indexed_contract_events
+from test_event_order import diagnostic, v3, v4, vector, words
+
+ADDRESS = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
+DIGEST = b"a" * 32
+
+
+def emitted(topic, data):
+    return words(0, 1) + bytes(32) + words(1, 0) + vector([topic, topic]) + data
+
+
+def processing(meta, digest=DIGEST):
+    return SimpleNamespace(result=SimpleNamespace(transaction_hash=SimpleNamespace(hash=digest)),
+                           tx_apply_processing=meta)
+
+
+class ContractEventTest(unittest.TestCase):
+    def test_exact_order_and_diagnostics_excluded(self):
+        topic = words(15, 4) + b"mint"
+        data = words(5, 0x200000, 1)
+        raw = emitted(topic, data)
+        for meta in (v3([raw, raw], [diagnostic(7, False)]),
+                     v4([[raw, raw]], [], [diagnostic(7, True)])):
+            result = indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta)]))
+            rows = result[DIGEST.hex()]
+            self.assertEqual([row["event_index"] for row in rows], [0, 1])
+            self.assertEqual(rows[0]["address"], ADDRESS)
+            self.assertEqual(rows[0]["topics"], [{"xdr_hex": topic.hex()}] * 2)
+            self.assertEqual(rows[0]["data"], {"xdr_hex": data.hex()})
+            self.assertEqual(rows[0]["operation_index"], 0 if meta.v == 4 else None)
+
+    def test_oversized_values_empty_and_ambiguous_metadata(self):
+        large = words(13, 512) + bytes(512)
+        meta = v3([emitted(words(1), large)], [])
+        row = indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta)]))[DIGEST.hex()][0]
+        self.assertEqual(row["data"]["xdr_bytes"], len(large))
+        self.assertEqual(len(row["data"]["sha256"]), 64)
+        empty = v3([], [])
+        self.assertEqual(indexed_contract_events(SimpleNamespace(tx_processing=[processing(empty)])),
+                         {DIGEST.hex(): []})
+        self.assertEqual(indexed_contract_events(SimpleNamespace(tx_processing=[processing(meta),
+                                                                                 processing(empty)])), {})
