@@ -65,6 +65,14 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
+    if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
+      throw new Error("Invalid ledger close time in search index.");
+    }
+    if (Object.hasOwn(ledger, "protocol_version") &&
+        (!Number.isInteger(ledger.protocol_version) || ledger.protocol_version < 0 ||
+         ledger.protocol_version > maxLedger)) {
+      throw new Error("Invalid protocol version in search index.");
+    }
     for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
       if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||
@@ -112,4 +120,77 @@ export function searchIndexes(indexes, query, reset = "") {
     }
   }
   return matches.sort((a, b) => a.reset.localeCompare(b.reset) || a.sequence - b.sequence);
+}
+
+const maxCloseTime = 18446744073709551615n;
+const maxResults = 500;
+
+function validCloseTime(value) {
+  return typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value) &&
+    BigInt(value) <= maxCloseTime;
+}
+
+function optionalInteger(value, min, label) {
+  if (value === "") return null;
+  if (typeof value !== "string" || !/^[0-9]{1,10}$/.test(value) ||
+      Number(value) < min || Number(value) > maxLedger) {
+    throw new Error("Enter a valid " + label + " from " + min + " to " + maxLedger + ".");
+  }
+  return Number(value);
+}
+
+function utcSeconds(value) {
+  if (value === "") return null;
+  // datetime-local controls have no zone; the form explicitly labels them UTC.
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value) ||
+      !validDate(value.slice(0, 10))) throw new Error("Enter a valid UTC close time.");
+  const full = value.length === 16 ? value + ":00" : value;
+  const date = new Date(full + "Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 19) !== full) {
+    throw new Error("Enter a valid UTC close time.");
+  }
+  return BigInt(date.getTime() / 1000);
+}
+
+export function formatCloseTime(value) {
+  if (value === undefined) return "Unknown";
+  const seconds = BigInt(value);
+  // Keep uint64 XDR values exact even beyond JavaScript's calendar range.
+  if (seconds > 8640000000000n) return value + " Unix seconds";
+  return new Date(Number(seconds) * 1000).toISOString();
+}
+
+export function filterLedgers(indexes, {reset = "", sequence = "", from = "", to = "", protocol = ""} = {}) {
+  const scoped = indexesForReset(indexes, reset);
+  const seq = optionalInteger(sequence, 2, "ledger sequence");
+  const version = optionalInteger(protocol, 0, "protocol version");
+  const start = utcSeconds(from), end = utcSeconds(to);
+  if (start !== null && end !== null && start > end) throw new Error("UTC close-time range must be ordered.");
+  const matches = [];
+  let missing = 0, total = 0;
+  // Bound the rendered rows and retain a count of omitted observations.
+  // Ordering is deterministic by reset and input index, then ledger sequence.
+  for (const index of [...scoped].sort((a, b) => a.reset_date.localeCompare(b.reset_date))) {
+    for (const ledger of index.ledgers) {
+      if (seq !== null && ledger.sequence !== seq) continue;
+      const time = ledger.close_time === undefined ? null : BigInt(ledger.close_time);
+      if (version !== null && ledger.protocol_version !== undefined && ledger.protocol_version !== version) continue;
+      if (time !== null && ((start !== null && time < start) || (end !== null && time > end))) continue;
+      if ((version !== null && ledger.protocol_version === undefined) ||
+          ((start !== null || end !== null) && time === null)) {
+        missing++;
+        continue;
+      }
+      total++;
+      if (matches.length < maxResults) matches.push({
+        reset: index.reset_date, sequence: ledger.sequence,
+        closeTime: formatCloseTime(ledger.close_time),
+        protocol: ledger.protocol_version ?? "Unknown",
+        transactions: ledger.transaction_hashes.length,
+        source: index.source_uri, digest: index.artifact_sha256,
+        verification: "Not checked — index only"
+      });
+    }
+  }
+  return {matches, missing, total, scopedCount: scoped.length};
 }

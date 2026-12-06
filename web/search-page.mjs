@@ -1,5 +1,5 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
+import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 
@@ -7,6 +7,9 @@ const form = document.getElementById("search");
 const input = document.getElementById("indexes");
 const query = document.getElementById("query");
 const reset = document.getElementById("search-reset");
+const ledgerFilters = document.getElementById("ledger-protocol");
+const from = document.getElementById("ledger-from");
+const to = document.getElementById("ledger-to");
 const status = document.getElementById("search-status");
 const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
@@ -23,6 +26,7 @@ function clear() {
 input.addEventListener("change", () => { indexes = null; clear(); });
 query.addEventListener("input", clear);
 reset?.addEventListener("input", clear);
+for (const field of [ledgerFilters, from, to]) field?.addEventListener("input", clear);
 try {
   const value = queryFromFragment(location.hash);
   if (value) {
@@ -40,7 +44,7 @@ form.addEventListener("submit", async event => {
   const fieldset = form.querySelector("fieldset");
   fieldset.disabled = true;
   try {
-    const parsed = parseQuery(query.value);
+    const parsed = ledgerFilters ? null : parseQuery(query.value);
     if (!indexes) {
       const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
@@ -57,14 +61,18 @@ form.addEventListener("submit", async event => {
     }
     const scope = reset?.value || "";
     const scopedIndexes = indexesForReset(indexes, scope);
-    const matches = searchIndexes(scopedIndexes, query.value);
+    const filtered = ledgerFilters ? filterLedgers(scopedIndexes, {
+      sequence: query.value, from: from.value, to: to.value, protocol: ledgerFilters.value
+    }) : null;
+    const matches = filtered ? filtered.matches : searchIndexes(scopedIndexes, query.value);
     const scopeLabel = scope ? " for reset " + scope : "";
     const fragment = document.createDocumentFragment();
     for (const match of matches) {
       const tr = document.createElement("tr");
       for (const value of [match.reset,
         navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
-        match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—"),
+        ...(filtered ? [match.closeTime, match.protocol] : [match.hash
+          ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—")]),
         match.transactions, match.source, match.digest, match.verification]) {
         const td = document.createElement("td");
         if (typeof value === "object") td.append(value);
@@ -80,7 +88,13 @@ form.addEventListener("submit", async event => {
       : scope && !scopedIndexes.length
         ? "No loaded indexes for reset " + scope + ". Other archived batches may contain this identifier."
         : "No matches in the loaded indexes" + scopeLabel + ". Other archived batches may contain this identifier.";
-    if (parsed.address && scopedIndexes.some(index => index.ledgers.some(ledger =>
+    if (filtered && filtered.total > matches.length) {
+      status.textContent += " Showing the first " + matches.length + " of " + filtered.total + " matching observations; narrow the filters.";
+    }
+    if (filtered?.missing) {
+      status.textContent += " " + filtered.missing + " potentially matching observation(s) lack required metadata; regenerate those indexes.";
+    }
+    if (parsed?.address && scopedIndexes.some(index => index.ledgers.some(ledger =>
       !Object.hasOwn(ledger, addressField(parsed.address))))) {
       status.textContent += " Some loaded ledgers lack address metadata; regenerate those indexes for address searches.";
     }
