@@ -9,6 +9,7 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 import testnet_backref as backref
+from ledger_order import _envelopes, envelope_hash
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
 SCHEMA = "stellar-testnet-search-v1"
@@ -54,19 +55,52 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def transaction_source(envelope):
+    """Read the sequence-bearing source, not the fee sponsor of a fee bump."""
+    kind = envelope.type
+    if kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
+        tx = envelope.v0.tx
+        source = StrKey.encode_ed25519_public_key(tx.source_account_ed25519.uint256)
+    else:
+        if kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
+            tx = envelope.v1.tx
+        elif kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX_FEE_BUMP:
+            tx = envelope.fee_bump.tx.inner_tx.v1.tx
+        else:
+            raise ValueError("Unsupported transaction envelope")
+        account = tx.source_account
+        if account.ed25519 is not None:
+            source = StrKey.encode_ed25519_public_key(account.ed25519.uint256)
+        else:
+            raw = account.med25519.to_xdr_bytes()
+            source = StrKey.encode_med25519_public_key(raw[8:] + raw[:8])
+    return {"source_account": source,
+            "sequence_number": str(int.from_bytes(tx.seq_num.to_xdr_bytes(), "big", signed=True))}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
     header = arm.ledger_header.header
+    hashes = [tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing]
+    # Transaction-set traversal is not application order. Match recorded hashes.
+    recorded = set(hashes)
+    sources = {}
+    for envelope in _envelopes(record, arm):
+        digest = envelope_hash(envelope).hex()
+        if digest not in recorded:
+            continue
+        if digest in sources:
+            raise ValueError("Duplicate transaction envelope hash")
+        sources[digest] = transaction_source(envelope)
     return {
         "sequence": header.ledger_seq.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
         **ledger_addresses(record),
-        "transaction_hashes": [
-            tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
-        ],
+        "transaction_hashes": hashes,
+        **({"transaction_sources": sources} if sources else {}),
     }
 
 

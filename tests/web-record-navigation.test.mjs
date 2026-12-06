@@ -126,3 +126,46 @@ test("header commitments remain source-specific and legacy indexes remain readab
     }
   }
 });
+
+test("transaction sources are exact, hash-specific, and reset-qualified", () => {
+  const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7777777777776NSK";
+  const first = batch(reset, "first", [[3, [tx.toUpperCase(), sibling]]]);
+  first.ledgers[0].transaction_sources = {
+    [tx]: {source_account:muxed, sequence_number:"9223372036854775807"},
+    [sibling]: {source_account:source, sequence_number:"-9223372036854775808"}
+  };
+  validateIndex(first);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const elsewhere = batch(other, "elsewhere", [[3, [tx]]]);
+  elsewhere.ledgers[0].transaction_sources = {
+    [tx]: {source_account:source, sequence_number:"5"}
+  };
+  validateIndex(elsewhere);
+  const selected = [first, legacy, elsewhere];
+  assert.deepEqual(relatedRecord(selected, reset, 3, tx).observations.map(o => o.transactionSource),
+    [first.ledgers[0].transaction_sources[tx], null]);
+  assert.equal(relatedRecord(selected, reset, 3, sibling).observations[0].transactionSource.sequence_number,
+    "-9223372036854775808");
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3, tx).click();
+  const details = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(details.includes(muxed));
+  assert.ok(details.includes("9223372036854775807"));
+  assert.ok(details.includes("Unavailable in this index — regenerate from XDR"));
+  assert.ok(!details.includes(source));
+  for (const value of [null, 1, "01", "-0", "1\n", "1e3", "9223372036854775808", "-9223372036854775809"]) {
+    const invalid = structuredClone(first);
+    invalid.ledgers[0].transaction_sources[tx].sequence_number = value;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
+  }
+  for (const value of [null, "G".repeat(56), "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"]) {
+    const invalid = structuredClone(first);
+    invalid.ledgers[0].transaction_sources[tx].source_account = value;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
+  }
+  const invalid = structuredClone(first);
+  invalid.ledgers[0].transaction_sources["ef".repeat(32)] = {source_account:source, sequence_number:"1"};
+  assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
+});

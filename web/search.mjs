@@ -50,6 +50,12 @@ export function parseQuery(value) {
   throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G, M, or C address.");
 }
 
+function validSequenceNumber(value) {
+  if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]{0,18})$/.test(value)) return false;
+  const number = BigInt(value);
+  return number.toString() === value && number >= -(1n << 63n) && number < (1n << 63n);
+}
+
 export function validateIndex(index) {
   if (!index || index.schema !== "stellar-testnet-search-v1" ||
       !validDate(index.reset_date) || typeof index.artifact_sha256 !== "string" ||
@@ -64,6 +70,21 @@ export function validateIndex(index) {
         !Array.isArray(ledger.transaction_hashes) ||
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
+    }
+    if (Object.hasOwn(ledger, "transaction_sources")) {
+      const sources = ledger.transaction_sources;
+      if (!sources || typeof sources !== "object" || Array.isArray(sources)) {
+        throw new Error("Invalid transaction source metadata in search index.");
+      }
+      const hashes = new Set(ledger.transaction_hashes.map(hash => hash.toLowerCase()));
+      for (const [hash, metadata] of Object.entries(sources)) {
+        if (!hashes.has(hash) || hash !== hash.toLowerCase() || !metadata ||
+            typeof metadata.source_account !== "string" ||
+            !/^[GM]/.test(metadata.source_account) || !validAddress(metadata.source_account) ||
+            !validSequenceNumber(metadata.sequence_number)) {
+          throw new Error("Invalid transaction source metadata in search index.");
+        }
+      }
     }
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {

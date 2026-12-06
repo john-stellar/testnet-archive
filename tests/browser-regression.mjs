@@ -302,3 +302,27 @@ test("ledger details display complete header commitments and identify legacy omi
     await checkCommitments(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
 });
+
+test("transaction explorer displays source account and exact sequence without guessing legacy metadata", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[hash],
+      transaction_sources:{[hash]:{source_account:source, sequence_number:"9223372036854775807"}}}]};
+  const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("current.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:hash + " in reset 2025-06-18, ledger 2"}).click();
+    const details = page.locator('section[aria-labelledby="related-record-heading"] dl');
+    assert.equal(await details.count(), 2);
+    assert.match(await details.first().textContent(), new RegExp("Source account" + source));
+    assert.match(await details.first().textContent(), /Sequence number9223372036854775807/);
+    assert.match(await details.last().textContent(), /Source accountUnavailable in this index/);
+    assert.match(await details.last().textContent(), /Sequence numberUnavailable in this index/);
+  }, {width:375,height:800});
+});

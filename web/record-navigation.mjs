@@ -28,7 +28,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
-      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null
+      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
+      ...(transaction === null ? {} : {transactionSource: ledger.transaction_sources?.[transaction] ?? null})
     });
   }
   return {
@@ -43,6 +44,14 @@ export function ledgerCommitmentDetails(observation) {
   return [
     ["Transaction-set hash", observation.txSetHash ?? unavailable],
     ["Transaction-result set hash", observation.txSetResultHash ?? unavailable]
+  ];
+}
+
+function transactionSourceDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Source account", observation.transactionSource?.source_account ?? unavailable],
+    ["Sequence number", observation.transactionSource?.sequence_number ?? unavailable]
   ];
 }
 
@@ -116,7 +125,7 @@ export function createRecordNavigator(output, getIndexes) {
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
-        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [])
+        ...(record.hash === null ? ledgerCommitmentDetails(observation) : transactionSourceDetails(observation))
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
       if (record.hash === null) {
