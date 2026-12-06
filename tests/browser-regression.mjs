@@ -33,6 +33,46 @@ async function open(page, path) {
   assert.ok(response?.ok(), path);
 }
 
+
+test("download a reset-qualified transaction JSON record locally", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
+  const index = (source, date, details) => ({schema:"stellar-testnet-search-v1", reset_date:date,
+    artifact_sha256:sibling, source_uri:"s3://example/" + source,
+    ledgers:[{sequence:2, transaction_hashes:[hash], ...details}]});
+  const files = [
+    index("current", reset, {transaction_operations:{[hash]:["PAYMENT","CREATE_ACCOUNT","PAYMENT"]},
+      transaction_fees:[{fee_bid_stroops:"9223372036854775807",fee_charged_stroops:"0"}]}),
+    index("legacy", reset, {}), index("other", "2025-08-14", {})
+  ].map((value,i) => ({name:i + ".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))}));
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#search-reset").fill(reset);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows").getByRole("button", {name:new RegExp("^" + hash)}).first().click();
+    const panel = page.locator('section[aria-labelledby="related-record-heading"]');
+    const button = panel.getByRole("button", {name:"Download transaction record (JSON)",exact:true});
+    await button.focus();
+    const [download] = await Promise.all([page.waitForEvent("download"),page.keyboard.press("Enter")]);
+    assert.equal(download.suggestedFilename(), "transaction-" + reset + "-2-" + hash + ".json");
+    const record = JSON.parse(await readFile(await download.path(),"utf8"));
+    assert.equal(record.schema,"stellar-testnet-transaction-record-v1");
+    assert.equal(record.reset_date,reset);
+    assert.equal(record.transaction_hash,hash);
+    assert.equal(record.verification,"not_checked");
+    assert.equal(record.observations.length,2);
+    assert.deepEqual(record.observations[0].operations,["PAYMENT","CREATE_ACCOUNT","PAYMENT"]);
+    assert.equal(record.observations[0].fee_bid_stroops,"9223372036854775807");
+    assert.equal(record.observations[0].fee_charged_stroops,"0");
+    assert.equal(record.observations[1].operations,null);
+    await panel.getByRole("button",{name:/Containing ledger 2/}).click();
+    assert.equal(await button.count(),0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("primary navigation reaches real documents with accessible landmarks and current-page indication", async () => {
   for (const width of [375, 1280]) {
     await withPage(async page => {

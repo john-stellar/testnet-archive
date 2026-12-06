@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -136,8 +137,10 @@ export function createRecordNavigator(output, getIndexes) {
       resultsHeading.focus();
     }));
     if (record.observations.length) {
-      if (record.hash !== null) actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
-      else {
+      if (record.hash !== null) {
+        actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+        actions.append(button("Download transaction record (JSON)", () => downloadTransactionRecord(doc, record)));
+      } else {
         const detail = element("a", "Open ledger detail page");
         detail.href = ledgerDetailHref(reset, sequence);
         actions.append(detail);
