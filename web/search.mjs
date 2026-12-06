@@ -7,6 +7,7 @@ import {validateTransactionConditions} from "./transaction-conditions.mjs";
 import {validateTransactionSignatures} from "./transaction-signatures.mjs";
 import {validateTransactionResults} from "./transaction-results.mjs";
 import {validateTransactionOperations} from "./transaction-operations.mjs";
+import {validateOperationResults} from "./operation-results.mjs";
 import {validateOperationOffers} from "./operation-offers.mjs";
 import {validateOperationTrustlines} from "./operation-trustlines.mjs";
 import {validateOperationClaimableBalances} from "./operation-claimable-balances.mjs";
@@ -122,6 +123,7 @@ export function validateIndex(index) {
     validateTransactionResults(ledger);
     validateTransactionOperations(ledger, validAddress);
     validateOperationOffers(ledger, validAddress);
+    validateOperationResults(ledger);
     validateOperationTrustlines(ledger, validAddress);
     validateOperationClaimableBalances(ledger, validAddress);
     validateTransactionChanges(ledger);

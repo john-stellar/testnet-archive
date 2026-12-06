@@ -858,9 +858,31 @@ test("operation explorer renders claimable balance predicates and recorded outco
     await page.locator("#operation-output").waitFor({state:"visible"});
     const rows = page.locator("#operation-rows tr");
     assert.equal(await rows.count(),3);
-    assert.match(await rows.nth(0).locator("td").last().textContent(),/9007199254740993 seconds.*Rolled back.*Uncommitted result balance ID/);
-    assert.match(await rows.nth(1).locator("td").last().textContent(),/Claim request.*Operation failed/);
-    assert.match(await rows.nth(2).locator("td").last().textContent(),/Clawback request.*Recorded operation success/);
+    assert.match(await rows.nth(0).locator("td").nth(14).textContent(),/9007199254740993 seconds.*Rolled back.*Uncommitted result balance ID/);
+    assert.match(await rows.nth(1).locator("td").nth(14).textContent(),/Claim request.*Operation failed/);
+    assert.match(await rows.nth(2).locator("td").nth(14).textContent(),/Clawback request.*Recorded operation success/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
+test("operation explorer displays recorded result codes and committed mutation counts", async () => {
+  const hash = "ab".repeat(32);
+  const result = {outer:{name:"opINNER",code:0},inner:{name:"PAYMENT_SUCCESS",code:0},
+    applied:true,effects:[[1,"ACCOUNT",2]]};
+  const index = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",
+    artifact_sha256:hash,source_uri:"results",ledgers:[
+      {sequence:2,transaction_hashes:[hash],transaction_operations:{[hash]:["PAYMENT"]}},
+      {sequence:3,transaction_hashes:[hash],transaction_operations:{[hash]:["PAYMENT"]},
+        transaction_operation_results:{[hash]:[result]}}
+    ]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"results.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(index))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.match(await rows.nth(0).locator("td").last().textContent(),/PAYMENT_SUCCESS.*Updated ACCOUNT: 2/);
+    assert.match(await rows.nth(1).locator("td").last().textContent(),/Unavailable/);
   }, {width:375,height:800});
 });

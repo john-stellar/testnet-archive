@@ -45,6 +45,7 @@ function* sourceOperations(index, ordinal, cursor, filters) {
         yield {
           reset: index.reset_date, sequence: ledger.sequence, ordinal, position, operation,
           hash, type: operations[operation], protocolVersion: ledger.protocol_version ?? null,
+          result: ledger.transaction_operation_results?.[hash]?.[operation] ?? null,
           offer: ledger.transaction_operation_offers?.[hash]?.[operation] ?? null,
           trustline: ledger.transaction_operation_trustlines?.[hash]?.[operation] ?? null,
           hostFunction: ledger.transaction_operation_host_functions?.[hash]?.[operation] ?? null,
