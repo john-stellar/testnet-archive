@@ -48,6 +48,7 @@ function* sourceOperations(index, ordinal, cursor, filters) {
           offer: ledger.transaction_operation_offers?.[hash]?.[operation] ?? null,
           trustline: ledger.transaction_operation_trustlines?.[hash]?.[operation] ?? null,
           hostFunction: ledger.transaction_operation_host_functions?.[hash]?.[operation] ?? null,
+          claimableBalance: ledger.transaction_operation_claimable_balances?.[hash]?.[operation] ?? null,
           source: index.source_uri, digest: index.artifact_sha256,
           configuration: ledger.transaction_operation_configuration?.[hash]?.[operation] ?? null,
           transfer: ledger.transaction_operation_transfers?.[hash]?.[operation] ?? null
