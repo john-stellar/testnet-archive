@@ -67,7 +67,11 @@ class LedgerOrderTest(unittest.TestCase):
         for version in (0, 1, 2):
             with self.subTest(version=version):
                 meta, envelopes, order = ordered_fixture(version=version)
+                protocol = 22 + version
+                getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
                 rows = ordered_transactions(meta)
+                self.assertEqual([r.protocol_version for r in rows], [protocol, protocol])
+                self.assertTrue(all(op.protocol_version == protocol for r in rows for op in r.operations))
                 self.assertEqual([r.transaction_index for r in rows], [0, 1])
                 self.assertEqual([r.transaction_hash for r in rows], order)
                 self.assertEqual([r.envelope_xdr for r in rows],
@@ -112,13 +116,13 @@ class LedgerOrderTest(unittest.TestCase):
 
     def test_reset_qualified_read_and_empty_ledger(self):
         db = Mock()
-        db.execute.return_value.fetchone.return_value = (record(2),)
+        db.execute.return_value.fetchone.return_value = (record(2), 0)
         self.assertEqual(read_ordered_transactions(db, "2025-06-18", 2), ())
         db.execute.assert_called_once_with(
-            "SELECT close_meta FROM ingested_ledgers WHERE reset_date = %s AND sequence = %s",
+            "SELECT close_meta, protocol_version FROM ingested_ledgers WHERE reset_date = %s AND sequence = %s",
             ("2025-06-18", 2))
         db.execute.return_value.fetchone.return_value = None
         self.assertIsNone(read_ordered_transactions(db, "2025-08-14", 2))
-        db.execute.return_value.fetchone.return_value = (record(3),)
+        db.execute.return_value.fetchone.return_value = (record(3), 0)
         with self.assertRaisesRegex(ValueError, "sequence"):
             read_ordered_transactions(db, "2025-06-18", 2)
