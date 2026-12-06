@@ -13,7 +13,22 @@ import zstandard
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ledger_ingestion as ingestion
 import testnet_backref as backref
-from test_verify_ledger_records import record
+from test_verify_ledger_records import record as unhashed_record
+
+
+def hashed_metadata(meta):
+    from hashlib import sha256
+    from stellar_sdk import xdr
+
+    entry = getattr(meta, f"v{meta.v}").ledger_header
+    entry.hash = xdr.Hash(sha256(entry.header.to_xdr_bytes()).digest())
+    return meta.to_xdr_bytes()
+
+
+def record(sequence):
+    from stellar_sdk import xdr
+
+    return hashed_metadata(xdr.LedgerCloseMeta.from_xdr_bytes(unhashed_record(sequence)))
 
 DSN = os.environ.get("ARCHIVE_INGESTION_TEST_DSN")
 
@@ -74,7 +89,7 @@ class TransactionTest(unittest.TestCase):
             pairs = []
             for reset, reverse in (("2025-06-18", True), ("2025-08-14", False)):
                 meta, _, order = ordered_fixture(reverse=reverse)
-                pair = self.batch(2, 2, [meta.to_xdr_bytes()], reset)
+                pair = self.batch(2, 2, [hashed_metadata(meta)], reset)
                 ingestion.ingest(self.db, *pair)
                 pairs.append((reset, pair, order))
 
@@ -134,7 +149,7 @@ class TransactionTest(unittest.TestCase):
         def payload(sequence, protocol, version):
             meta, _, _ = ordered_fixture(sequence=sequence, version=version)
             getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
-            return meta.to_xdr_bytes()
+            return hashed_metadata(meta)
 
         pair = self.batch(2, 3, [payload(2, 22, 1), payload(3, 23, 2)])
         ingestion.ingest(self.db, *pair)
@@ -190,7 +205,7 @@ class TransactionTest(unittest.TestCase):
         first, _, first_order = ordered_fixture(reverse=True)
         second, _, second_order = ordered_fixture(reverse=False)
         for reset, meta in (("2025-06-18", first), ("2025-08-14", second)):
-            ingestion.ingest(self.db, *self.batch(2, 2, [meta.to_xdr_bytes()], reset))
+            ingestion.ingest(self.db, *self.batch(2, 2, [hashed_metadata(meta)], reset))
         with self.db.transaction():
             a = read_ordered_transactions(self.db, "2025-06-18", 2)
             b = read_ordered_transactions(self.db, "2025-08-14", 2)
@@ -230,7 +245,7 @@ class TransactionTest(unittest.TestCase):
             for pair, payload in zip(meta.v0.tx_processing, (fee_bump_result, normal_result)):
                 pair.result.result = xdr.TransactionResult.from_xdr_bytes(payload)
             self.assertEqual(ingestion.ingest(
-                self.db, *self.batch(sequence, sequence, [meta.to_xdr_bytes()])
+                self.db, *self.batch(sequence, sequence, [hashed_metadata(meta)])
             )["ledger_count"], 1)
             with self.db.transaction():
                 rows = read_ordered_transactions(self.db, "2025-06-18", sequence)
@@ -248,6 +263,35 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(self.counts(), (0, 0))
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (1, 2))
+
+    def test_late_header_hash_mismatch_rolls_back_and_allows_retry(self):
+        # Both variants remain canonical XDR with correct manifest digests.
+        valid = record(3)
+        for offset in (4, 40):
+            corrupt = bytearray(valid)
+            corrupt[offset] ^= 1
+            with self.subTest(offset=offset):
+                pair = self.batch(2, 3, [record(2), bytes(corrupt)])
+                with self.assertRaisesRegex(ValueError, "ledger 3: header hash mismatch"):
+                    ingestion.ingest(self.db, *pair)
+                self.assertEqual(self.counts(), (0, 0))
+        ingestion.ingest(self.db, *self.batch(2, 3, [record(2), valid]))
+        self.assertEqual(self.counts(), (1, 2))
+
+    def test_header_hash_verification_all_metadata_arms(self):
+        from test_ledger_header_hash import ENTRY, meta_record
+
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                reset = ("2025-06-18", "2025-08-14", "2025-10-01")[version]
+                corrupt = bytes([ENTRY[0] ^ 1]) + ENTRY[1:]
+                pair = self.batch(42, 42, [meta_record(version, corrupt)], reset)
+                with self.assertRaisesRegex(ValueError, "ledger 42: header hash mismatch"):
+                    ingestion.ingest(self.db, *pair)
+                self.assertEqual(self.counts(), (version, version))
+                pair = self.batch(42, 42, [meta_record(version, ENTRY)], reset)
+                ingestion.ingest(self.db, *pair)
+        self.assertEqual(self.counts(), (3, 3))
 
     def test_database_failure_rolls_back_batch_and_first_ledger(self):
         import psycopg

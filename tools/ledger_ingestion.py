@@ -8,6 +8,7 @@ from database_pool import connect_utc
 
 import testnet_archive as archive
 import testnet_backref as backref
+from ledger_header_hash import validate_ledger_hash
 from ledger_order import ledger_protocol_version
 
 SCHEMA = (
@@ -117,6 +118,7 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 raise ValueError("Conflicting ingested batch identity")
 
             def store(record):
+                validate_ledger_hash(record)
                 arm = getattr(record, f"v{record.v}")
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()

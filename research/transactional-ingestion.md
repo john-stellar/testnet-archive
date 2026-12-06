@@ -13,6 +13,10 @@ python tools/ledger_ingestion.py --artifact /archive/path/FFFFFFFD--2-3.xdr.zst 
 One reset-qualified Galexie batch is one database transaction. A bounded
 private copy of the compressed bytes and manifest is checked for digest,
 size, source identity, XDR structure, and exact contiguous ledger sequences.
+Each decoded header must also match its recorded SHA-256 hash before its
+ledger row can be stored. A mismatch rolls back the entire batch, including
+any earlier ledger rows. This is an internal consistency check, not an
+independent checkpoint or consensus proof.
 The transaction inserts the immutable batch identity and its raw ledger
 close metadata and its unsigned 32-bit protocol version, taken directly from
 `LedgerHeader.ledgerVersion`, not the `LedgerCloseMeta` union discriminant or
