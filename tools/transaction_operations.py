@@ -7,6 +7,7 @@ from stellar_sdk import StrKey, xdr
 from activity_associations import collect_references
 from ledger_order import _envelopes, _operations, envelope_hash
 from operation_transfers import transfer_details
+from operation_configuration import configuration_details
 
 
 def operation_accounts(envelope, operation):
@@ -38,7 +39,7 @@ def indexed_transaction_operations(record, arm):
         if counts[digest] != 1:
             continue
         matches[digest] = None if digest in matches else envelope
-    types, accounts, transfers = {}, {}, {}
+    types, accounts, transfers, configuration = {}, {}, {}, {}
     for digest, envelope in matches.items():
         if envelope is None:
             continue
@@ -48,7 +49,11 @@ def indexed_transaction_operations(record, arm):
         details = [transfer_details(envelope, op) for op in operations]
         if any(row is not None for row in details):
             transfers[digest.hex()] = details
+        changes = [configuration_details(envelope, op) for op in operations]
+        if any(row is not None for row in changes):
+            configuration[digest.hex()] = changes
     return {
         **({"transaction_operations": types, "transaction_operation_accounts": accounts} if types else {}),
         **({"transaction_operation_transfers": transfers} if transfers else {}),
+        **({"transaction_operation_configuration": configuration} if configuration else {}),
     }
