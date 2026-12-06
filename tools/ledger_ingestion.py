@@ -32,6 +32,40 @@ SCHEMA = (
 )
 
 
+# Bound both the number of parameters and the buffered XDR bytes. A single
+# large ledger is still accepted under the artifact's existing decoded limit.
+INSERT_CHUNK_ROWS = 128
+INSERT_CHUNK_BYTES = 8 * 1024 * 1024
+
+
+def insert_ledger_chunk(connection, reset, rows):
+    """Insert and lock/verify a contiguous chunk without overwriting history."""
+    if not rows:
+        return
+    sequences, payloads, versions = map(list, zip(*rows))
+    connection.execute(
+        """INSERT INTO ingested_ledgers
+               (reset_date, sequence, close_meta, protocol_version)
+           SELECT %s, sequence, close_meta, protocol_version
+           FROM unnest(%s::bigint[], %s::bytea[], %s::bigint[])
+               AS incoming(sequence, close_meta, protocol_version)
+           ORDER BY sequence
+           ON CONFLICT (reset_date, sequence) DO NOTHING""",
+        (reset, sequences, payloads, versions))
+    # Use a separate statement so READ COMMITTED can see a concurrent winner
+    # of ON CONFLICT, and lock rows until the enclosing batch commits.
+    saved = connection.execute(
+        """SELECT sequence, close_meta, protocol_version FROM ingested_ledgers
+           WHERE reset_date = %s AND sequence = ANY(%s::bigint[])
+           ORDER BY sequence FOR UPDATE""",
+        (reset, sequences)).fetchall()
+    by_sequence = {sequence: (bytes(payload), version)
+                   for sequence, payload, version in saved}
+    for sequence, payload, version in rows:
+        if by_sequence.get(sequence) != (payload, version):
+            raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+
+
 def require_idle(connection):
     from psycopg.pq import TransactionStatus
     if connection.info.transaction_status != TransactionStatus.IDLE:
@@ -114,25 +148,33 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
             if current != identity:
                 raise ValueError("Conflicting ingested batch identity")
 
+            rows = []
+            buffered_bytes = 0
+
+            def flush():
+                nonlocal buffered_bytes
+                if rows:
+                    insert_ledger_chunk(connection, reset, rows)
+                    rows.clear()
+                    buffered_bytes = 0
+
             def store(record):
+                nonlocal buffered_bytes
                 arm = getattr(record, f"v{record.v}")
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()
                 version = ledger_protocol_version(record)
-                connection.execute(
-                    """INSERT INTO ingested_ledgers (reset_date, sequence, close_meta, protocol_version)
-                       VALUES (%s, %s, %s, %s)
-                       ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload, version))
-                saved = connection.execute(
-                    """SELECT close_meta, protocol_version FROM ingested_ledgers
-                       WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
-                    (reset, sequence)).fetchone()
-                if saved is None or bytes(saved[0]) != payload or saved[1] != version:
-                    raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+                if rows and buffered_bytes + len(payload) > INSERT_CHUNK_BYTES:
+                    flush()
+                rows.append((sequence, payload, version))
+                buffered_bytes += len(payload)
+                if (len(rows) >= INSERT_CHUNK_ROWS
+                        or buffered_bytes >= INSERT_CHUNK_BYTES):
+                    flush()
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
                                      on_record=store)
+            flush()
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
                 "ledger_count": last - first + 1}

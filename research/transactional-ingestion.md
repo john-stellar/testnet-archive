@@ -25,6 +25,11 @@ reset-qualified ledger header; its population remains separate integration work.
 A repeated or overlapping batch must agree with existing bytes; conflicting
 metadata or records abort instead of overwriting data. A late decoding error,
 constraint violation, or failed commit cannot acknowledge partial ingestion.
+Historical imports buffer at most 128 ledger rows or 8 MiB of XDR per chunk
+(except an individually larger ledger, still subject to the decoded artifact
+limit). Each chunk uses one set-based PostgreSQL INSERT and one ordered
+locking read to verify all stored XDR bytes and protocol versions, including
+rows already present. Chunk boundaries are not commit boundaries.
 Readers see committed rows only. Retry the entire batch on a transient
 database failure; the connection must be idle so ingestion cannot succeed
 inside an uncommitted outer transaction.

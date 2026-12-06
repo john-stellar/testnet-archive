@@ -62,6 +62,65 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_bulk_chunks_retry_and_late_conflict(self):
+        from unittest.mock import patch
+
+        pair = self.batch(2, 6, [record(i) for i in range(2, 7)])
+        chunks = []
+        original = ingestion.insert_ledger_chunk
+
+        def capture(connection, reset, rows):
+            chunks.append([row[0] for row in rows])
+            return original(connection, reset, rows)
+
+        with patch.object(ingestion, "INSERT_CHUNK_ROWS", 2), patch.object(
+                ingestion, "insert_ledger_chunk", side_effect=capture):
+            ingestion.ingest(self.db, *pair)
+            self.assertEqual(chunks, [[2, 3], [4, 5], [6]])
+            chunks.clear()
+            ingestion.ingest(self.db, *pair)
+            self.assertEqual(chunks, [[2, 3], [4, 5], [6]])
+            self.assertEqual(self.counts(), (1, 5))
+            with self.db.transaction():
+                self.db.execute("TRUNCATE ingested_batches, ingested_ledgers")
+            ingestion.ingest(self.db, *self.batch(6, 6, [record(6)]))
+            with self.db.transaction():
+                self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "
+                                "WHERE sequence = 6", (b"old",))
+            # New rows in earlier chunks must roll back when a later
+            # chunk detects conflicting existing history.
+            chunks.clear()
+            with self.assertRaisesRegex(ValueError, "ledger 6"):
+                ingestion.ingest(self.db, *self.batch(2, 7, [record(i) for i in range(2, 8)]))
+            self.assertEqual(chunks, [[2, 3], [4, 5], [6, 7]])
+            self.assertEqual(self.counts(), (1, 1))
+            with self.db.transaction():
+                self.assertEqual(self.db.execute(
+                    "SELECT sequence, close_meta FROM ingested_ledgers").fetchall(),
+                    [(6, b"old")])
+
+    def test_byte_limit_and_single_large_ledger(self):
+        from unittest.mock import patch
+
+        payloads = [record(i) for i in range(2, 5)]
+        chunks = []
+        original = ingestion.insert_ledger_chunk
+
+        def capture(connection, reset, rows):
+            chunks.append([row[0] for row in rows])
+            return original(connection, reset, rows)
+
+        with patch.object(ingestion, "INSERT_CHUNK_BYTES", len(payloads[0]) + 1), patch.object(
+                ingestion, "insert_ledger_chunk", side_effect=capture):
+            ingestion.ingest(self.db, *self.batch(2, 4, payloads))
+            self.assertEqual(chunks, [[2], [3], [4]])
+        with patch.object(ingestion, "INSERT_CHUNK_BYTES", 1), patch.object(
+                ingestion, "insert_ledger_chunk", side_effect=capture):
+            chunks.clear()
+            ingestion.ingest(self.db, *self.batch(2, 4, payloads))
+            self.assertEqual(chunks, [[2], [3], [4]])
+        self.assertEqual(self.counts(), (1, 3))
+
     def test_protocol_versions_across_resets_and_upgrades(self):
         from stellar_sdk import xdr
         from test_ledger_order import ordered_fixture
@@ -154,8 +213,10 @@ class TransactionTest(unittest.TestCase):
 
     def test_late_invalid_xdr_rolls_back_earlier_record(self):
         pair = self.batch(2, 3, [record(2), record(3)[:-1]])
-        with self.assertRaises(ValueError):
-            ingestion.ingest(self.db, *pair)
+        from unittest.mock import patch
+        with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1):
+            with self.assertRaises(ValueError):
+                ingestion.ingest(self.db, *pair)
         self.assertEqual(self.counts(), (0, 0))
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (1, 2))
@@ -165,8 +226,10 @@ class TransactionTest(unittest.TestCase):
         with self.db.transaction():
             self.db.execute("ALTER TABLE ingested_ledgers ADD CONSTRAINT reject_three CHECK (sequence <> 3)")
         try:
-            with self.assertRaises(psycopg.errors.CheckViolation):
-                ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
+            from unittest.mock import patch
+            with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1):
+                with self.assertRaises(psycopg.errors.CheckViolation):
+                    ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
             self.assertEqual(self.counts(), (0, 0))
         finally:
             with self.db.transaction():
