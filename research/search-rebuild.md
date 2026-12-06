@@ -27,8 +27,14 @@ coverage separately. The compressed and decoded per-batch limits default to
 Each output is an existing browser-compatible `stellar-testnet-search-v1`
 index at `<reset>/<exact-source-key>.search.json`, preserving ledger sequences,
 transaction hashes (including failed transactions), and typed G, M, and C
-references. Identical source keys or transaction hashes in different resets
-remain separate. Overlapping batches retain their separate provenance; the
+references. Each ledger also records the 32-byte hexadecimal commitments
+`tx_set_hash` (LedgerHeader.scpValue.txSetHash) and `tx_set_result_hash`
+(LedgerHeader.txSetResultHash). Open a ledger in the explorer to see both
+for each source observation. These are recorded header values, not independently
+recomputed commitments or a consensus proof. Existing v1 indexes without them
+remain readable and display an unavailable message; regenerate from retained
+XDR to populate the missing values. Identical source keys or transaction hashes
+in different resets remain separate. Overlapping batches retain their separate provenance; the
 report counts ledger occurrences, not unique ledgers, and does not resolve
 conflicting historical observations. It does not assert consensus authenticity.
 

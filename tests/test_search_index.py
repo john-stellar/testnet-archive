@@ -12,6 +12,7 @@ from stellar_sdk import xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
+from test_ledger_header_hash import ENTRY, meta_record
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -27,6 +28,8 @@ class SearchIndexTest(unittest.TestCase):
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
         ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
         ledger.v0.tx_processing.append(tx)
+        ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
+        ledger.v0.ledger_header.header.tx_set_result_hash = xdr.Hash(bytes.fromhex("34" * 32))
         data = struct.pack(">III", 2, 3, 2) + record(2) + ledger.to_xdr_bytes()
         with tempfile.TemporaryDirectory() as folder:
             artifact = Path(folder) / "batch.xdr.zst"
@@ -41,14 +44,26 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
+                {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [],
+                {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 search_index.build_index(artifact, manifest_path)
+
+    def test_header_commitments_are_extracted_from_all_supported_metadata_arms(self):
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                ledger = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
+                entry = search_index.ledger_entry(ledger)
+                self.assertEqual(entry["sequence"], 42)
+                self.assertEqual(entry["tx_set_hash"], "22" * 32)
+                self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
+                self.assertEqual(entry["transaction_hashes"], [])
 
     def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
         def index(reset, captured, first, count, tx=True):
