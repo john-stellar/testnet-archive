@@ -114,10 +114,12 @@ class S3ObjectStorage:
         return self.prefix + validate_key(key)
 
     @staticmethod
-    def _info(key, size):
+    def _info(key, size, version_id=None):
         if type(size) is not int or size < 0:
             raise ValueError("Invalid S3 object size")
-        return ObjectInfo(key, size)
+        if version_id is not None and (not isinstance(version_id, str) or not version_id):
+            raise ValueError("Invalid S3 object version identifier")
+        return ObjectInfo(key, size, version_id)
 
     @contextmanager
     def _read_errors(self, key):
@@ -133,7 +135,7 @@ class S3ObjectStorage:
         remote_key = self._remote_key(key)
         with self._read_errors(key):
             result = self.client.head_object(Bucket=self.bucket, Key=remote_key)
-        return self._info(key, result["ContentLength"])
+        return self._info(key, result["ContentLength"], result.get("VersionId"))
 
     def open(self, key):
         remote_key = self._remote_key(key)
@@ -174,7 +176,7 @@ class S3ObjectStorage:
                 # A 409 conflict, unsupported condition, or ambiguous failure
                 # must not fall back to an unconditional upload.
                 raise
-        return ObjectInfo(key, size)
+        return self._info(key, size, result.get("VersionId"))
 
     def list(self, prefix=""):
         requested = self.prefix + validate_prefix(prefix)
