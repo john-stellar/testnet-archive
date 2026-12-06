@@ -1,0 +1,13 @@
+[Unit]
+Description=Monitor failed and stalled Stellar Testnet archive imports
+# Optional administrator email: see research/import-alerts.md.
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/testnet-archive
+StateDirectory=testnet-archive
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/import-alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json
+TimeoutStartSec=60s
