@@ -54,6 +54,11 @@
           <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
           <label for="operation-reset">Reset date (optional)</label>
           <input id="operation-reset" type="date" min="0001-01-01" max="9999-12-31">
+          <label for="operation-type">Operation type (optional)</label>
+          <input id="operation-type" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="PAYMENT">
+          <label for="operation-account">Account address (optional)</label>
+          <input id="operation-account" type="text" maxlength="69" autocomplete="off" spellcheck="false" placeholder="G… or M…">
+          <p class="hint">Filters combine with the reset date. Account matches include the effective operation source and typed account references in that submitted operation, not accounts from unrelated operations or fee sponsors. G addresses also match their muxed base account; M addresses match the exact muxed ID. Older indexes without per-operation account references are excluded when filtering by account; regenerate from XDR.</p>
           <button class="primary" type="submit">Browse operations</button>
         </fieldset>
       </form>

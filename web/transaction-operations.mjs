@@ -1,5 +1,6 @@
 // Preserve the envelope vector exactly, including repeated operation types.
-export function validateTransactionOperations(ledger) {
+export function validateTransactionOperations(ledger, validAddress) {
+  validateOperationAccounts(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_operations")) return;
   const details = ledger.transaction_operations;
   const invalid = () => { throw new Error("Invalid transaction operations in search index."); };
@@ -20,4 +21,20 @@ export function transactionOperationDetails(operations) {
   if (operations == null) return [[label, "Unavailable in this index — regenerate from XDR"]];
   return [[label, operations.length === 0 ? "None" : operations.length],
     ...operations.map((type, index) => ["Operation " + index + " (zero-based)", type])];
+}
+
+function validateOperationAccounts(ledger, validAddress) {
+  if (!Object.hasOwn(ledger, "transaction_operation_accounts")) return;
+  const map = ledger.transaction_operation_accounts;
+  const invalid = () => { throw new Error("Invalid operation accounts in search index."); };
+  if (!map || typeof map !== "object" || Array.isArray(map)) invalid();
+  for (const [hash, vectors] of Object.entries(map)) {
+    const types = ledger.transaction_operations?.[hash];
+    if (!Array.isArray(types) || !Array.isArray(vectors) || vectors.length !== types.length) invalid();
+    for (const addresses of vectors) {
+      if (!Array.isArray(addresses) || new Set(addresses).size !== addresses.length ||
+          addresses.some(value => typeof value !== "string" || !/^[GM]/.test(value) ||
+            !validAddress(value))) invalid();
+    }
+  }
 }

@@ -117,7 +117,7 @@ export function validateIndex(index) {
     validateTransactionConditions(ledger);
     validateTransactionSignatures(ledger);
     validateTransactionResults(ledger);
-    validateTransactionOperations(ledger);
+    validateTransactionOperations(ledger, validAddress);
     validateTransactionChanges(ledger);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
