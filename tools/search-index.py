@@ -11,6 +11,7 @@ from stellar_sdk import StrKey, xdr
 from ledger_order import transaction_fee_rows
 from transaction_xdr import indexed_transaction_xdr
 from operation_offers import indexed_operation_offers
+from operation_results import indexed_operation_results
 from operation_trustlines import indexed_operation_trustlines
 from operation_claimable_balances import indexed_operation_claimable_balances
 from transaction_operations import indexed_transaction_operations
@@ -113,6 +114,7 @@ def ledger_entry(record):
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
         **indexed_operation_offers(record, arm),
+        **indexed_operation_results(record, arm),
         **indexed_operation_trustlines(record, arm),
         **indexed_operation_claimable_balances(record, arm),
         **indexed_transaction_signatures(record, arm),
