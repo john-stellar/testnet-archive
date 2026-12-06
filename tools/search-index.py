@@ -11,6 +11,7 @@ from stellar_sdk import StrKey, xdr
 from ledger_order import transaction_fee_rows
 from transaction_operations import indexed_transaction_operations
 from transaction_conditions import indexed_transaction_conditions
+from transaction_signatures import indexed_transaction_signatures
 from transaction_envelopes import indexed_transaction_envelopes
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
@@ -104,6 +105,7 @@ def ledger_entry(record):
         **ledger_addresses(record),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
+        **indexed_transaction_signatures(record, arm),
         **indexed_transaction_envelopes(record, arm),
         **({"transaction_results": results} if results else {}),
         "transaction_fees": transaction_fee_rows(record),

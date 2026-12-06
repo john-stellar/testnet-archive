@@ -3,6 +3,7 @@ import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./tran
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
+import {transactionSignatureDetails} from "./transaction-signatures.mjs";
 import {transactionResultDetails} from "./transaction-results.mjs";
 import {transactionOperationDetails} from "./transaction-operations.mjs";
 
@@ -40,6 +41,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
+      transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_signatures?.[transaction] ?? null : null,
       transactionOperations: position < 0 || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_operations?.[transaction] ?? null,
       transactionResult: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
@@ -161,7 +164,8 @@ export function createRecordNavigator(output, getIndexes) {
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
           ...transactionResultDetails(observation.transactionResult),
           ...transactionConditionDetails(observation.transactionConditions),
-          ...transactionOperationDetails(observation.transactionOperations)
+          ...transactionOperationDetails(observation.transactionOperations),
+          ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
