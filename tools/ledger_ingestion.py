@@ -41,6 +41,45 @@ SCHEMA = (
 )
 
 
+# Bound both buffered rows and XDR bytes; a single large ledger is still
+# accepted within the artifact's existing decoded limit.
+INSERT_CHUNK_ROWS = 128
+INSERT_CHUNK_BYTES = 8 * 1024 * 1024
+
+
+def insert_ledger_chunk(connection, reset, rows):
+    """Insert and verify a chunk, returning only newly inserted sequences."""
+    if not rows:
+        return []
+    sequences, payloads, versions, transactions, operations, events = map(list, zip(*rows))
+    inserted = connection.execute(
+        """INSERT INTO ingested_ledgers
+               (reset_date, sequence, close_meta, protocol_version,
+                transaction_count, operation_count, contract_event_count)
+           SELECT %s, sequence, close_meta, protocol_version,
+                  transaction_count, operation_count, contract_event_count
+           FROM unnest(%s::bigint[], %s::bytea[], %s::bigint[],
+                       %s::bigint[], %s::bigint[], %s::bigint[])
+               AS incoming(sequence, close_meta, protocol_version,
+                           transaction_count, operation_count, contract_event_count)
+           ORDER BY sequence
+           ON CONFLICT (reset_date, sequence) DO NOTHING
+           RETURNING sequence""",
+        (reset, sequences, payloads, versions, transactions, operations, events)).fetchall()
+    # A separate READ COMMITTED statement sees concurrent insert winners.
+    saved = connection.execute(
+        """SELECT sequence, close_meta, protocol_version, transaction_count,
+                  operation_count, contract_event_count FROM ingested_ledgers
+           WHERE reset_date = %s AND sequence = ANY(%s::bigint[])
+           ORDER BY sequence FOR UPDATE""",
+        (reset, sequences)).fetchall()
+    by_sequence = {row[0]: (bytes(row[1]), *row[2:]) for row in saved}
+    for sequence, *values in rows:
+        if by_sequence.get(sequence) != tuple(values):
+            raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
+    return [row[0] for row in inserted]
+
+
 def require_idle(connection):
     from psycopg.pq import TransactionStatus
     if connection.info.transaction_status != TransactionStatus.IDLE:
@@ -167,34 +206,39 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
 
             delta = [inserted_batch, identity[3] * inserted_batch, 0, 0, 0, 0, 0]
 
+            rows = []
+            buffered_bytes = 0
+
+            def flush():
+                nonlocal buffered_bytes
+                if rows:
+                    inserted = set(insert_ledger_chunk(connection, reset, rows))
+                    for sequence, payload, version, *counts in rows:
+                        if sequence in inserted:
+                            for i, value in enumerate((1, len(payload), *counts), 2):
+                                delta[i] += value
+                    rows.clear()
+                    buffered_bytes = 0
+
             def store(record):
+                nonlocal buffered_bytes
                 validate_ledger_hash(record)
                 arm = getattr(record, f"v{record.v}")
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()
                 version = ledger_protocol_version(record)
                 counts = ledger_counts(record)
-                inserted = connection.execute(
-                    """INSERT INTO ingested_ledgers
-                       (reset_date, sequence, close_meta, protocol_version,
-                        transaction_count, operation_count, contract_event_count)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)
-                       ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload, version, *counts)).rowcount
-                saved = connection.execute(
-                    """SELECT close_meta, protocol_version, transaction_count,
-                              operation_count, contract_event_count FROM ingested_ledgers
-                       WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
-                    (reset, sequence)).fetchone()
-                if (saved is None or bytes(saved[0]) != payload
-                        or tuple(saved[1:]) != (version, *counts)):
-                    raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
-                if inserted:
-                    for i, value in enumerate((1, len(payload), *counts), 2):
-                        delta[i] += value
+                if rows and buffered_bytes + len(payload) > INSERT_CHUNK_BYTES:
+                    flush()
+                rows.append((sequence, payload, version, *counts))
+                buffered_bytes += len(payload)
+                if (len(rows) >= INSERT_CHUNK_ROWS
+                        or buffered_bytes >= INSERT_CHUNK_BYTES):
+                    flush()
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
                                      on_record=store)
+            flush()
             add_counts(connection, reset, delta)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
