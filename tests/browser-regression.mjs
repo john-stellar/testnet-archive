@@ -293,5 +293,12 @@ test("ledger details display complete header commitments and identify legacy omi
     await page.getByRole("button", {name:"Load ledger details"}).click();
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkCommitments(page.locator("#ledger-observations dl"));
+    const reference = await page.evaluate(() => location.hash);
+    await page.getByRole("link", {name:"Skip to main content"}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "main-content");
+    assert.equal(await page.evaluate(() => location.hash), reference);
+    assert.equal(await page.locator("#ledger-detail").isVisible(), true);
+    await checkCommitments(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
 });

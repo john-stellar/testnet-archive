@@ -84,6 +84,14 @@ input.addEventListener("change", () => {
   indexes = null;
   render();
 });
+// The fragment identifies a ledger, not a scroll target. Keep that identity
+// when the keyboard-accessible skip link moves focus to the main content.
+document.querySelector('.skip-link[href="#main-content"]').addEventListener("click", event => {
+  event.preventDefault();
+  const main = document.getElementById("main-content");
+  main.focus();
+  main.scrollIntoView();
+});
 window.addEventListener("hashchange", () => {
   render();
   title.tabIndex = -1;
