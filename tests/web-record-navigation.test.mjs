@@ -127,6 +127,42 @@ test("header commitments remain source-specific and legacy indexes remain readab
   }
 });
 
+test("header parameters preserve zeros, uint32 limits, and source-specific omissions", () => {
+  const current = batch(reset, "current", [[3, []]]);
+  Object.assign(current.ledgers[0], {base_fee:100, base_reserve:5000000, max_tx_set_size:4294967295});
+  const partial = batch(reset, "partial", [[3, []]]);
+  Object.assign(partial.ledgers[0], {base_fee:0, max_tx_set_size:0});
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "other-reset", [[3, []]]);
+  const selected = [current, partial, legacy, elsewhere].map(validateIndex);
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.baseFee, o.baseReserve, o.maxTxSetSize]), [
+    [100, 5000000, 4294967295], [0, null, 0], [null, null, null]
+  ]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  const labels = ["Base fee (stroops)", "Base reserve (stroops)", "Maximum transaction-set size (header limit)"];
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.equal(details.length, 3);
+  for (const [i, expected] of [
+    [0, [100, 5000000, 4294967295]], [1, [0, unavailable, 0]],
+    [2, [unavailable, unavailable, unavailable]]
+  ]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.deepEqual(labels.map(label => pairs[label]), expected);
+  }
+  for (const field of ["base_fee", "base_reserve", "max_tx_set_size"]) {
+    for (const value of [null, "100", true, [], {}, -1, 1.5, 4294967296]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger header parameter/);
+    }
+  }
+});
+
 test("transaction detail shows observation-specific application positions and ledger close timestamps", () => {
   const first = batch(reset, "first", [[3, [sibling, tx.toUpperCase(), tx]]]);
   first.ledgers[0].close_time = "1700000000";

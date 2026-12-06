@@ -263,7 +263,8 @@ test("ledger details display complete header commitments and identify legacy omi
   const set = "12".repeat(32), result = "34".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
-    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result}]};
+    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result,
+      base_fee:100, base_reserve:5000000, max_tx_set_size:0}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[]}]};
   const fixture = (name, data) => ({name, mimeType:"application/json",
@@ -280,9 +281,14 @@ test("ledger details display complete header commitments and identify legacy omi
       assert.equal(await details.count(), 2);
       const observations = await details.allTextContents();
       assert.ok(observations.some(text => text.includes("Transaction-set hash" + set) &&
-        text.includes("Transaction-result set hash" + result)));
+        text.includes("Transaction-result set hash" + result) &&
+        text.includes("Base fee (stroops)100") && text.includes("Base reserve (stroops)5000000") &&
+        text.includes("Maximum transaction-set size (header limit)0")));
       assert.ok(observations.some(text => text.includes("Transaction-set hashUnavailable in this index") &&
-        text.includes("Transaction-result set hashUnavailable in this index")));
+        text.includes("Transaction-result set hashUnavailable in this index") &&
+        text.includes("Base fee (stroops)Unavailable in this index") &&
+        text.includes("Base reserve (stroops)Unavailable in this index") &&
+        text.includes("Maximum transaction-set size (header limit)Unavailable in this index")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
