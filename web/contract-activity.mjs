@@ -1,6 +1,7 @@
 import {parseQuery} from "./search.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationArgumentSummary} from "./invocation-arguments.mjs";
+import {contractCreationActivity, validateContractDeployments} from "./contract-deployments.mjs";
 
 export function contractAddress(value) {
   try {
@@ -11,6 +12,7 @@ export function contractAddress(value) {
 }
 
 export function validateContractActivity(ledger, validAddress) {
+  validateContractDeployments(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_contract_addresses")) return;
   const map = ledger.transaction_contract_addresses;
   const invalid = () => { throw new Error("Invalid transaction contract references in search index."); };
@@ -78,20 +80,22 @@ function* sourceRows(index, ordinal, address, cursor) {
   }
   for (let i = end; i >= 0; i--) {
     const ledger = index.ledgers[i];
-    if (!ledger.contract_addresses?.includes(address)) continue;
+    const ledgerReference = ledger.contract_addresses?.includes(address);
+    if (!ledgerReference && !ledger.transaction_operation_host_functions) continue;
     const common = {reset:index.reset_date, sequence:ledger.sequence, ordinal,
       source:index.source_uri, digest:index.artifact_sha256};
     const resume = cursor && index.reset_date === cursor.reset &&
       ledger.sequence === cursor.sequence && ordinal === cursor.ordinal;
     const map = ledger.transaction_contract_addresses;
-    if (!resume) yield {...common, position:-1, hash:null, result:null,
+    if (!resume && ledgerReference) yield {...common, position:-1, hash:null, result:null,
       kind:"Ledger reference", complete:ledger.transaction_hashes.length === Object.keys(map ?? {}).length};
     for (let position = resume ? cursor.position + 1 : 0; position < ledger.transaction_hashes.length; position++) {
       const hash = ledger.transaction_hashes[position].toLowerCase();
       const invocationDetails = contractInvocations(ledger, hash, address);
-      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length) continue;
-      yield {...common, position, hash, kind:"Transaction reference", invocationDetails,
-        result:ledger.transaction_results?.[hash] ?? null};
+      const creation = contractCreationActivity(ledger, hash, address);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length) continue;
+      yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
+        invocationDetails, result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
   }
 }
@@ -121,8 +125,11 @@ export function contractActivityPage(indexes, value, cursor = null, limit = 50) 
 
 export function contractReferenceStatus(row) {
   if (!row.hash) return row.complete ? "Ledger-wide reference" : "Ledger-wide reference; transaction metadata incomplete";
-  if (!row.result) return "Transaction outcome unavailable";
-  const status = row.result.code === 0 || row.result.code === 1 ? "Successful transaction" :
-    row.result.code < 0 ? "Failed transaction" : "Unknown transaction outcome";
-  return status + " · " + row.result.name + " (" + row.result.code + ")";
+  let status = "Transaction outcome unavailable";
+  if (row.result) {
+    status = (row.result.code === 0 || row.result.code === 1 ? "Successful transaction" :
+      row.result.code < 0 ? "Failed transaction" : "Unknown transaction outcome") +
+      " · " + row.result.name + " (" + row.result.code + ")";
+  }
+  return [status, ...(row.creation ?? [])].join("; ");
 }
