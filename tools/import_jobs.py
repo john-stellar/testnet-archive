@@ -20,6 +20,7 @@ else:
     from import_object_resolution import unique_fields
 
 JOBS_ROUTE = "/admin/imports/jobs"
+FAILED_BATCH_ROUTE = "/admin/imports/failed-batches"
 JOBS_ENV = "TESTNET_ARCHIVE_IMPORT_JOBS_DATABASE"
 JOB_PATH = re.compile(r"/admin/imports/jobs/([1-9][0-9]{0,17})(?:/(pause|resume|cancel))?")
 
@@ -124,6 +125,39 @@ class JobStore:
             rows = db.execute("SELECT * FROM import_jobs WHERE " + " AND ".join(clauses)
                               + " ORDER BY id DESC LIMIT ?", (*args, limit + 1)).fetchall()
         return {"jobs": [self.public(row) for row in rows[:limit]],
+                "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
+
+    def failed_batches(self, query=""):
+        """Read terminal failures at their durable cursor, not every pending object."""
+        term, _, limit, before = history_parameters(query, {"failed"})
+        if not self.database.exists():
+            return {"batches": [], "next_before": None}
+        clauses = ["state = 'failed'", "id < ?", "next_object < total_objects"]
+        args = [before]
+        if term:
+            clauses.append("""(instr(CAST(id AS TEXT), ?) > 0
+                OR instr(CAST(scan_id AS TEXT), ?) > 0
+                OR instr(json_extract(objects, '$[' || next_object || '].reset_date'), ?) > 0
+                OR instr(json_extract(objects, '$[' || next_object || '].object_key'), ?) > 0)""")
+            args.extend((term, term, term, term))
+        with self.connection() as db:
+            rows = db.execute(
+                "SELECT * FROM import_jobs WHERE " + " AND ".join(clauses)
+                + " ORDER BY id DESC LIMIT ?", (*args, limit + 1),
+            ).fetchall()
+        batches = []
+        for row in rows[:limit]:
+            objects = json.loads(row["objects"])
+            batch = objects[row["next_object"]]
+            batches.append({
+                "job_id": row["id"],
+                "scan_id": row["scan_id"],
+                "object_index": row["next_object"],
+                "batch": {key: batch[key] for key in
+                          ("reset_date", "object_key", "first_ledger", "last_ledger", "size_bytes")
+                          if key in batch},
+            })
+        return {"batches": batches,
                 "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
 
     def get(self, job_id):
