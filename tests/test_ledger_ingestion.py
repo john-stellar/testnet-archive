@@ -205,6 +205,61 @@ class TransactionTest(unittest.TestCase):
                 self.assertIsNone(read_ledger_changes(self.db, reset, 3))
         self.assertEqual(self.counts(), (2, 2))
 
+    def test_archive_summary_tracks_only_committed_unique_records(self):
+        from datetime import datetime
+        from test_ledger_order import ordered_fixture
+        from test_event_order import event, diagnostic, v3, v4
+        import psycopg
+        from unittest.mock import patch
+
+        def totals():
+            with psycopg.connect(DSN) as reader:
+                summary = ingestion.archive_summary(reader)
+            self.assertEqual(summary["schema"], "stellar-testnet-import-totals-v1")
+            self.assertEqual(datetime.fromisoformat(summary["as_of"]).utcoffset().total_seconds(), 0)
+            return tuple(summary["totals"][key] for key in
+                         ("ledgers", "transactions", "operations", "contract_events"))
+
+        self.assertEqual(totals(), (0, 0, 0, 0))
+        meta, _, _ = ordered_fixture(sequence=2, version=2)
+        meta.v2.tx_processing[0].tx_apply_processing = v3(
+            [event(7), event(7)], [diagnostic(8, True)])
+        meta.v2.tx_processing[1].tx_apply_processing = v4(
+            [[event(9)]], [(0, event(10, 0))], [diagnostic(11, False)])
+        payload = hashed_metadata(meta)
+        pair = self.batch(2, 3, [payload, record(3)])
+        verify = ingestion.archive.verify_sequences
+        observed = []
+
+        def inspect(*args, on_record, **kwargs):
+            def store(record):
+                on_record(record)
+                observed.append(totals())
+                with self.assertRaisesRegex(ValueError, "idle connection"):
+                    ingestion.archive_summary(self.db)
+            return verify(*args, on_record=store, **kwargs)
+
+        with patch.object(ingestion.archive, "verify_sequences", inspect):
+            ingestion.ingest(self.db, *pair)
+        self.assertEqual(observed, [(0, 0, 0, 0), (0, 0, 0, 0)])
+        self.assertEqual(totals(), (2, 2, 3, 4))
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *self.batch(3, 4, [record(3), record(4)]))
+        self.assertEqual(totals(), (3, 2, 3, 4))
+        ingestion.ingest(self.db, *self.batch(2, 2, [payload], "2025-08-14"))
+        self.assertEqual(totals(), (4, 4, 6, 8))
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *self.batch(5, 6, [record(5), record(6)[:-1]]))
+        self.assertEqual(totals(), (4, 4, 6, 8))
+
+        # Simulate upgrading an existing database without the count columns.
+        with self.db.transaction():
+            for column in ("transaction_count", "operation_count", "contract_event_count"):
+                self.db.execute(f"ALTER TABLE ingested_ledgers DROP COLUMN {column}")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        self.assertEqual(totals(), (4, 4, 6, 8))
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)

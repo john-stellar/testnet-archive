@@ -1,6 +1,7 @@
 """Transactional PostgreSQL ingestion of verified, reset-qualified Galexie batches."""
 
 import argparse
+from datetime import timezone
 from pathlib import Path
 import tempfile
 
@@ -9,7 +10,7 @@ from database_pool import connect_utc
 import testnet_archive as archive
 import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
-from ledger_order import ledger_protocol_version
+from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
 
 SCHEMA = (
@@ -29,6 +30,9 @@ SCHEMA = (
         sequence BIGINT NOT NULL CHECK (sequence BETWEEN 2 AND 4294967295),
         close_meta BYTEA NOT NULL,
         protocol_version BIGINT NOT NULL CHECK (protocol_version BETWEEN 0 AND 4294967295),
+        transaction_count BIGINT NOT NULL CHECK (transaction_count >= 0),
+        operation_count BIGINT NOT NULL CHECK (operation_count >= 0),
+        contract_event_count BIGINT NOT NULL CHECK (contract_event_count >= 0),
         PRIMARY KEY (reset_date, sequence)
     )""",
     """CREATE INDEX IF NOT EXISTS ingested_batches_reset_range_idx
@@ -42,6 +46,33 @@ def require_idle(connection):
         raise ValueError("Ingestion requires an idle connection")
 
 
+def ledger_counts(record):
+    """Count recorded transaction positions, submitted operations, and committed events."""
+    transactions = ordered_transactions(record)
+    return (len(transactions), sum(len(tx.operations) for tx in transactions),
+            sum(len(tx.events) for tx in transactions))
+
+
+def archive_summary(connection):
+    """Read a consistent snapshot of committed imported records, not source ranges."""
+    require_idle(connection)
+    with connection.transaction():
+        as_of, *counts = connection.execute("""
+            SELECT statement_timestamp(), count(*),
+                   coalesce(sum(transaction_count), 0),
+                   coalesce(sum(operation_count), 0),
+                   coalesce(sum(contract_event_count), 0)
+            FROM ingested_ledgers
+        """).fetchone()
+        totals = dict(zip(("ledgers", "transactions", "operations", "contract_events"),
+                          map(int, counts)))
+        if any(not 0 <= value <= 2**53 - 1 for value in totals.values()):
+            raise ValueError("Archive total exceeds public JSON safe integer range")
+        return {"schema": "stellar-testnet-import-totals-v1",
+                "as_of": as_of.astimezone(timezone.utc).isoformat(),
+                "totals": totals}
+
+
 def initialize(connection):
     require_idle(connection)
     with connection.transaction():
@@ -52,10 +83,15 @@ def initialize(connection):
         connection.execute("LOCK TABLE ingested_ledgers IN ACCESS EXCLUSIVE MODE")
         connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
             protocol_version BIGINT CHECK (protocol_version BETWEEN 0 AND 4294967295)""")
+        for column in ("transaction_count", "operation_count", "contract_event_count"):
+            connection.execute(f"""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
+                {column} BIGINT CHECK ({column} >= 0)""")
         from stellar_sdk import xdr
         while True:
             rows = connection.execute("""SELECT reset_date, sequence, close_meta
                 FROM ingested_ledgers WHERE protocol_version IS NULL
+                    OR transaction_count IS NULL OR operation_count IS NULL
+                    OR contract_event_count IS NULL
                 ORDER BY reset_date, sequence LIMIT 256""").fetchall()
             if not rows:
                 break
@@ -66,9 +102,13 @@ def initialize(connection):
                 header = getattr(record, f"v{record.v}").ledger_header.header
                 if record.to_xdr_bytes() != payload or header.ledger_seq.uint32 != sequence:
                     raise ValueError("Invalid stored ledger during protocol version backfill")
-                connection.execute("""UPDATE ingested_ledgers SET protocol_version = %s
-                    WHERE reset_date = %s AND sequence = %s""", (version, reset, sequence))
-        connection.execute("ALTER TABLE ingested_ledgers ALTER COLUMN protocol_version SET NOT NULL")
+                connection.execute("""UPDATE ingested_ledgers SET protocol_version = %s,
+                    transaction_count = %s, operation_count = %s, contract_event_count = %s
+                    WHERE reset_date = %s AND sequence = %s""",
+                    (version, *ledger_counts(record), reset, sequence))
+        for column in ("protocol_version", "transaction_count", "operation_count",
+                       "contract_event_count"):
+            connection.execute(f"ALTER TABLE ingested_ledgers ALTER COLUMN {column} SET NOT NULL")
 
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
@@ -129,16 +169,21 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 sequence = arm.ledger_header.header.ledger_seq.uint32
                 payload = record.to_xdr_bytes()
                 version = ledger_protocol_version(record)
+                counts = ledger_counts(record)
                 connection.execute(
-                    """INSERT INTO ingested_ledgers (reset_date, sequence, close_meta, protocol_version)
-                       VALUES (%s, %s, %s, %s)
+                    """INSERT INTO ingested_ledgers
+                       (reset_date, sequence, close_meta, protocol_version,
+                        transaction_count, operation_count, contract_event_count)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)
                        ON CONFLICT (reset_date, sequence) DO NOTHING""",
-                    (reset, sequence, payload, version))
+                    (reset, sequence, payload, version, *counts))
                 saved = connection.execute(
-                    """SELECT close_meta, protocol_version FROM ingested_ledgers
+                    """SELECT close_meta, protocol_version, transaction_count,
+                              operation_count, contract_event_count FROM ingested_ledgers
                        WHERE reset_date = %s AND sequence = %s FOR UPDATE""",
                     (reset, sequence)).fetchone()
-                if saved is None or bytes(saved[0]) != payload or saved[1] != version:
+                if (saved is None or bytes(saved[0]) != payload
+                        or tuple(saved[1:]) != (version, *counts)):
                     raise ValueError(f"Conflicting reset-qualified ledger {sequence}")
 
             archive.verify_sequences(staged, first, last, max_decoded_bytes,
@@ -150,7 +195,9 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--initialize", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--initialize", action="store_true")
+    mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--pin-catalog", type=Path)
@@ -167,9 +214,9 @@ def main(argv=None):
         checkpoint = None
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
-    if args.initialize:
+    if args.initialize or args.summary:
         if args.artifact or args.manifest or args.pin_catalog or checkpoint:
-            parser.error("Initialize separately from ingestion")
+            parser.error("Initialize or read summary separately from ingestion")
     elif not args.artifact or not args.manifest:
         parser.error("Supply an artifact and manifest")
     import psycopg
@@ -179,6 +226,8 @@ def main(argv=None):
         with connect_utc() as connection:
             if args.initialize:
                 initialize(connection)
+            elif args.summary:
+                print(json.dumps(archive_summary(connection)))
             else:
                 print(json.dumps(ingest(connection, args.artifact, args.manifest,
                                         pin_catalog=args.pin_catalog,

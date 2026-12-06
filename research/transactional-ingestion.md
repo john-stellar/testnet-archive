@@ -62,3 +62,25 @@ Use the committed-database mode for imported coverage; it does not publish
 normalized explorer records or claim independent consensus verification.
 The command emits a snapshot to stdout only after its read transaction succeeds;
 deploy it using the existing snapshot hosting mechanism.
+
+## Imported archive statistics
+
+Each newly ingested ledger stores its transaction, submitted operation, and
+committed event counts in the same row and transaction as its original XDR.
+The counts use the existing ordered projections: fee-bump operations come
+from the inner envelope, failed transaction submissions remain represented,
+and system and contract events are counted at their original positions,
+excluding diagnostic observations. Repeat or overlapping imports cannot add
+a second count for the same reset and ledger sequence. Separate resets count
+independently. A rollback leaves the previous totals unchanged. Re-run
+`--initialize` to backfill existing rows from canonical retained XDR; an
+invalid or incomplete projection aborts initialization instead of guessing.
+
+Run `python tools/ledger_ingestion.py --summary` against the initialized
+PostgreSQL database to obtain the public `stellar-testnet-import-totals-v1`
+JSON snapshot. A single SQL statement reads all four counts and its UTC
+observation timestamp consistently, without decoding the archive again.
+An initialized empty archive returns actual zero counts. The command does
+not update the static web deployment; the host must atomically publish its
+successful output as `archive-summary.json` after ingestion. Never replace a
+previous snapshot if the export fails.
