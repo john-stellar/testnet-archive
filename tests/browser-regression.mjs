@@ -474,3 +474,32 @@ test("transaction explorer distinguishes fee bump and inner transaction details 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("transaction signatures display opaque hints and bytes without claiming signer identity", async () => {
+  const hash = "ab".repeat(32), signature = "ff".repeat(64);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/signatures",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_signatures:{
+      [hash]:{envelope:[{hint:"00112233", signature}], inner:[{hint:"00112233", signature:"ab"}]}
+    }}]};
+  const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("signatures.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:new RegExp(hash)}).click();
+    const panel = page.locator('section[aria-labelledby="related-record-heading"]');
+    const observations = await panel.locator("dl").allTextContents();
+    assert.equal(observations.length, 2);
+    assert.ok(observations.some(text => text.includes("Outer fee-bump envelope signature 1 hint (hex)00112233") &&
+      text.includes("Outer fee-bump envelope signature 1 bytes (hex)" + signature) &&
+      text.includes("Inner transaction envelope signature 1 bytes (hex)ab") &&
+      text.includes("Signer identity, signature validity, and authorization are not established")));
+    assert.ok(observations.some(text => text.includes("Envelope signaturesUnavailable in this index")));
+    assert.equal(await panel.locator("dd a").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
