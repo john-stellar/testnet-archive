@@ -62,6 +62,39 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)], "2025-08-14"))
         self.assertEqual(self.counts(), (3, 5))
 
+    def test_protocol_versions_across_resets_and_upgrades(self):
+        from stellar_sdk import xdr
+        from test_ledger_order import ordered_fixture
+        from ledger_order import read_ordered_transactions
+
+        def payload(sequence, protocol, version):
+            meta, _, _ = ordered_fixture(sequence=sequence, version=version)
+            getattr(meta, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(protocol)
+            return meta.to_xdr_bytes()
+
+        pair = self.batch(2, 3, [payload(2, 22, 1), payload(3, 23, 2)])
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *pair)
+        ingestion.ingest(self.db, *self.batch(2, 2, [payload(2, 4294967295, 0)], "2025-08-14"))
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            rows = read_ordered_transactions(self.db, "2025-06-18", 3)
+            self.assertTrue(rows)
+            self.assertTrue(all(row.protocol_version == 23 for row in rows))
+            self.assertTrue(all(op.protocol_version == 23 for row in rows for op in row.operations))
+            self.db.execute("ALTER TABLE ingested_ledgers DROP COLUMN protocol_version")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT sequence, protocol_version FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall(), [(2, 22), (3, 23), (2, 4294967295)])
+            self.db.execute("UPDATE ingested_ledgers SET protocol_version = 24 WHERE sequence = 3")
+            with self.assertRaisesRegex(ValueError, "protocol version"):
+                read_ordered_transactions(self.db, "2025-06-18", 3)
+        with self.assertRaisesRegex(ValueError, "Conflicting reset-qualified ledger"):
+            ingestion.ingest(self.db, *pair)
+
     def test_transaction_and_operation_order_round_trip(self):
         from ledger_order import read_ordered_transactions
         from test_ledger_order import ordered_fixture
@@ -156,6 +189,71 @@ class TransactionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "idle connection"):
                 ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
         self.assertEqual(self.counts(), (0, 0))
+
+
+class SorobanIntegerTest(unittest.TestCase):
+    def test_every_integer_width_and_signed_boundary(self):
+        from soroban_values import decode_scval
+        # XDR discriminants and widths, independent of the projection table.
+        for name, tag, bits, signed in (
+            ("U32", 3, 32, False), ("I32", 4, 32, True),
+            ("U64", 5, 64, False), ("I64", 6, 64, True),
+            ("TIMEPOINT", 7, 64, False), ("DURATION", 8, 64, False),
+            ("U128", 9, 128, False), ("I128", 10, 128, True),
+            ("U256", 11, 256, False), ("I256", 12, 256, True),
+        ):
+            maximum = (1 << (bits - int(signed))) - 1
+            minimum = -(1 << (bits - 1)) if signed else 0
+            numbers = {minimum, 0, 1, maximum - 1, maximum}
+            if signed:
+                numbers.update((-1, minimum + 1))
+            if maximum > 2**53:
+                numbers.update((2**53, 2**53 + 1))
+            for number in numbers:
+                with self.subTest(kind=name, number=number):
+                    payload = struct.pack(">i", tag) + number.to_bytes(
+                        bits // 8, "big", signed=signed)
+                    projected = decode_scval(payload)
+                    self.assertEqual(json.loads(json.dumps(projected)),
+                                     {"type": "SCV_" + name, "value": str(number)})
+
+    def test_nested_integer_map_keys_and_vector_order(self):
+        from soroban_values import decode_scval
+        key = struct.pack(">i", 11) + (2**256 - 1).to_bytes(32, "big")
+        first = struct.pack(">i", 10) + (-2**127).to_bytes(16, "big", signed=True)
+        second = struct.pack(">i", 9) + (2**128 - 1).to_bytes(16, "big")
+        vector = struct.pack(">iii", 16, 1, 2) + first + second
+        mapping = struct.pack(">iii", 17, 1, 1) + key + vector
+        self.assertEqual(decode_scval(mapping), {
+            "type": "SCV_MAP", "value": [{
+                "key": {"type": "SCV_U256", "value": str(2**256 - 1)},
+                "value": {"type": "SCV_VEC", "value": [
+                    {"type": "SCV_I128", "value": str(-2**127)},
+                    {"type": "SCV_U128", "value": str(2**128 - 1)},
+                ]},
+            }],
+        })
+        with self.assertRaises(ValueError):
+            decode_scval(key + bytes(4))
+
+    def test_event_projection_from_retained_xdr(self):
+        from unittest.mock import Mock
+        from soroban_values import read_contract_event_values
+        topic = struct.pack(">i", 11) + (2**256 - 1).to_bytes(32, "big")
+        data = struct.pack(">i", 12) + (-2**255).to_bytes(32, "big", signed=True)
+        # ContractEvent: extension, optional contract ID, type, body version,
+        # topic vector length, topic, and data.
+        payload = struct.pack(">iiiii", 0, 0, 1, 0, 1) + topic + data
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = (payload,)
+        self.assertEqual(read_contract_event_values(connection, 7), {
+            "topics": [{"type": "SCV_U256", "value": str(2**256 - 1)}],
+            "data": {"type": "SCV_I256", "value": str(-2**255)},
+        })
+        connection.execute.assert_called_once_with(
+            "SELECT event_xdr FROM archive_contract_events WHERE id = %s", (7,))
+        connection.execute.return_value.fetchone.return_value = None
+        self.assertIsNone(read_contract_event_values(connection, 8))
 
 
 if __name__ == "__main__":

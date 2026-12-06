@@ -44,6 +44,22 @@ class PoolSettings:
         return settings
 
 
+def configure_utc(connection):
+    """Set UTC on an idle connection without leaving a transaction open."""
+    with connection.transaction():
+        connection.execute("SET TIME ZONE 'UTC'")
+
+
+@contextmanager
+def connect_utc(dsn="", **kwargs):
+    """Open a direct PostgreSQL connection with explicit UTC session time."""
+    import psycopg
+
+    with psycopg.connect(dsn, **kwargs) as connection:
+        configure_utc(connection)
+        yield connection
+
+
 @contextmanager
 def open_database_pool(dsn, *, environ=None):
     """Own one pool per process and database identity; close it on shutdown.
@@ -67,6 +83,8 @@ def open_database_pool(dsn, *, environ=None):
         max_idle=settings.max_idle,
         max_lifetime=settings.max_lifetime,
         kwargs={"connect_timeout": settings.timeout},
+        configure=configure_utc,
+        reset=configure_utc,
         check=ConnectionPool.check_connection,
         open=False,
     )
