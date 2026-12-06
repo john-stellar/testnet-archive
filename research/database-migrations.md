@@ -42,3 +42,23 @@ the current physical schema or the integrity of archive data.
 The PostgreSQL service CI tests fresh installation, legacy data preservation,
 repeat runs, additive upgrades, tampered history, and transaction rollback.
 No production database is provisioned or migrated by CI.
+
+## Import jobs and batch processing
+
+The import-job migration creates private `import_jobs` and `import_batches`
+tables. A job records the confirmed inventory scan identifier, queue state,
+object count, and next whole-object checkpoint. Each batch records its
+zero-based position, reset-qualified source object, ledger bounds, size, state,
+and attempt count. Repeated imports may refer to the same source object in
+different jobs; duplicate positions or source objects within one job are rejected.
+The composite foreign key prevents out-of-range positions and orphan batches.
+Job deletion is restricted while batch history exists.
+
+Queue writers must insert the complete plan and its job in one transaction,
+and advance the job checkpoint together with successful batch processing in
+one transaction. The database does not infer completion from batch rows or
+enforce state-transition sequences; worker code must enforce these semantics.
+Scan IDs are recorded as positive identifiers without a cross-table foreign
+key until the PostgreSQL inventory schema is integrated. Runtime SQLite
+stores are unchanged; this migration does not backfill them or switch workers
+to PostgreSQL. The migration service tests these constraints and repeat runs.
