@@ -1,0 +1,91 @@
+import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
+import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
+import {operationPage} from "./operation-listing.mjs";
+
+const el = id => document.getElementById(id);
+const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
+const status = el("operation-status"), output = el("operation-output"), rows = el("operation-rows");
+const previous = el("previous-operations"), next = el("next-operations");
+const heading = output.querySelector("h2");
+let indexes = null, selected = [], cursors = [], continuation = null, pageNumber = 0;
+prepareResultTables();
+
+function clear() {
+  selected = [];
+  cursors = [];
+  continuation = null;
+  pageNumber = 0;
+  output.hidden = true;
+  rows.replaceChildren();
+  previous.disabled = next.disabled = true;
+  status.textContent = "";
+}
+input.addEventListener("change", () => { indexes = null; clear(); });
+reset.addEventListener("input", clear);
+
+function renderPage() {
+  const page = operationPage(selected, cursors[pageNumber]);
+  continuation = page.nextCursor;
+  const fragment = document.createDocumentFragment();
+  for (const row of page.rows) {
+    const tr = document.createElement("tr");
+    for (const value of [row.reset, row.sequence, row.hash, row.position, row.operation,
+      row.type, row.source, row.digest]) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  rows.replaceChildren(fragment);
+  output.hidden = !page.rows.length;
+  previous.disabled = pageNumber === 0;
+  next.disabled = continuation === null;
+  const start = pageNumber * 50 + 1;
+  status.textContent = page.rows.length
+    ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1) +
+      " from " + selected.length + " selected index(es)." + (next.disabled ? " End of selected operation history." : "")
+    : "No indexed operation observations for this selection. Missing operation vectors do not establish that no operations were submitted.";
+}
+
+function movePage(direction) {
+  if (output.hidden || (direction > 0 ? continuation === null : pageNumber === 0)) return;
+  if (direction > 0) cursors[++pageNumber] = continuation;
+  else pageNumber--;
+  renderPage();
+  heading.focus();
+}
+previous.addEventListener("click", () => movePage(-1));
+next.addEventListener("click", () => movePage(1));
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const focus = document.activeElement;
+  const fieldset = form.querySelector("fieldset");
+  clear();
+  fieldset.disabled = true;
+  try {
+    if (!indexes) {
+      const files = Array.from(input.files);
+      if (!files.length || files.length > 100 ||
+          files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
+        throw new Error("Select 1–100 search indexes totaling at most 128 MiB.");
+      }
+      status.textContent = "Reading local indexes…";
+      const loaded = [];
+      for (const file of files) {
+        try { loaded.push(await readIndex(file)); }
+        catch (error) { throw new Error(file.name + ": " + error.message); }
+      }
+      indexes = loaded;
+    }
+    selected = indexesForReset(indexes, reset.value);
+    cursors = [null];
+    renderPage();
+  } catch (error) {
+    status.textContent = error.message || "Unable to browse operations.";
+  } finally {
+    fieldset.disabled = false;
+    restoreFormFocus(focus, form);
+  }
+});
