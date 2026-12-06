@@ -62,12 +62,12 @@
           <button class="primary" type="submit">Search contract activity</button>
         </fieldset>
       </form>
-      <p class="hint">Results list ledger-wide references and matching transaction references separately, newest reset and ledger first, in recorded transaction order. Typed references can occur in submitted arguments, metadata, or failed diagnostics; a reference is not proof of invocation, deployment, or committed effects. Older indexes may only identify ledgers. Regenerate from XDR for transaction references. Overlapping sources remain separate; index observations are not independently verified.</p>
+      <p class="hint">Results list ledger-wide references and matching transaction references separately, newest reset and ledger first, in recorded transaction order. Typed references can occur in submitted arguments, metadata, or failed diagnostics; a reference is not proof of invocation, deployment, or committed effects. Direct submitted invocations show zero-based operation positions and recorded function names, including failed transactions. These names are observations, not a complete contract interface, and do not include unrecorded internal calls. Older indexes may lack invocation details; regenerate from XDR. Overlapping sources remain separate; index observations are not independently verified.</p>
       <p id="contract-status" class="status" role="status" aria-live="polite"></p>
       <section id="contract-output" class="result" hidden>
         <h2 tabindex="-1">Historical contract references</h2>
         <div class="table-wrap"><table aria-label="Historical contract references">
-          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Reference scope</th><th scope="col">Transaction hash</th><th scope="col">Transaction position (zero-based)</th><th scope="col">Recorded outcome</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th></tr></thead>
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Reference scope</th><th scope="col">Transaction hash</th><th scope="col">Transaction position (zero-based)</th><th scope="col">Recorded outcome</th><th scope="col">Submitted invocations / observed function names</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th></tr></thead>
           <tbody id="contract-rows"></tbody>
         </table></div>
         <div class="record-actions" role="group" aria-label="Contract activity pages">

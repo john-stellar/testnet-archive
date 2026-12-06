@@ -67,7 +67,7 @@ export function validateOperationHostFunctions(ledger, validAddress) {
   }
 }
 
-function symbol(value) {
+export function hostFunctionName(value) {
   const bytes = value.match(/../g)?.map(byte => parseInt(byte,16)) ?? [];
   const name = String.fromCharCode(...bytes);
   return /^[A-Za-z0-9_]+$/.test(name) ? name : "0x" + value;
@@ -79,7 +79,7 @@ export function hostFunctionSummary(type, row) {
   const parts = [row.kind, "Source: " + row.source];
   if (row.kind === invoke) {
     parts.push("Target: " + row.target + (row.target_type === contract ? "" : " (" + row.target_type + " XDR)"),
-      "Function: " + symbol(row.function_hex), "Arguments: " + row.argument_count);
+      "Function: " + hostFunctionName(row.function_hex), "Arguments: " + row.argument_count);
   } else if (row.kind === upload) {
     parts.push("Submitted Wasm SHA-256: " + row.wasm_sha256, "Wasm bytes: " + row.wasm_bytes);
   } else if (row.kind === create || row.kind === createV2) {

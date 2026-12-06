@@ -1,4 +1,5 @@
 import {parseQuery} from "./search.mjs";
+import {hostFunctionName} from "./operation-host-functions.mjs";
 
 export function contractAddress(value) {
   try {
@@ -25,6 +26,36 @@ export function validateContractActivity(ledger, validAddress) {
   }
 }
 
+// Only direct submitted calls with the exact target count as invocation evidence.
+// Argument, authorization, and diagnostic references alone do not establish a call.
+export function contractInvocations(ledger, hash, address) {
+  const types = ledger.transaction_operations?.[hash];
+  const hosts = ledger.transaction_operation_host_functions?.[hash];
+  const invocations = [];
+  let complete = Array.isArray(types);
+  for (let position = 0; position < (types?.length ?? 0); position++) {
+    if (types[position] !== "INVOKE_HOST_FUNCTION") continue;
+    const host = hosts?.[position];
+    if (!host) {
+      complete = false;
+      continue;
+    }
+    if (host.kind === "HOST_FUNCTION_TYPE_INVOKE_CONTRACT" &&
+        host.target_type === "SC_ADDRESS_TYPE_CONTRACT" && host.target === address) {
+      invocations.push({position, functionHex:host.function_hex, name:hostFunctionName(host.function_hex)});
+    }
+  }
+  return {invocations, complete};
+}
+
+export function contractInvocationSummary(row) {
+  if (!row.hash) return "—";
+  const {invocations, complete} = row.invocationDetails;
+  const names = invocations.map(call => "Operation " + call.position + ": " + call.name);
+  if (!complete) names.push("Invocation metadata incomplete — regenerate from XDR");
+  return names.join("; ") || "No recorded direct invocation";
+}
+
 function* sourceRows(index, ordinal, address, cursor) {
   const first = index.ledgers[0].sequence;
   let end = index.ledgers.length - 1;
@@ -46,8 +77,9 @@ function* sourceRows(index, ordinal, address, cursor) {
       kind:"Ledger reference", complete:ledger.transaction_hashes.length === Object.keys(map ?? {}).length};
     for (let position = resume ? cursor.position + 1 : 0; position < ledger.transaction_hashes.length; position++) {
       const hash = ledger.transaction_hashes[position].toLowerCase();
-      if (!map?.[hash]?.includes(address)) continue;
-      yield {...common, position, hash, kind:"Transaction reference",
+      const invocationDetails = contractInvocations(ledger, hash, address);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length) continue;
+      yield {...common, position, hash, kind:"Transaction reference", invocationDetails,
         result:ledger.transaction_results?.[hash] ?? null};
     }
   }
