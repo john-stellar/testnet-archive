@@ -57,6 +57,7 @@ class SearchIndexTest(unittest.TestCase):
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
+                 "transaction_contract_deployments": {digest.hex(): []},
                  "transaction_state_changes": {digest.hex(): {"count": 0, "rows": []}},
                  "transaction_xdr": {digest.hex(): {"envelope_xdr": None,
                      "result_xdr": tx.result.result.to_xdr(),

@@ -45,3 +45,46 @@ test("contract queries and transaction references are validated", () => {
   assert.throws(()=>batch("2025-06-18","bad",[ledger(2,{contract_addresses:[],
     transaction_contract_addresses:{[hash]:[address]}})]),/Invalid transaction contract/);
 });
+
+test("creation activity includes derived-only attempts, nested deployments, and unknown outcomes", () => {
+  const create = {source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    kind:"HOST_FUNCTION_TYPE_CREATE_CONTRACT_V2", authorization_count:0,
+    derived_contract:address, preimage_type:"CONTRACT_ID_PREIMAGE_FROM_ADDRESS",
+    executable_type:"CONTRACT_EXECUTABLE_WASM", constructor_argument_count:1,
+    deployer_xdr:"AAAAAAAAAAA=", salt:hash, wasm_sha256:other};
+  const tx = {transaction_operations:{[hash]:["INVOKE_HOST_FUNCTION"]},
+    transaction_operation_host_functions:{[hash]:[create]}};
+  const indexes = [batch("2025-06-18","old",[ledger(2,{...tx,contract_addresses:[],
+    transaction_results:{[hash]:{name:"txFAILED",code:-1}}})]),
+    batch("2025-08-14","new",[ledger(2,{...tx,
+      transaction_results:{[hash]:{name:"txSUCCESS",code:0},[other]:{name:"txSUCCESS",code:0}},
+      transaction_operation_results:{[hash]:[{outer:{name:"opINNER",code:0},
+        inner:{name:"INVOKE_HOST_FUNCTION_SUCCESS",code:0},applied:true,effects:null}]},
+      transaction_contract_deployments:{[other]:[{address,operation_index:0,change_index:2}]}})]),
+    batch("2025-06-18","unknown",[ledger(3,{...tx,contract_addresses:[]})])];
+  const all = [];
+  let cursor = null;
+  do {
+    const page = contractActivityPage(indexes,address,cursor,1);
+    all.push(...page.rows);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.equal(all.length,5);
+  assert.match(contractReferenceStatus(all[1]),/create-contract-v2.*Applied.*Wasm SHA-256/);
+  assert.match(contractReferenceStatus(all[2]),/Recorded contract instance creation.*change 2/);
+  assert.match(contractReferenceStatus(all[3]),/Application outcome unavailable/);
+  assert.match(contractReferenceStatus(all[4]),/Not applied/);
+  assert.equal(all[4].kind,"Creation / deployment activity");
+});
+
+test("deployment evidence must have a successful unique transaction and a typed contract address", () => {
+  const row = {address,operation_index:0,change_index:0};
+  const ok = {transaction_results:{[hash]:{name:"txSUCCESS",code:0}}};
+  for (const extra of [
+    {transaction_contract_deployments:{[hash]:[row]}},
+    {...ok,transaction_contract_deployments:{[hash]:[row,row]}},
+    {...ok,contract_addresses:[],transaction_contract_deployments:{[hash]:[row]}},
+    {...ok,transaction_contract_deployments:{[hash]:[{...row,operation_index:-1}]}},
+    {...ok,transaction_contract_deployments:{[other]:[row]}}
+  ]) assert.throws(()=>batch("2025-06-18","bad",[ledger(2,extra)]),/Invalid contract deployments/);
+});
