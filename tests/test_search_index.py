@@ -45,9 +45,11 @@ class SearchIndexTest(unittest.TestCase):
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
                 {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "soroban_resources": {"state": "unsupported"},
                  "transaction_hashes": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
                 {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "soroban_resources": {"state": "unsupported"},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])

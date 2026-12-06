@@ -63,6 +63,15 @@ def ledger_entry(record):
         "sequence": header.ledger_seq.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
+        "soroban_resources": (
+            {"state": "unsupported"} if record.v == 0 else {
+                "state": "available",
+                # Preserve the full unsigned 64-bit value in JSON.
+                "live_state_bytes": str(int.from_bytes(
+                    arm.total_byte_size_of_live_soroban_state.to_xdr_bytes(), "big")),
+                "evicted_key_count": len(arm.evicted_keys),
+            }
+        ),
         **ledger_addresses(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing

@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -26,6 +27,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
+      sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
       txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null
@@ -116,6 +118,7 @@ export function createRecordNavigator(output, getIndexes) {
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
+        ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? ledgerCommitmentDetails(observation) : [])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
