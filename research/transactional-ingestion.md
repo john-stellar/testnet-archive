@@ -13,6 +13,10 @@ python tools/ledger_ingestion.py --artifact /archive/path/FFFFFFFD--2-3.xdr.zst 
 One reset-qualified Galexie batch is one database transaction. A bounded
 private copy of the compressed bytes and manifest is checked for digest,
 size, source identity, XDR structure, and exact contiguous ledger sequences.
+Each decoded header must also match its recorded SHA-256 hash before its
+ledger row can be stored. A mismatch rolls back the entire batch, including
+any earlier ledger rows. This is an internal consistency check, not an
+independent checkpoint or consensus proof.
 The transaction inserts the immutable batch identity and its raw ledger
 close metadata and its unsigned 32-bit protocol version, taken directly from
 `LedgerHeader.ledgerVersion`, not the `LedgerCloseMeta` union discriminant or
@@ -28,8 +32,9 @@ constraint violation, or failed commit cannot acknowledge partial ingestion.
 Historical imports buffer at most 128 ledger rows or 8 MiB of XDR per chunk
 (except an individually larger ledger, still subject to the decoded artifact
 limit). Each chunk uses one set-based PostgreSQL INSERT and one ordered
-locking read to verify all stored XDR bytes and protocol versions, including
-rows already present. Chunk boundaries are not commit boundaries.
+locking read to verify stored XDR bytes, protocol versions, and all three
+projected counts, including rows already present. Chunk boundaries are not
+commit boundaries.
 Readers see committed rows only. Retry the entire batch on a transient
 database failure; the connection must be idle so ingestion cannot succeed
 inside an uncommitted outer transaction.
@@ -41,3 +46,47 @@ object storage publication cannot join a PostgreSQL transaction. It does
 not assert consensus authenticity or independent digest pinning. The
 PostgreSQL CI service exercises real commits, rollback, overlap, and retries
 using synthetic XDR in an isolated database.
+
+## Publish committed batch coverage
+
+Use the same database connection configuration to export the public coverage
+snapshot from completed ingestion transactions:
+
+```sh
+python tools/publish-coverage.py --committed-database
+```
+
+This read-only snapshot uses the reset-qualified `ingested_batches` ranges,
+which are committed atomically with their decoded ledger records. A separate
+reader cannot see a partially inserted batch, and the publisher rejects
+connections already in a transaction to avoid exposing their uncommitted
+writes. Failed transactions leave the previously published coverage unchanged.
+Adjacent and overlapping committed ranges are merged per reset; gaps remain
+uncovered. The JSON shape is the same as the existing file-audit mode, which
+continues to report verified local artifacts rather than database imports.
+Use the committed-database mode for imported coverage; it does not publish
+normalized explorer records or claim independent consensus verification.
+The command emits a snapshot to stdout only after its read transaction succeeds;
+deploy it using the existing snapshot hosting mechanism.
+
+## Imported archive statistics
+
+Each newly ingested ledger stores its transaction, submitted operation, and
+committed event counts in the same row and transaction as its original XDR.
+The counts use the existing ordered projections: fee-bump operations come
+from the inner envelope, failed transaction submissions remain represented,
+and system and contract events are counted at their original positions,
+excluding diagnostic observations. Repeat or overlapping imports cannot add
+a second count for the same reset and ledger sequence. Separate resets count
+independently. A rollback leaves the previous totals unchanged. Re-run
+`--initialize` to backfill existing rows from canonical retained XDR; an
+invalid or incomplete projection aborts initialization instead of guessing.
+
+Run `python tools/ledger_ingestion.py --summary` against the initialized
+PostgreSQL database to obtain the public `stellar-testnet-import-totals-v1`
+JSON snapshot. A single SQL statement reads all four counts and its UTC
+observation timestamp consistently, without decoding the archive again.
+An initialized empty archive returns actual zero counts. The command does
+not update the static web deployment; the host must atomically publish its
+successful output as `archive-summary.json` after ingestion. Never replace a
+previous snapshot if the export fails.

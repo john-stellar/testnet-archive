@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the PostgreSQL archive database daily
+
+[Timer]
+OnCalendar=*-*-* 02:45:00 UTC
+Persistent=true
+Unit=testnet-archive-db-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -6,6 +6,9 @@ import struct
 
 from stellar_sdk import Network, xdr
 
+from event_order import OrderedDiagnostic, OrderedEvent, ordered_events
+from monetary_values import base_units_string, xdr_integer
+
 
 @dataclass(frozen=True)
 class OrderedOperation:
@@ -22,6 +25,8 @@ class OrderedTransaction:
     result_xdr: bytes
     operations: tuple[OrderedOperation, ...]
     protocol_version: int
+    events: tuple[OrderedEvent, ...] = ()
+    diagnostics: tuple[OrderedDiagnostic, ...] = ()
 
     @property
     def result_code(self) -> xdr.TransactionResultCode:
@@ -35,6 +40,33 @@ class OrderedTransaction:
             xdr.TransactionResultCode.txSUCCESS,
             xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS,
         )
+
+    @property
+    def fee_bid_stroops(self):
+        """Exact outer-envelope fee bid, including fee-bump envelopes."""
+        envelope = xdr.TransactionEnvelope.from_xdr_bytes(self.envelope_xdr)
+        if envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
+            fee = envelope.v0.tx.fee
+        elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
+            fee = envelope.v1.tx.fee
+        elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_FEE_BUMP:
+            fee = envelope.fee_bump.tx.fee
+        else:
+            raise ValueError("Unsupported transaction envelope")
+        return xdr_integer(fee)
+
+    @property
+    def fee_charged_stroops(self):
+        """Exact charged fee from the transaction result, not its bid."""
+        result = xdr.TransactionResult.from_xdr_bytes(self.result_xdr)
+        return xdr_integer(result.fee_charged)
+
+    def fee_amounts_json(self):
+        """Return browser-safe base-unit strings, not JSON numbers."""
+        return {
+            "fee_bid_stroops": base_units_string(self.fee_bid_stroops),
+            "fee_charged_stroops": base_units_string(self.fee_charged_stroops),
+        }
 
 
 def envelope_hash(envelope, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
@@ -111,8 +143,10 @@ def ordered_transactions(record, network_passphrase=Network.TESTNET_NETWORK_PASS
             OrderedOperation(position, operation.to_xdr_bytes(), protocol_version)
             for position, operation in enumerate(_operations(envelope))
         )
+        events, diagnostics = ordered_events(processing.tx_apply_processing)
         ordered.append(OrderedTransaction(index, digest, envelope.to_xdr_bytes(),
-                                          pair.result.to_xdr_bytes(), operations, protocol_version))
+                                          pair.result.to_xdr_bytes(), operations,
+                                          protocol_version, events, diagnostics))
     if envelopes:
         raise ValueError("Transaction envelopes without processing results")
     return tuple(ordered)

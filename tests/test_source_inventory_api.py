@@ -3,6 +3,9 @@ import importlib.util
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
+import sqlite3
+from contextlib import closing
+from urllib.parse import urlencode
 from pathlib import Path
 import tempfile
 from threading import Thread
@@ -79,6 +82,46 @@ class InventoryAPITest(unittest.TestCase):
             self.assertEqual(len(self.request(f"?reset={RESET}&status=listed")[1]["objects"]), 1)
         self.scan(listing())
         self.assertEqual(self.request(f"?offset=1&scan_id={scan}")[0], 409)
+
+    def test_cursor_pagination_and_scan_scope(self):
+        key = batch(2, 3)
+        self.scan(listing(resets=[OLDER, RESET]),
+                  listing(objects=[(OLDER, key, 10)]),
+                  listing(objects=[(RESET, key, 20), (RESET, batch(4, 5), 30),
+                                   (RESET, batch(6, 7), 40)]))
+        for filters in ({}, {"reset": RESET}, {"status": "listed"}):
+            with self.subTest(filters=filters):
+                expected = self.request("?" + urlencode(filters))[1]["objects"]
+                query = {**filters, "limit": 1}
+                seen = []
+                while True:
+                    status, page, _ = self.request("?" + urlencode(query))
+                    self.assertEqual(status, 200)
+                    seen.extend(page["objects"])
+                    if not page["next_cursor"]:
+                        break
+                    query["cursor"] = page["next_cursor"]
+                    self.assertLess(len(seen), len(expected))
+                    self.assertNotIn("offset", query)
+                self.assertEqual(seen, expected)
+                self.assertIsNone(page["next_offset"])
+        first = self.request("?limit=1")[1]
+        token = first["next_cursor"]
+        for extra in ({"status": "missing"}, {"reset": RESET}, {"offset": 0},
+                      {"scan_id": first["scan_id"] + 1}):
+            self.assertEqual(self.request("?" + urlencode(
+                {"cursor": token, **extra}))[0], 400)
+        for invalid in ("!", "e30", "A" * 2049, ""):
+            self.assertEqual(self.request("?" + urlencode({"cursor": invalid}))[0], 400)
+        _, after = api.decode_cursor(token, None, "all")
+        with closing(sqlite3.connect(self.database)) as db:
+            statement, args = api.page_statement(None, "all", 1, 0, after)
+            self.assertNotIn("OFFSET", statement)
+            plan = " ".join(row[3] for row in db.execute("EXPLAIN QUERY PLAN " + statement, args))
+            self.assertIn("SEARCH objects USING INDEX", plan)
+            self.assertIn("(reset_date,object_key)>(?,?)", plan.replace(" ", ""))
+        self.scan(listing())
+        self.assertEqual(self.request("?" + urlencode({"cursor": token}))[0], 409)
 
     def test_reject_invalid_queries_and_writes(self):
         self.scan(listing())

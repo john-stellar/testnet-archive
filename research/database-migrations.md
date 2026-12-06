@@ -62,3 +62,25 @@ Scan IDs reference the PostgreSQL source inventory, while batches retain
 snapshot metadata independently of subsequent inventory observations. Runtime SQLite
 stores are unchanged; this migration does not backfill them or switch workers
 to PostgreSQL. The migration service tests these constraints and repeat runs.
+
+## Upgrades with previously imported history
+
+The migration CI suite upgrades a populated version-13 schema through the
+verification, audit, contract-asset, and muxed-account migrations, then through
+all later repository migrations. Fixtures include two resets sharing ledger
+sequences and transaction hashes, ordered events and repeated topics, opaque
+payload bytes, unsigned numeric boundaries, provenance, and completed import
+checkpoints. The tests compare every previously existing column and row
+(including migration checksums and timestamps), verify that a retry is a no-op,
+and inject a late failure to prove that pending changes roll back without
+altering imported history.
+
+The separate ledger-ingestion CI suite also imports valid synthetic Galexie
+batches using the real writer before running the migration upgrade. It
+compares the original batch metadata and exact ledger XDR, checks ordered
+transaction reads across both resets, and retries the imports after upgrading.
+
+These tests use disposable PostgreSQL schemas, not production data or
+credentials. The SQL fixtures exercise storage constraints, not consensus
+authenticity. Intentional future transformations of existing history must
+explicitly update the preservation assertions with their documented invariants.

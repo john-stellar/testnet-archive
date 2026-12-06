@@ -19,13 +19,128 @@ Run one queued job on the persistent archive host:
 
     python tools/import-job-worker.py --database /path/to/jobs.sqlite --archive /path/to/archive
 
-Invoke again to process the next queued job. The worker uses the existing
+Invoke again to process the next queued job, or enable the persistent worker
+service described below. The worker uses the existing
 immutable collector and verifies previously retained batches before reuse.
-Only one cooperating worker can own a database at a time. Pause and cancellation
+Only one cooperating worker coordinator can own a database at a time. Pause and cancellation
 are cooperative: a running object may finish before the worker stops; already
 published objects are never deleted by these controls. Resuming a paused job
-requeues it, preserving its checkpoint. A crashed worker can be restarted;
-an orphaned collector reservation still requires the existing manual recovery
-procedure. Failed and canceled jobs are terminal; a new selection can be queued.
+requeues it, preserving its checkpoint. Each claim has a private random lease
+token and a UTC epoch expiration (300 seconds by default; set `--lease-seconds`
+between 1 and 86400). Each active parallel job renews its own lease every third of its duration
+and at each whole-object checkpoint. A replacement worker recovers only
+expired claims: running jobs return to the queue, pausing jobs become paused,
+and canceling jobs become canceled. Recovery never advances the checkpoint. Before collecting an object, the worker
+persists an in-flight marker alongside the cursor. On retry of that object,
+a published backup is checked locally (canonical source, manifest digest,
+listed size, and complete decoded batch header) without another upstream
+request. Invalid backups fail closed, and an unpublished object is downloaded
+normally. Fresh object attempts still recheck existing backups against upstream.
+A valid published backup can be reused even if a crash left its collector
+reservation; the reservation itself is not removed automatically.
+A stale token cannot renew or update a checkpoint, even after another worker
+claims the same job. Existing SQLite queues are upgraded on their next write;
+stop old workers before upgrading, because legacy active rows lack leases.
+Keep the archive-host lock: a coordinator stalled while holding that lock must
+first exit or be stopped before another cooperating coordinator can run. A crashed
+worker can be restarted after lease expiration; an orphaned collector
+reservation still requires the existing manual recovery procedure. Failed and
+canceled jobs are terminal; a new selection can be queued.
 No worker is started automatically by an HTTP request. Partial upstream coverage
 remains partial: only listed objects are queued, not missing ledger ranges.
+
+## Persistent worker service
+
+The same CLI can continuously drain the FIFO queue and wait interruptibly
+when there is no eligible job. It does not accept HTTP job submissions;
+submission still requires the administrator's existing authorization.
+
+    python tools/import-job-worker.py --continuous --poll-seconds 5 --database /path/to/jobs.sqlite --archive /path/to/archive
+
+Install the user unit on a persistent Linux host with the repository
+and virtual environment in the same locations as the existing systemd
+collection units (see [deployment instructions](../deploy/systemd/README.md)):
+
+    install -m 0644 deploy/systemd/testnet-archive-worker.service ~/.config/systemd/user/
+    systemctl --user daemon-reload
+    systemctl --user enable --now testnet-archive-worker.service
+    journalctl --user -u testnet-archive-worker.service -n 100
+
+The default queue is %S/testnet-archive/import-jobs.sqlite and the
+archive is %S/testnet-archive/backups, where %S is the systemd user
+state directory (normally ~/.local/state). Set the administrator's
+TESTNET_ARCHIVE_IMPORT_JOBS_DATABASE to that exact absolute database
+path; use a service override for a different queue or archive.
+Both processes need access to the same trusted persistent directory.
+The unit uses a private umask; do not expose the queue to public clients.
+Use one coordinator per queue and keep the SQLite database and its worker
+lock on the same local persistent filesystem. Enable lingering for
+unattended operation if required.
+
+The default concurrency is one job. To run up to four jobs concurrently, add
+`--workers 4` to the continuous command (or replace ExecStart in a systemd
+user service override, then restart the unit). The allowed range is 1–32;
+one-shot mode always runs one job. Jobs are claimed in FIFO groups of up to
+the configured size, and each job processes its batches in order. The next
+group begins once all active jobs finish or stop. Reports are emitted in claim
+order. The cap is per queue coordinator, not across different queues.
+
+The worker polls every five seconds when idle. Completed, paused,
+canceled, and failed jobs are reported as JSON records in the journal;
+failed jobs are not automatically retried. The next eligible job
+continues even after a terminal job failure. Infrastructure errors
+terminate the process and systemd restarts it after ten seconds.
+Monitor unit status, failure records, and queue backlog separately;
+a running unit does not establish successful imports.
+
+SIGTERM or SIGINT stops claiming jobs and permits the active object
+to finish and checkpoint. Each still-running job returns to queued;
+pause, cancellation, failure, and completion retain their existing
+precedence. Restart resumes the saved checkpoint. If the five-minute
+systemd stop timeout is exceeded or the host crashes, the next worker
+recovers the abandoned running state after its lease expires.
+A stale collector reservation may still require manual recovery.
+
+    systemctl --user stop testnet-archive-worker.service
+    systemctl --user disable testnet-archive-worker.service
+
+Stopping does not cancel jobs or remove retained data. Each worker
+object uses the same archive-root lock as scheduled collection and
+full audits; it waits until those operations release the lock. Parallel
+workers share the root lock while reserving a stable reset-qualified batch
+lock stripe exclusively, preventing duplicate simultaneous processing even
+across cooperating queue coordinators using the same local archive. Lock
+stripes are retained and unrelated keys may occasionally share a stripe. The
+stop timeout also applies while waiting for this lock. Coordinate
+manual maintenance with both services. Existing per-object immutable
+collector reservations remain in effect.
+This service uses the current SQLite queue, not the separate PostgreSQL
+job schema; no host is provisioned or service enabled by CI.
+
+## Optional worker health probe
+
+Set `TESTNET_ARCHIVE_WORKER_HEALTH_PORT` to an unused TCP port (1–65535)
+for the continuous worker. For example, add this user-service override
+with `systemctl --user edit testnet-archive-worker.service`:
+
+    [Service]
+    Environment=TESTNET_ARCHIVE_WORKER_HEALTH_PORT=8765
+
+Restart the service, then check its liveness from the same host:
+
+    systemctl --user restart testnet-archive-worker.service
+    curl --fail --max-time 3 http://127.0.0.1:8765/healthz
+
+GET returns HTTP 200 and `{"status":"ok"}`; HEAD returns the same status
+without a body. The listener binds only to IPv4 loopback, returns no
+job or configuration details, and cannot submit work or modify the
+queue. Do not proxy it publicly. Leave the variable unset to disable
+the listener; use different ports for separate workers. Invalid ports
+or occupied sockets prevent continuous worker startup rather than
+silently disabling monitoring. One-shot invocations do not listen.
+
+The probe runs independently of collection, including while the worker
+is idle, processing an object, or draining during graceful shutdown.
+It stops when the worker exits. This is a process liveness check, not
+proof of database readiness, recent progress, upstream availability,
+or successful imports; monitor queue progress and failures separately.

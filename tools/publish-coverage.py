@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Produce a public coverage snapshot from byte- and sequence-checked archive batches."""
+"""Produce coverage from audited files or committed PostgreSQL batches."""
 
 import argparse
 import json
@@ -22,11 +22,48 @@ def build_coverage(root, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
     }
 
 
+def build_committed_coverage(connection):
+    """Read only completed ingestion batches from one committed SQL snapshot."""
+    from ledger_ingestion import require_idle
+    from import_selection_coverage import append_range
+
+    # Do not let a caller publish its own uncommitted batch, or reuse an old
+    # transaction snapshot. One statement sees a consistent committed state.
+    require_idle(connection)
+    resets = {}
+    with connection.transaction():
+        connection.execute("SET TRANSACTION READ ONLY")
+        for reset, first, last in connection.execute(
+            """SELECT reset_date, first_ledger, last_ledger
+               FROM ingested_batches ORDER BY reset_date, first_ledger, last_ledger"""
+        ):
+            append_range(resets.setdefault(reset.isoformat(), []), first, last)
+    return {
+        "schema": "stellar-testnet-archive-coverage-v1",
+        "resets": [{"reset_date": reset, "ranges": [list(pair) for pair in ranges]}
+                   for reset, ranges in resets.items()],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
+    parser.add_argument("archive", type=Path, nargs="?")
+    parser.add_argument("--committed-database", action="store_true",
+                        help="Publish only committed PostgreSQL ingestion batches")
     parser.add_argument("--max-decoded-bytes", type=int, default=DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
+    if args.committed_database == (args.archive is not None):
+        parser.error("Supply either an archive directory or --committed-database")
+    if args.committed_database:
+        from database_pool import connect_utc
+        import psycopg
+        try:
+            with connect_utc() as connection:
+                snapshot = build_committed_coverage(connection)
+        except (OSError, ValueError, psycopg.Error):
+            parser.exit(1, "error: committed coverage query failed\n")
+        print(json.dumps(snapshot, indent=2))
+        return
     try:
         snapshot = build_coverage(args.archive, args.max_decoded_bytes)
     except (OSError, ValueError) as exc:

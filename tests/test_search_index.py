@@ -41,8 +41,10 @@ class SearchIndexTest(unittest.TestCase):
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "transaction_hashes": [], "account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [], "contract_addresses": []},
+                {"sequence": 2, "transaction_hashes": [], "account_addresses": [],
+                 "muxed_account_addresses": [], "contract_addresses": []},
+                {"sequence": 3, "transaction_hashes": [digest.hex()], "account_addresses": [],
+                 "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
@@ -74,5 +76,24 @@ class SearchIndexTest(unittest.TestCase):
         contract = xdr.SCAddress.from_xdr_bytes(struct.pack(">I", 1) + bytes(32))
         self.assertEqual(search_index.ledger_addresses([account, contract, account]), {
             "account_addresses": ["GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"],
+            "muxed_account_addresses": [],
+            "contract_addresses": ["CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"],
+        })
+
+    def test_muxed_identity_preserves_unsigned_ids_and_base_key(self):
+        key = bytes(32)
+        zero = xdr.MuxedAccount.from_xdr_bytes(struct.pack(">IQ", 256, 0) + key)
+        maximum = xdr.MuxedAccount.from_xdr_bytes(
+            struct.pack(">IQ", 256, 2**64 - 1) + key)
+        sc_muxed = xdr.SCAddress.from_xdr_bytes(
+            struct.pack(">IQ", xdr.SCAddressType.SC_ADDRESS_TYPE_MUXED_ACCOUNT.value, 1) + key)
+        contract = xdr.SCAddress.from_xdr_bytes(struct.pack(">I", 1) + key)
+        self.assertEqual(search_index.ledger_addresses([zero, maximum, sc_muxed, zero, contract]), {
+            "account_addresses": ["GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"],
+            "muxed_account_addresses": [
+                "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG",
+                "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNZG",
+                "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7777777777776NSK",
+            ],
             "contract_addresses": ["CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"],
         })
