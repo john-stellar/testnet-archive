@@ -148,7 +148,7 @@ class WorkerServiceTest(unittest.TestCase):
     def test_cli_installs_and_restores_signal_handlers(self):
         previous = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
 
-        def serve(store, process, stop, interval, report, *, resume_object):
+        def serve(store, process, stop, interval, report, *, resume_object, job_processor):
             self.assertEqual(interval, 7)
             self.assertFalse(stop.is_set())
             signal.raise_signal(signal.SIGTERM)
