@@ -886,3 +886,28 @@ test("operation explorer displays recorded result codes and committed mutation c
     assert.match(await rows.nth(1).locator("td").last().textContent(),/Unavailable/);
   }, {width:375,height:800});
 });
+
+test("operation explorer retains unknown operation XDR without decoding its arm", async () => {
+  const hash = "ab".repeat(32), raw = Buffer.from("0000000000000063deadbeef","hex").toString("base64");
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["FUTURE_OPERATION","FUTURE_OPERATION","PAYMENT"]},
+      transaction_operation_raw:{[hash]:[{type_code:99,operation_xdr:raw},null,null]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"future.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.equal(await rows.count(),3);
+    const cell = rows.nth(0).locator("td").nth(8);
+    assert.match(await cell.textContent(),/Unknown type.*type #99/);
+    await cell.locator("summary").click();
+    assert.equal(await cell.locator("code").textContent(),raw);
+    assert.equal(await cell.locator("code").isVisible(),true);
+    assert.match(await rows.nth(1).locator("td").nth(8).textContent(),/Raw operation XDR unavailable/);
+    assert.equal(await rows.nth(2).locator("td").nth(8).locator("details").count(),0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});

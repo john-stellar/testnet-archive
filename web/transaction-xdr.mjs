@@ -9,7 +9,7 @@ const missing = "Unavailable in this index — regenerate from XDR";
 
 // Check canonical Base64 and XDR word alignment without allocating decoded bytes.
 // This validates the transport shape, not the underlying XDR types or provenance.
-function validXdr(value) {
+export function validXdr(value) {
   if (typeof value !== "string" || !value.length || value.length % 4) return false;
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
   const end = value.length - padding;

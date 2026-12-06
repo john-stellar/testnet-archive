@@ -70,6 +70,7 @@
       <p class="hint">Soroban host-function details show submitted invocation targets, function names, argument and authorization counts, Wasm hashes, and contract creation parameters. Derived Testnet addresses are not proof of successful deployment. Older indexes may lack these details.</p>
       <p class="hint">Claimable balance details show submitted claimants and predicates, typed balance IDs, and recorded outcomes separately. Funding amounts are in the transfer column. A rolled-back result does not establish creation or removal of a balance. Older indexes may lack these details.</p>
       <p class="hint">Recorded results include outer and operation-specific numeric and symbolic codes when the archived vectors align. Effects count committed operation-local created, updated, removed, and restored entries by type, not unique keys or net changes. Prior-state images, transaction-level fees, and effects of rolled-back operations are excluded. Missing metadata is not evidence of no mutations.</p>
+      <p class="hint">Unknown operation types retain their submitted name, numeric type discriminator, and complete Base64 operation XDR when available. Expand the protocol context to inspect the uninterpreted bytes. Older indexes may lack raw operations; regenerate from the archived XDR using an SDK that supports the type.</p>
       <p id="operation-status" class="status" role="status" aria-live="polite"></p>
       <section id="operation-output" class="result" hidden>
         <h2 tabindex="-1">Historical operation observations</h2>
