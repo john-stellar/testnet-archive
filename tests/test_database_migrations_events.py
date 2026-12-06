@@ -32,13 +32,13 @@ class ContractEventMigrationTest(unittest.TestCase):
         fields = dict(reset_date="2025-01-01", ledger_sequence=2,
                       transaction_index=0, event_stream="transaction",
                       event_index=0, event_type=1, contract_id=b"c" * 32,
-                      in_successful_contract_call=None, event_xdr=b"\x00" * 8)
+                      event_xdr=b"\x00" * 8)
         fields.update(changes)
         return self.connection.execute(
             "INSERT INTO archive_contract_events "
             "(reset_date, ledger_sequence, transaction_index, event_stream, "
-            "event_index, event_type, contract_id, in_successful_contract_call, event_xdr) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            "event_index, event_type, contract_id, event_xdr) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             tuple(fields.values())).fetchone()[0]
 
     def topic(self, event_id, index, payload):
@@ -51,8 +51,7 @@ class ContractEventMigrationTest(unittest.TestCase):
         first = self.event(event_xdr=payload)
         self.event(reset_date="2025-02-01", event_xdr=payload)
         self.event(event_index=1, event_xdr=payload)
-        self.event(event_stream="diagnostic", in_successful_contract_call=False,
-                   event_type=2, contract_id=None)
+        self.event(event_index=2, event_type=0, contract_id=None)
         self.event(event_stream="ledger", transaction_index=None, contract_id=None)
         self.topic(first, 0, payload)
         self.topic(first, 1, payload)
@@ -75,7 +74,7 @@ class ContractEventMigrationTest(unittest.TestCase):
                         {"event_stream": "ledger"}, {"event_stream": "unknown"},
                         {"event_stream": "ledger", "transaction_index": None},
                         {"event_stream": "diagnostic"},
-                        {"in_successful_contract_call": False}, {"event_index": -1},
+                        {"event_type": 2}, {"event_index": -1},
                         {"event_index": 4294967296}, {"event_type": -1},
                         {"contract_id": b"short"}, {"event_xdr": b""},
                         {"event_xdr": b"abcde"}):

@@ -4,16 +4,14 @@ CREATE TABLE archive_contract_events (
     reset_date DATE NOT NULL,
     ledger_sequence BIGINT NOT NULL CHECK (ledger_sequence BETWEEN 2 AND 4294967295),
     transaction_index BIGINT CHECK (transaction_index BETWEEN 0 AND 4294967295),
-    event_stream TEXT NOT NULL CHECK (event_stream IN ('transaction', 'diagnostic', 'ledger')),
+    event_stream TEXT NOT NULL CHECK (event_stream IN ('transaction', 'ledger')),
     event_index BIGINT NOT NULL CHECK (event_index BETWEEN 0 AND 4294967295),
-    event_type INTEGER NOT NULL CHECK (event_type >= 0),
+    event_type INTEGER NOT NULL CHECK (event_type IN (0, 1)),
     contract_id BYTEA CHECK (octet_length(contract_id) = 32),
-    in_successful_contract_call BOOLEAN,
     event_xdr BYTEA NOT NULL CHECK (
         octet_length(event_xdr) >= 4 AND octet_length(event_xdr) % 4 = 0
     ),
     CHECK ((event_stream = 'ledger') = (transaction_index IS NULL)),
-    CHECK ((event_stream = 'diagnostic') = (in_successful_contract_call IS NOT NULL)),
     UNIQUE NULLS NOT DISTINCT (reset_date, ledger_sequence, transaction_index,
                                event_stream, event_index)
 );
