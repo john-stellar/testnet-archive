@@ -50,6 +50,17 @@ export function parseQuery(value) {
   throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G, M, or C address.");
 }
 
+// Close times are unsigned whole Unix seconds from the ledger header.
+export function validCloseTime(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 253402300799;
+}
+
+export function formatCloseTime(value) {
+  return validCloseTime(value)
+    ? new Date(value * 1000).toISOString().replace(".000Z", "Z")
+    : "Unavailable — regenerate index";
+}
+
 export function validateIndex(index) {
   if (!index || index.schema !== "stellar-testnet-search-v1" ||
       !validDate(index.reset_date) || typeof index.artifact_sha256 !== "string" ||
@@ -64,6 +75,9 @@ export function validateIndex(index) {
         !Array.isArray(ledger.transaction_hashes) ||
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
+    }
+    if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
+      throw new Error("Invalid ledger close time in search index.");
     }
     for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
@@ -103,6 +117,7 @@ export function searchIndexes(indexes, query, reset = "") {
           (parsed.address && addresses?.includes(parsed.address))) {
         matches.push({
           reset: index.reset_date, sequence: ledger.sequence,
+          ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
           hash: parsed.hash || "", ...(parsed.address ? {address: parsed.address} : {}),
           transactions: ledger.transaction_hashes.length,
           source: index.source_uri, digest: index.artifact_sha256,

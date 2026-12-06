@@ -1,5 +1,5 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
-import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
+import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 
@@ -61,6 +61,7 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
+      ["Ledger close time (UTC)", formatCloseTime(observation.closeTime)],
       ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],
       ["Cryptographic verification", "Not checked — index only"]

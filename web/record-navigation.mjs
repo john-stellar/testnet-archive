@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {formatCloseTime} from "./search.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 
 const MAX_LEDGER = 4294967295;
@@ -26,7 +27,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
     if (transaction !== null && !hashes.includes(transaction)) continue;
     observations.push({
-      source: index.source_uri, digest: index.artifact_sha256, hashes
+      source: index.source_uri, digest: index.artifact_sha256, hashes,
+      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {})
     });
   }
   return {
@@ -103,6 +105,7 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
+        ["Ledger close time (UTC)", formatCloseTime(observation.closeTime)],
         ["Source", observation.source],
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length]

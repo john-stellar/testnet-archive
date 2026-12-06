@@ -37,6 +37,7 @@ export function ledgerPage(indexes, cursor = null, limit = 50) {
     nextCursor = {reset: index.reset_date, sequence: ledger.sequence, ordinal: best};
     rows.push({
       reset: index.reset_date, sequence: ledger.sequence, transactions: ledger.transaction_hashes.length,
+      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       source: index.source_uri, digest: index.artifact_sha256, verification: "Not checked — index only"
     });
   }
