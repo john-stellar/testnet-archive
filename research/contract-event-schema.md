@@ -6,9 +6,9 @@ The PostgreSQL migration defines `archive_contract_events` and
 
 An event's natural identity is reset date, ledger sequence, zero-based
 transaction application index (NULL for ledger-level events), event stream,
-and zero-based event index within that stream. A later decoder must assign a
-stable traversal order to all operation and transaction events in the
-transaction stream, including events in different stages. Diagnostic observations belong in the separately migrated `diagnostic_events`
+and zero-based event index within that stream. The [transaction event ordering projection](event-order.md) assigns a stable
+traversal order to operation and transaction events in the transaction stream,
+including events in different stages. Diagnostic observations belong in the separately migrated `diagnostic_events`
 table, including observations whose underlying type is contract or system.
 Do not insert diagnostic copies into the committed event tables.
 Identical XDR at distinct positions is not a duplicate; repeated ledger
