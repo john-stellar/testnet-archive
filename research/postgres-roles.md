@@ -23,15 +23,18 @@ silently modifying them.
 | Role | Published schema (`archive`) | Private ingestion (`archive_internal`) | Administrative control (`archive_control`) |
 | --- | --- | --- | --- |
 | `archive_api` | SELECT | None | None |
-| `archive_ingestion` | SELECT, INSERT, UPDATE | SELECT, INSERT, UPDATE | None |
+| `archive_ingestion` | SELECT, INSERT, UPDATE | Explicit grants only | None |
 | `archive_migration` | Owner | Owner | Owner |
-| `archive_admin` | SELECT | SELECT | SELECT, INSERT, UPDATE, DELETE |
+| `archive_admin` | SELECT | Explicit grants only | SELECT, INSERT, UPDATE, DELETE |
 
 The API may query only deliberately public projections; never create
 credential, raw private metadata, or administrative tables in `archive`.
 Keep physical object location metadata and ingestion checkpoints in
 `archive_internal`; keep job controls and private administration data in
-`archive_control`. Grant narrower column or view privileges for sensitive
+`archive_control`. Private tables and sequences receive no automatic runtime
+grants, so newly created migration history and internal metadata remain
+inaccessible until deliberately granted. Grant only the operations each
+worker requires. Grant narrower column or view privileges for sensitive
 data as needed. The ingestion role cannot delete or truncate archive rows;
 the administrative application role is not a database superuser or schema
 owner. Its operational actions must still be authorized by the application.
@@ -60,6 +63,37 @@ ACLs. Keep migration credentials separate from API, ingestion, and
 administrative services; never use the provisioning account at runtime.
 Use verified TLS for remote connections and independent credential rotation.
 
+## Integrate with the migration runner and storage catalog
+
+For a fresh role-separated deployment, run the existing version-controlled
+migration runner with the migration login and the private schema as the
+trusted search path. For example, with libpq connection settings supplied
+through the private runtime environment:
+
+```sh
+PGOPTIONS='-c role=archive_migration -c search_path=archive_internal,pg_catalog' \
+  python tools/database_migrations.py
+```
+
+The baseline creates both the storage location table and the migration
+history in the private schema. After applying migrations, connect as the
+migration login, execute `SET ROLE archive_migration`, and grant only the
+catalog permissions required by the runtime:
+
+```sql
+GRANT SELECT, INSERT ON archive_internal.archive_storage_objects TO archive_ingestion;
+GRANT SELECT ON archive_internal.archive_storage_objects TO archive_admin;
+```
+
+Never grant runtime access to `archive_schema_migrations`. Configure
+the ingestion and administrative catalog DSNs with a trusted search path
+of `archive_internal,pg_catalog`, and the public API DSN with
+`archive,pg_catalog`. Do not invoke the catalog's standalone initializer
+from a runtime login. Future private tables need explicit reviewed grants,
+including sequence USAGE when needed. See
+[database migrations](database-migrations.md) and
+[PostgreSQL storage location catalog](postgres-storage-catalog.md).
+
 For an existing installation, inventory ownership, existing grants and
 memberships, and migrate objects to the appropriate schema under the migration
 owner in a separately reviewed migration. Default privileges are not
@@ -71,5 +105,6 @@ views for privilege escalation or private data exposure.
 
 CI provisions disposable PostgreSQL 16 and 17 instances and verifies positive
 and negative operations as separate login identities, including future
-migration-created tables, sequence usage, role escalation, and schema DDL.
+migration-created tables, the actual storage catalog baseline, migration
+history isolation, sequence usage, role escalation, and schema DDL.
 No production service, credentials, or database contents are used.

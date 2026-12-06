@@ -31,13 +31,13 @@ ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration REVOKE USAGE ON TYPES FROM P
 
 ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive
     GRANT SELECT ON TABLES TO archive_api, archive_admin;
-ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive, archive_internal
+ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive
     GRANT SELECT, INSERT, UPDATE ON TABLES TO archive_ingestion;
-ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive_internal
-    GRANT SELECT ON TABLES TO archive_admin;
+-- Private tables have no automatic runtime grants: migration history and
+-- other control metadata must not become writable merely by being created.
 ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive_control
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO archive_admin;
-ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive, archive_internal
+ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive
     GRANT USAGE ON SEQUENCES TO archive_ingestion;
 ALTER DEFAULT PRIVILEGES FOR ROLE archive_migration IN SCHEMA archive_control
     GRANT USAGE ON SEQUENCES TO archive_admin;

@@ -37,6 +37,7 @@ class Source:
         self.requests = []
         self.fail = None
         self.short = None
+        self.payloads = dict(PAYLOADS)
 
     def __call__(self, url):
         parsed = urllib.parse.urlsplit(url)
@@ -51,7 +52,7 @@ class Source:
                 second = "continuation-token" in query
                 key = KEYS[1 if second else 0]
                 body = (f"<Contents><Key>{prefix}{key}</Key>"
-                        f"<Size>{len(PAYLOADS[key])}</Size></Contents>")
+                        f"<Size>{len(self.payloads[key])}</Size></Contents>")
                 tail = ("<IsTruncated>false</IsTruncated>" if second else
                         "<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>")
             return Response((f'<ListBucketResult xmlns="{archive.NS[1:-1]}">'
@@ -60,8 +61,8 @@ class Source:
         self.requests.append((date, key))
         if self.fail == key:
             raise TimeoutError("offline")
-        payload = PAYLOADS[key]
-        return Response(payload[:-1] if self.short == key else payload)
+        payload = self.payloads[key]
+        return Response(payload[:-1] if self.short == key else payload, length=len(payload))
 
 
 class BulkTest(unittest.TestCase):
@@ -82,12 +83,12 @@ class BulkTest(unittest.TestCase):
             source.requests.clear()
             second = self.run_bulk(root, source)
             self.assertEqual((second["downloaded"], second["reused"], second["failed"]), (1, 1, 0))
-            self.assertEqual(source.requests, [(RESET, KEYS[1])])
+            self.assertEqual(source.requests, [(RESET, key) for key in KEYS])
             self.assertEqual(manifest.read_bytes(), original)
             source.requests.clear()
             third = self.run_bulk(root, source)
             self.assertEqual((third["downloaded"], third["reused"]), (0, 2))
-            self.assertEqual(source.requests, [])
+            self.assertEqual(source.requests, [(RESET, key) for key in KEYS])
 
     def test_corrupt_existing_backup_is_not_skipped_or_overwritten(self):
         with tempfile.TemporaryDirectory() as root:
@@ -100,8 +101,48 @@ class BulkTest(unittest.TestCase):
             report = self.run_bulk(root, source)
             self.assertEqual((report["failed"], report["reused"]), (1, 1))
             self.assertEqual(report["resets"][RESET]["errors"][0]["key"], KEYS[0])
-            self.assertEqual(source.requests, [])
+            self.assertEqual(source.requests, [(RESET, KEYS[1])])
             self.assertEqual(artifact.read_bytes(), corrupt)
+
+    def test_conflicting_bytes_are_quarantined_without_overwriting(self):
+        import hashlib
+        import json
+
+        with tempfile.TemporaryDirectory() as root:
+            source = Source()
+            self.run_bulk(root, source)
+            folder = Path(root) / archive.backup_path(RESET, KEYS[0])
+            artifact = folder / KEYS[0]
+            manifest = folder / (KEYS[0] + ".backref.json")
+            original, original_manifest = artifact.read_bytes(), manifest.read_bytes()
+            for changed in (bytes([original[0] ^ 1]) + original[1:], original + b"changed"):
+                source.payloads[KEYS[0]] = changed
+                for _ in range(2):
+                    result = self.run_bulk(root, source)
+                    self.assertEqual((result["failed"], result["reused"]), (1, 1))
+                    self.assertIn("quarantined", result["resets"][RESET]["errors"][0]["error"])
+                digest = hashlib.sha256(changed).hexdigest()
+                quarantine = folder.parent / ("." + KEYS[0] + ".conflict-" + digest)
+                self.assertEqual((quarantine / "artifact.bin").read_bytes(), changed)
+                record = json.loads((quarantine / "conflict.json").read_text())
+                self.assertEqual(record["observed_sha256"], digest)
+                self.assertEqual(record["existing_sha256"], hashlib.sha256(original).hexdigest())
+                self.assertEqual(artifact.read_bytes(), original)
+                self.assertEqual(manifest.read_bytes(), original_manifest)
+                self.assertEqual(archive.audit(root)["failed"], 0)
+                self.assertEqual(len(archive.audit(root)["results"]), 2)
+            self.assertEqual(len(list(folder.parent.glob(".*.conflict-*"))), 2)
+
+    def test_interrupted_recheck_does_not_quarantine_partial_bytes(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = Source()
+            self.run_bulk(root, source)
+            source.short = KEYS[0]
+            result = self.run_bulk(root, source)
+            self.assertEqual(result["failed"], 1)
+            folder = Path(root) / archive.backup_path(RESET, KEYS[0])
+            self.assertFalse(list(folder.parent.glob(".*.conflict-*")))
+            self.assertEqual((folder / KEYS[0]).read_bytes(), PAYLOADS[KEYS[0]])
 
     def test_size_mismatch_never_publishes(self):
         with tempfile.TemporaryDirectory() as root:
@@ -118,7 +159,7 @@ class BulkTest(unittest.TestCase):
             source.requests.clear()
             report = self.run_bulk(root, source, reset=None)
             self.assertEqual((report["downloaded"], report["reused"]), (2, 2))
-            self.assertEqual(source.requests, [(OTHER, key) for key in KEYS])
+            self.assertEqual(source.requests, [(date, key) for date in (RESET, OTHER) for key in KEYS])
 
     def test_incomplete_backup_and_symlink_fail_closed(self):
         with tempfile.TemporaryDirectory() as root:
@@ -134,7 +175,7 @@ class BulkTest(unittest.TestCase):
             source.requests.clear()
             report = self.run_bulk(root, source)
             self.assertEqual((report["failed"], report["reused"]), (1, 1))
-            self.assertEqual(source.requests, [])
+            self.assertEqual(source.requests, [(RESET, KEYS[1])])
 
     def test_interruption_leaves_completed_batches_for_restart(self):
         with tempfile.TemporaryDirectory() as root:
@@ -148,7 +189,7 @@ class BulkTest(unittest.TestCase):
             source.requests.clear()
             report = self.run_bulk(root, source)
             self.assertEqual((report["downloaded"], report["reused"]), (1, 1))
-            self.assertEqual(source.requests, [(RESET, KEYS[1])])
+            self.assertEqual(source.requests, [(RESET, key) for key in KEYS])
 
     def test_progress_reports_real_batch_outcomes_and_remaining_resets(self):
         with tempfile.TemporaryDirectory() as root:

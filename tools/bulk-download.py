@@ -4,7 +4,6 @@
 import argparse
 import http.client
 import json
-import os
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -15,34 +14,14 @@ import testnet_archive as archive
 from import_progress import Progress
 
 
-def verify_existing(root, folder, reset, relative, size, max_decoded_bytes):
-    """Do not trust the existence of a destination as evidence of completion."""
-    name = Path(relative).name
-    artifact = folder / name
-    manifest = folder / (name + ".backref.json")
-    if folder.is_symlink() or not folder.is_dir():
-        raise ValueError("unsafe existing backup directory")
-    if any(path.is_symlink() or not path.is_file() for path in (artifact, manifest)):
-        raise ValueError("existing backup is incomplete or unsafe")
-    if manifest.stat().st_size > archive.MAX_MANIFEST_BYTES:
-        raise ValueError("existing manifest exceeds size limit")
-    if artifact.stat().st_size != size:
-        raise ValueError("existing backup size differs from listing")
-    record = archive.backref.verify(artifact, manifest)
-    archive.validate_backup_location(root, manifest, record)
-    if record["reset_date"] != reset:
-        raise ValueError("existing backup reset mismatch")
-    _, first, last = archive.object_key(reset, relative)
-    archive.validate_payload(artifact, first, last, max_decoded_bytes)
-
-
 @record_bulk_job
 def collect_bulk(root, reset=None, *, max_bytes=1024**3,
                  max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT,
                  limit=1000, attempts=3, opener=archive.request, sleep=time.sleep, progress=None):
     """Collect all listed batches for one reset, or every currently listed reset.
 
-    Published backups are the durable checkpoint. An incomplete object is
+    Published backups are the durable checkpoint; reused objects are rechecked
+    against upstream bytes. An incomplete object is
     retried from byte zero; neither existing backups nor abandoned locks are
     removed automatically.
     """
@@ -85,30 +64,10 @@ def collect_bulk(root, reset=None, *, max_bytes=1024**3,
             try:
                 if size > max_bytes:
                     raise ValueError("listed object exceeds download limit")
-                location = archive.backup_path(date, relative)
-                parent = archive.safe_directory(root, location.parent.parts)
-                folder = parent / location.name
-                if os.path.lexists(folder):
-                    verify_existing(root, folder, date, relative, size, max_decoded_bytes)
-                    status = "reused"
-                else:
-                    # Ensure a changed listing/response size cannot publish an
-                    # unexpected object. The collector performs its own checks
-                    # and retains ownership of staging and atomic publication.
-                    def checked_open(url):
-                        response = opener(url)
-                        try:
-                            if archive.response_length(response, max_bytes) != size:
-                                raise ValueError("response size differs from listing")
-                            return response
-                        except BaseException:
-                            response.close()
-                            raise
-
-                    archive.collect(date, relative, root, max_bytes, checked_open,
-                                    attempts=attempts, max_decoded_bytes=max_decoded_bytes,
-                                    sleep=sleep)
-                    status = "downloaded"
+                result = archive.collect(date, relative, root, max_bytes, opener,
+                                         attempts=attempts, max_decoded_bytes=max_decoded_bytes,
+                                         sleep=sleep, recheck_existing=True, expected_size=size)
+                status = "reused" if result.get("reused") else "downloaded"
             except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException) as exc:
                 status = "failed"
                 summary["errors"].append({"key": relative, "error": str(exc)})

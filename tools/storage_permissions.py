@@ -44,14 +44,14 @@ def storage_policies(ingestion_bucket, publication_bucket, *, prefix="testnet"):
     public_objects = public + "/" + namespace + "*"
     return {
         "ingestion": _policy(
-            _allow(["s3:GetObject", "s3:PutObject"], private_objects),
+            _allow(["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"], private_objects),
             _allow(["s3:ListBucket"], private, Condition={
                 "StringLike": {"s3:prefix": [namespace, namespace + "*"]}
             }),
         ),
         "publisher": _policy(
             _allow(["s3:GetObject"], private_objects),
-            _allow(["s3:GetObject", "s3:PutObject"], public_objects),
+            _allow(["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"], public_objects),
         ),
         "download": _policy(_allow(["s3:GetObject"], public_objects)),
     }

@@ -30,4 +30,5 @@ jobs:
       - name: Provision and verify PostgreSQL permissions
         run: |
           docker exec -i ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U postgres -d archive_role_test < deploy/postgres/roles.sql
+          docker cp migrations/postgresql/0001-archive-storage-objects.sql ${{ job.services.postgres.id }}:/tmp/archive-role-baseline.sql
           docker exec -i ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U postgres -d archive_role_test < tests/postgres-roles.sql

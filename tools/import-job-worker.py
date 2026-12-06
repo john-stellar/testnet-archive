@@ -2,21 +2,12 @@
 """Run one queued historical import using the existing immutable collector."""
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
 
 import testnet_archive as archive
 from import_jobs import JobStore, run_next
-
-# Reuse the existing bulk collector's validation rather than trusting a
-# destination that may have been published before a worker interruption.
-spec = importlib.util.spec_from_file_location(
-    "bulk_download", Path(__file__).with_name("bulk-download.py"))
-bulk = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(bulk)
-
 
 def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.request):
     reset, key, size = obj["reset_date"], obj["object_key"], obj["size_bytes"]
@@ -27,25 +18,9 @@ def collect_object(root, obj, max_bytes, max_decoded_bytes, opener=archive.reque
     _, first, last = archive.object_key(reset, relative)
     if (first, last) != (obj["first_ledger"], obj["last_ledger"]):
         raise ValueError("Source object bounds changed")
-    location = archive.backup_path(reset, relative)
-    parent = archive.safe_directory(root, location.parent.parts)
-    folder = parent / location.name
-    if os.path.lexists(folder):
-        bulk.verify_existing(root, folder, reset, relative, size, max_decoded_bytes)
-        return
-
-    def checked_open(url):
-        response = opener(url)
-        try:
-            if archive.response_length(response, max_bytes) != size:
-                raise ValueError("Response size differs from queued inventory")
-            return response
-        except BaseException:
-            response.close()
-            raise
-
-    archive.collect(reset, relative, root, max_bytes, checked_open,
-                    max_decoded_bytes=max_decoded_bytes)
+    archive.collect(reset, relative, root, max_bytes, opener,
+                    max_decoded_bytes=max_decoded_bytes, recheck_existing=True,
+                    expected_size=size)
 
 
 def main(argv=None):
