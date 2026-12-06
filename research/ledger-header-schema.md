@@ -18,7 +18,12 @@ consensus authenticity.
 
 The schema intentionally permits sparse historical coverage and does not
 require a previous row to exist. Raw close metadata and object provenance
-remain separate concerns; wiring ingestion to the normalized table and
-adding cross-table relationships are follow-up integration work.
+remain separate concerns. `tools/ledger_headers.py` extracts the exact
+header fields from LedgerCloseMeta v0, v1, and v2 and verifies the embedded
+header digest. `read_ledger_header(connection, reset_date, ledger_sequence)`
+projects a retained ingestion row, checking canonical encoding and agreement
+with its sequence and protocol version. Missing rows return None. These
+projections are read-only; populating the normalized table and adding
+cross-table relationships remain follow-up integration work.
 
 See https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/ledgers#ledger-headers.
