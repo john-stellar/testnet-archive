@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
@@ -36,6 +37,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
       transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -154,6 +156,7 @@ export function createRecordNavigator(output, getIndexes) {
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
+          ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
           ...transactionResultDetails(observation.transactionResult),
