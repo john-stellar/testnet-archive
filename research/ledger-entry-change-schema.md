@@ -39,8 +39,20 @@ Run the migration with the private archive schema as its trusted search path
 using the [migration runner](database-migrations.md). Grant only SELECT and
 INSERT on these two tables to the ingestion role when ready to populate them.
 Keep API access separate until a reviewed public projection exists. The
-existing local SQLite catalogs and raw ledger ingestion are unchanged; decoded
-change extraction, population, and query endpoints are separate work.
+existing local SQLite catalogs and raw ledger ingestion are unchanged. The
+private extractor in `tools/ledger_changes.py` projects all available original
+change vectors from decoded LedgerCloseMeta versions 0–2 and TransactionMeta
+versions 0–4. For each transaction processing position it emits the fee,
+before (when present), operation, after (when present), and post-application
+fee vectors (close metadata v2), followed by upgrade vectors. Empty vectors,
+state observations, restored entries, and duplicate keys remain distinct.
+All ten supported entry types derive their canonical key from their identity
+fields; removed entries retain their supplied key. Eviction key lists are not
+LedgerEntryChanges vectors and are not converted into fabricated changes.
+`read_ledger_changes` validates the retained ledger's canonical encoding,
+sequence, and protocol version, and returns None for an absent ledger or an
+empty tuple when no vectors were recorded. Population of normalized tables
+and public query endpoints remain separate work.
 
 CI applies the entire migration sequence in a disposable PostgreSQL database
 and tests exact reset-qualified history, duplicate and orphan rejection,

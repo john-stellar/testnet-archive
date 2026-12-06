@@ -115,6 +115,21 @@ class TransactionTest(unittest.TestCase):
                 self.assertIsNone(read_ledger_header(self.db, reset, 43))
         self.assertEqual(self.counts(), (2, 2))
 
+    def test_extract_original_changes_from_retained_reset_histories(self):
+        from ledger_changes import extract_ledger_changes, read_ledger_changes
+        from test_ledger_changes import change_fixture
+
+        for reset, version in (("2025-06-18", 0), ("2025-08-14", 2)):
+            meta = change_fixture(version=version)
+            pair = self.batch(2, 2, [meta.to_xdr_bytes()], reset)
+            ingestion.ingest(self.db, *pair)
+            ingestion.ingest(self.db, *pair)
+            with self.db.transaction():
+                self.assertEqual(read_ledger_changes(self.db, reset, 2),
+                                 extract_ledger_changes(meta))
+                self.assertIsNone(read_ledger_changes(self.db, reset, 3))
+        self.assertEqual(self.counts(), (2, 2))
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
