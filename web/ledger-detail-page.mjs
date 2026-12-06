@@ -65,6 +65,8 @@ function render() {
       ["Transaction count", observation.hashes.length],
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
+    metadata.append(element("dt", "Protocol version"),
+      element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata, element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));
