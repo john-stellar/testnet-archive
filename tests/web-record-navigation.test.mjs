@@ -162,3 +162,38 @@ test("header parameters preserve zeros, uint32 limits, and source-specific omiss
     }
   }
 });
+
+test("missing neighbors are explicitly labeled without links or cross-reset inference", () => {
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const selected = [
+    batch(reset, "isolated", [[4, []]]),
+    batch(reset, "later", [[6, []]]),
+    batch(other, "other-reset", [[3, []], [4, []], [5, []]]),
+    batch(reset, "start", [[2, []]]),
+    batch(reset, "end", [[4294967295, []]])
+  ];
+  const navigator = createRecordNavigator(output, () => selected);
+  const spans = () => descendants(output).filter(node => node.tag === "span").map(node => node.textContent);
+  navigator.recordButton(reset, 4).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger 3: missing from the selected indexes for this reset.",
+    "Next ledger 5: missing from the selected indexes for this reset."
+  ]);
+  assert.ok(!descendants(output).some(node => node.tag === "button" && /^(Previous|Next) ledger/.test(node.textContent)));
+  navigator.recordButton(reset, 2).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger: outside the supported ledger sequence range.",
+    "Next ledger 3: missing from the selected indexes for this reset."
+  ]);
+  navigator.recordButton(reset, 4294967295).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger 4294967294: missing from the selected indexes for this reset.",
+    "Next ledger: outside the supported ledger sequence range."
+  ]);
+  navigator.recordButton(other, 4).click();
+  assert.deepEqual(spans(), []);
+  assert.ok(descendants(output).some(node => node.tag === "button" && node.textContent === "Next ledger 5"));
+  navigator.recordButton(reset, 8).click();
+  assert.deepEqual(spans(), []);
+});

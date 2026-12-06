@@ -225,6 +225,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     await page.locator("#search-rows tr").first().getByRole("button", {name:"3 in reset 2025-06-18"}).click();
     const detailLink = page.getByRole("link", {name:"Open ledger detail page"});
     assert.equal(await detailLink.getAttribute("href"), "ledger.html#reset=2025-06-18&ledger=3");
+    assert.equal(await page.getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
     await Promise.all([
       page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
       detailLink.click()
@@ -242,14 +243,19 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.match(await observations.textContent(), new RegExp(hash));
     assert.doesNotMatch(await observations.textContent(), /other-reset/);
     assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
+    assert.equal(await page.locator("#ledger-adjacent").getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByRole("link", {name:"Previous ledger 2"}).click();
     await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 2"));
     assert.equal(await observations.locator("section").count(), 1);
     assert.match(await observations.textContent(), /No transactions/);
+    assert.equal(await page.locator("#ledger-adjacent").getByText("Previous ledger: outside the supported ledger sequence range.", {exact:true}).isVisible(), true);
+    assert.equal(await page.locator("#ledger-adjacent").getByText(/missing from the selected indexes/).count(), 0);
     await page.getByRole("link", {name:"Next ledger 3"}).click();
     await page.waitForFunction(() => document.querySelector("#ledger-observations").children.length === 2);
     await input.setInputFiles(files[2]);
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
+    assert.equal(await page.locator("#ledger-adjacent").locator("span").count(), 0);
     await load.click();
     await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
@@ -306,6 +312,35 @@ test("ledger details display complete header commitments and identify legacy omi
     assert.equal(await page.evaluate(() => location.hash), reference);
     assert.equal(await page.locator("#ledger-detail").isVisible(), true);
     await checkCommitments(page.locator("#ledger-observations dl"));
+  }, {width:375,height:800});
+});
+
+test("transaction explorer shows source-specific memos and preconditions offline", async () => {
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[hash], transaction_memo_preconditions:{
+      [hash]:{memo_xdr:"00000001000000033c613e00", preconditions_xdr:"0000000100000000000000050000000000000000"}
+    }}]};
+  const legacy = {...index, source_uri:"s3://example/legacy",
+    ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("current.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows").getByRole("button", {name:new RegExp("^" + hash)}).first().click();
+    const panel = page.locator('section[aria-labelledby="related-record-heading"]');
+    const observations = await panel.locator("dl").allTextContents();
+    assert.equal(observations.length, 2);
+    assert.ok(observations.some(text => text.includes('MemoText: "<a>" (hex: 3c613e)') &&
+      text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
+    assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
+      text.includes("PreconditionsUnavailable in this index")));
+    assert.equal(await panel.locator("dd a").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
 

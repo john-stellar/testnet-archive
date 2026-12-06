@@ -9,6 +9,7 @@ from pathlib import Path
 from stellar_sdk import StrKey, xdr
 
 import testnet_backref as backref
+from transaction_conditions import indexed_transaction_conditions
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
 SCHEMA = "stellar-testnet-search-v1"
@@ -76,6 +77,7 @@ def ledger_entry(record):
             }
         ),
         **ledger_addresses(record),
+        **indexed_transaction_conditions(record, arm),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
         ],

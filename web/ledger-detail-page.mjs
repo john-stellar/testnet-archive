@@ -1,6 +1,6 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
@@ -54,7 +54,9 @@ function render() {
     return;
   }
   if (record.previous !== null) adjacent.append(link(reset, record.previous, "Previous ledger"));
+  else adjacent.append(element("span", missingAdjacentLedgerMessage(sequence, "previous")));
   if (record.next !== null) adjacent.append(link(reset, record.next, "Next ledger"));
+  else adjacent.append(element("span", missingAdjacentLedgerMessage(sequence, "next")));
   for (const [index, observation] of record.observations.entries()) {
     const section = document.createElement("section");
     section.className = "result";

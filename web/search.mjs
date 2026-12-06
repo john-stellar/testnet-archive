@@ -1,5 +1,6 @@
 import {strictManifest, validDate} from "./manifest.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
+import {validateTransactionConditions} from "./transaction-conditions.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -66,6 +67,7 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
+    validateTransactionConditions(ledger);
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
       if (Object.hasOwn(ledger, field) &&
