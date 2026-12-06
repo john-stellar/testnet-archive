@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
-from tools.import_jobs import JobStore, JOBS_ENV, JOBS_ROUTE, run_next
+from tools.import_jobs import JobStore, JOBS_ENV, JOBS_ROUTE, LeaseLost, run_next
 from tools.admin_auth import create_app, ACCOUNTS_ENV, DIGEST_ENV, AUDIT_ENV
 
 
@@ -22,7 +22,8 @@ class ImportJobsTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.store = JobStore(self.root / "jobs.sqlite")
+        self.now = 1000
+        self.store = JobStore(self.root / "jobs.sqlite", lease_seconds=30, clock=lambda: self.now)
         self.token = "ab" * 32
         self.settings = {
             DIGEST_ENV: hashlib.sha256(self.token.encode()).hexdigest(),
@@ -82,9 +83,82 @@ class ImportJobsTest(unittest.TestCase):
         def fail(obj):
             raise OSError("private path")
 
+        self.assertIsNone(run_next(self.store, self.fail))
+        self.now += 30
         result = run_next(self.store, fail)
         self.assertEqual((result["state"], result["next_object"]), ("failed", 0))
         self.assertIsNone(run_next(self.store, self.fail))
+
+    def test_expiration_recovers_checkpoint_and_fences_old_worker(self):
+        job_id = self.enqueue()
+        job, _ = self.store.claim()
+        old = job["lease_token"]
+        self.assertNotIn("lease_token", self.store.get(job_id))
+        self.store.boundary(job_id, token=old, completed=True)
+        self.now += 20
+        self.store.renew(job_id, old)
+        self.now += 10
+        self.assertIsNone(self.store.claim())
+        self.assertEqual(self.store.recover_abandoned(), 0)
+        self.now += 20
+        with self.assertRaises(LeaseLost):
+            self.store.renew(job_id, old)
+        with self.assertRaises(LeaseLost):
+            self.store.boundary(job_id, token=old, completed=True)
+        recovered, _ = self.store.claim()
+        self.assertEqual(recovered["next_object"], 1)
+        self.assertNotEqual(recovered["lease_token"], old)
+        with self.assertRaises(LeaseLost):
+            self.store.boundary(job_id, token=old, failed=True)
+        result = self.store.boundary(job_id, token=recovered["lease_token"], completed=True)
+        self.assertEqual((result["state"], result["next_object"]), ("completed", 2))
+        self.assertEqual(self.store.recover_abandoned(), 0)
+
+    def test_abandoned_control_requests_are_resolved(self):
+        for action, terminal in (("pause", "paused"), ("cancel", "canceled")):
+            job_id = self.enqueue()
+            claimed, _ = self.store.claim()
+            self.store.boundary(job_id, token=claimed["lease_token"], completed=True)
+            self.store.control(job_id, action)
+            self.assertEqual(self.store.recover_abandoned(), 0)
+            self.now += 30
+            self.assertEqual(self.store.recover_abandoned(), 1)
+            job = self.store.get(job_id)
+            self.assertEqual((job["state"], job["next_object"]), (terminal, 1))
+            with self.assertRaises(LeaseLost):
+                self.store.boundary(job_id, token=claimed["lease_token"])
+
+    def test_legacy_active_job_is_recovered_without_losing_cursor(self):
+        import sqlite3
+
+        with sqlite3.connect(self.store.database) as db:
+            db.execute("""CREATE TABLE import_jobs (
+                id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL,
+                objects TEXT NOT NULL, total_objects INTEGER NOT NULL,
+                next_object INTEGER NOT NULL, state TEXT NOT NULL)""")
+            db.execute("INSERT INTO import_jobs VALUES (1, 42, ?, 2, 1, 'running')",
+                       (json.dumps(PLAN["objects"]),))
+        self.assertEqual(self.store.get(1)["next_object"], 1)
+        seen = []
+        self.assertEqual(run_next(self.store, seen.append)["state"], "completed")
+        self.assertEqual(seen, PLAN["objects"][1:])
+
+    def test_worker_renews_during_object_processing(self):
+        import threading
+
+        store = JobStore(self.store.database, lease_seconds=3)
+        store.enqueue({"scan_id": 42, "objects": PLAN["objects"][:1]})
+        renewed = threading.Event()
+        original = store.renew
+
+        def renew(job_id, token):
+            original(job_id, token)
+            renewed.set()
+
+        with patch.object(store, "renew", side_effect=renew):
+            def process(obj):
+                self.assertTrue(renewed.wait(2.5))
+            self.assertEqual(run_next(store, process)["state"], "completed")
 
     def request(self, method, path=JOBS_ROUTE, body=None, authorized=True, **headers):
         env = {}

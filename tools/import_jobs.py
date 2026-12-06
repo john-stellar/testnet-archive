@@ -4,6 +4,9 @@ from contextlib import closing, contextmanager
 import json
 import re
 import sqlite3
+import threading
+import time
+import uuid
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -26,11 +29,23 @@ TRANSITIONS = {
 }
 
 
+DEFAULT_LEASE_SECONDS = 300
+ACTIVE_STATES = ("running", "pausing", "canceling")
+
+
+class LeaseLost(RuntimeError):
+    """The job no longer has the caller's unexpired claim."""
+
+
 class JobStore:
     """SQLite transactions serialize claims, checkpoints and control requests."""
 
-    def __init__(self, database):
+    def __init__(self, database, *, lease_seconds=DEFAULT_LEASE_SECONDS, clock=time.time):
+        if type(lease_seconds) is not int or not 1 <= lease_seconds <= 86400:
+            raise ValueError("Lease duration must be between 1 and 86400 seconds")
         self.database = Path(database).resolve()
+        self.lease_seconds = lease_seconds
+        self.clock = clock
 
     @contextmanager
     def connection(self, *, write=False):
@@ -47,8 +62,17 @@ class JobStore:
                     next_object INTEGER NOT NULL DEFAULT 0
                         CHECK(next_object >= 0 AND next_object <= total_objects),
                     state TEXT NOT NULL CHECK(state IN ('queued','running','pausing',
-                        'paused','canceling','canceled','completed','failed'))
+                        'paused','canceling','canceled','completed','failed')),
+                    lease_token TEXT,
+                    lease_expires_at REAL
                 )""")
+                # Existing SQLite queues are upgraded inside the same write
+                # transaction; pre-lease active rows are treated as abandoned.
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(import_jobs)")}
+                if "lease_token" not in columns:
+                    db.execute("ALTER TABLE import_jobs ADD COLUMN lease_token TEXT")
+                if "lease_expires_at" not in columns:
+                    db.execute("ALTER TABLE import_jobs ADD COLUMN lease_expires_at REAL")
             yield db
 
     @staticmethod
@@ -117,27 +141,64 @@ class JobStore:
             db.execute("UPDATE import_jobs SET state = ? WHERE id = ?", (target, job_id))
             return {**self.public(row), "state": target}
 
+    @staticmethod
+    def _recover(db, now):
+        """Recover expired or pre-lease active jobs without moving their cursor."""
+        return db.execute("""
+            UPDATE import_jobs
+            SET state = CASE state WHEN 'running' THEN 'queued'
+                                   WHEN 'pausing' THEN 'paused'
+                                   WHEN 'canceling' THEN 'canceled' END,
+                lease_token = NULL, lease_expires_at = NULL
+            WHERE state IN ('running', 'pausing', 'canceling')
+              AND (lease_token IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)
+        """, (now,)).rowcount
+
+    def recover_abandoned(self):
+        """Resolve abandoned jobs while preserving live leases and terminal states."""
+        if not self.database.exists():
+            return 0
+        with self.connection(write=True) as db:
+            return self._recover(db, self.clock())
+
     def claim(self):
         if not self.database.exists():
             return None
         with self.connection(write=True) as db:
-            # The caller holds the exclusive worker lock. A previous worker
-            # may have stopped after publishing a batch but before its checkpoint.
-            for old, new in (("running", "queued"), ("pausing", "paused"),
-                             ("canceling", "canceled")):
-                db.execute("UPDATE import_jobs SET state = ? WHERE state = ?", (new, old))
+            now = self.clock()
+            self._recover(db, now)
             row = db.execute("SELECT * FROM import_jobs WHERE state = 'queued' ORDER BY id LIMIT 1").fetchone()
             if row is None:
                 return None
-            db.execute("UPDATE import_jobs SET state = 'running' WHERE id = ?", (row["id"],))
-            return self.public(row), json.loads(row["objects"])
+            token = uuid.uuid4().hex
+            db.execute("""UPDATE import_jobs SET state = 'running', lease_token = ?,
+                          lease_expires_at = ? WHERE id = ?""",
+                       (token, now + self.lease_seconds, row["id"]))
+            # Keep lease credentials private; only the worker receives the token.
+            return {**self.public(row), "state": "running", "lease_token": token}, json.loads(row["objects"])
 
-    def boundary(self, job_id, *, completed=False, failed=False):
+    @staticmethod
+    def _owned(db, job_id, token, now):
+        row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
+        if (row is None or row["state"] not in ACTIVE_STATES or not token
+                or row["lease_token"] != token or row["lease_expires_at"] is None
+                or row["lease_expires_at"] <= now):
+            raise LeaseLost("Job lease is no longer owned by this worker")
+        return row
+
+    def renew(self, job_id, token):
+        """Extend a live claim only; an expired claim cannot be resurrected."""
+        with self.connection(write=True) as db:
+            now = self.clock()
+            self._owned(db, job_id, token, now)
+            db.execute("UPDATE import_jobs SET lease_expires_at = ? WHERE id = ?",
+                       (now + self.lease_seconds, job_id))
+
+    def boundary(self, job_id, *, token, completed=False, failed=False):
         """Advance only after successful publication or verification of one batch."""
         with self.connection(write=True) as db:
-            row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
-            if row["state"] not in ("running", "pausing", "canceling"):
-                raise RuntimeError("Job is not owned by the active worker")
+            now = self.clock()
+            row = self._owned(db, job_id, token, now)
             cursor = row["next_object"] + int(completed)
             state = row["state"]
             if state == "canceling":
@@ -148,39 +209,65 @@ class JobStore:
                 state = "paused"
             elif failed:
                 state = "failed"
-            db.execute("UPDATE import_jobs SET state = ?, next_object = ? WHERE id = ?",
-                       (state, cursor, job_id))
+            active = state in ACTIVE_STATES
+            db.execute("""UPDATE import_jobs SET state = ?, next_object = ?,
+                          lease_token = ?, lease_expires_at = ? WHERE id = ?""",
+                       (state, cursor, token if active else None,
+                        now + self.lease_seconds if active else None, job_id))
             return {**self.public(row), "state": state, "next_object": cursor}
 
 
 def run_next(store, process_object):
-    """Process one FIFO job with a single cooperating worker per database."""
+    """Process one FIFO job, renewing its lease during whole-object work."""
     import fcntl
 
     if not store.database.exists():
         return None
     lock_path = store.database.with_name(store.database.name + ".worker.lock")
     with lock_path.open("a") as lock:
-        # Never unlink the lock file: all workers must lock the same inode.
+        # Retain the host-level lock to protect filesystem operations. Lease
+        # tokens additionally fence durable checkpoints after expiry/reclaim.
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         claimed = store.claim()
         if claimed is None:
             return None
         job, objects = claimed
-        job_id = job["id"]
-        for obj in objects[job["next_object"]:]:
-            job = store.boundary(job_id)
-            if job["state"] != "running":
-                return job
-            try:
-                process_object(obj)
-            except Exception:
-                # Do not expose filesystem paths or remote error contents.
-                return store.boundary(job_id, failed=True)
-            job = store.boundary(job_id, completed=True)
-            if job["state"] != "running":
-                return job
-        return store.boundary(job_id)
+        job_id, token = job["id"], job["lease_token"]
+        stop = threading.Event()
+        lost = threading.Event()
+
+        def heartbeat():
+            while not stop.wait(store.lease_seconds / 3):
+                try:
+                    store.renew(job_id, token)
+                except (LeaseLost, OSError, sqlite3.Error):
+                    lost.set()
+                    return
+
+        def boundary(**kwargs):
+            if lost.is_set():
+                raise LeaseLost("Job lease renewal failed")
+            return store.boundary(job_id, token=token, **kwargs)
+
+        thread = threading.Thread(target=heartbeat, daemon=True)
+        thread.start()
+        try:
+            for obj in objects[job["next_object"]:]:
+                job = boundary()
+                if job["state"] != "running":
+                    return job
+                try:
+                    process_object(obj)
+                except Exception:
+                    # Do not expose filesystem paths or remote error contents.
+                    return boundary(failed=True)
+                job = boundary(completed=True)
+                if job["state"] != "running":
+                    return job
+            return boundary()
+        finally:
+            stop.set()
+            thread.join()
 
 
 def jobs_request(request, respond, database, resolve):
