@@ -10,6 +10,7 @@ from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
 from transaction_conditions import indexed_transaction_conditions
+from transaction_signatures import indexed_transaction_signatures
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
@@ -70,6 +71,7 @@ def ledger_entry(record):
         "max_tx_set_size": header.max_tx_set_size.uint32,
         **ledger_addresses(record),
         **indexed_transaction_conditions(record, arm),
+        **indexed_transaction_signatures(record, arm),
         "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing

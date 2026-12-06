@@ -1,6 +1,7 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
+import {transactionSignatureDetails} from "./transaction-signatures.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -34,6 +35,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
+      transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_signatures?.[transaction] ?? null : null,
       transactionConditions: transaction === null ? null :
         ledger.transaction_memo_preconditions?.[transaction] ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
@@ -147,7 +150,8 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
           ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
-          ...transactionConditionDetails(observation.transactionConditions)
+          ...transactionConditionDetails(observation.transactionConditions),
+          ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
       group.append(details);
