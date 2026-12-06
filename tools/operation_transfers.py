@@ -33,9 +33,21 @@ def transfer_details(envelope, operation):
     body = operation.body
     kind = body.type.name
     if kind not in ("PAYMENT", "PATH_PAYMENT_STRICT_SEND", "PATH_PAYMENT_STRICT_RECEIVE",
-                    "CREATE_ACCOUNT", "ACCOUNT_MERGE", "CREATE_CLAIMABLE_BALANCE", "CLAWBACK"):
+                    "CREATE_ACCOUNT", "ACCOUNT_MERGE", "CREATE_CLAIMABLE_BALANCE", "CLAWBACK",
+                    "LIQUIDITY_POOL_DEPOSIT", "LIQUIDITY_POOL_WITHDRAW"):
         return None
     row = {"source": effective_source(envelope, operation)}
+    if kind == "LIQUIDITY_POOL_DEPOSIT":
+        op = body.liquidity_pool_deposit_op
+        return {**row, "pool_id": op.liquidity_pool_id.to_xdr_bytes().hex(),
+                "max_amount_a": amount(op.max_amount_a), "max_amount_b": amount(op.max_amount_b),
+                "min_price": [op.min_price.n.int32, op.min_price.d.int32],
+                "max_price": [op.max_price.n.int32, op.max_price.d.int32]}
+    if kind == "LIQUIDITY_POOL_WITHDRAW":
+        op = body.liquidity_pool_withdraw_op
+        return {**row, "pool_id": op.liquidity_pool_id.to_xdr_bytes().hex(),
+                "shares": amount(op.amount), "min_amount_a": amount(op.min_amount_a),
+                "min_amount_b": amount(op.min_amount_b)}
     if kind == "PAYMENT":
         op = body.payment_op
         return {**row, "destination": muxed_address(op.destination),
