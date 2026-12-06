@@ -65,3 +65,32 @@ test("retain complete large topic and data XDR without expanding the decoded pre
     assert.throws(()=>batch([{...recorded,data:{xdr_hex:bad}}]),/Invalid contract event/);
   }
 });
+
+test("distinguish committed system and contract events from all diagnostic observations",()=>{
+  const diagnostic = {address,diagnostic_index:0,type:1,in_successful_contract_call:false,
+    topics:[topic],data:event.data};
+  const diagnostics = [diagnostic,{...diagnostic,diagnostic_index:1,type:0,in_successful_contract_call:true},
+    {...diagnostic,diagnostic_index:2,type:2},{...diagnostic,diagnostic_index:3,address:other}];
+  const extra = {transaction_contract_diagnostics:{[hash]:diagnostics}};
+  const row = activity(batch([{...event,type:0},{...event,event_index:2}],undefined,extra))[1];
+  const summary = contractEventSummary(row);
+  assert.match(summary,/Event 1 \(system,/);
+  assert.match(summary,/Event 2 \(contract,/);
+  assert.match(summary,/Diagnostic 0 \(embedded contract event, successful contract call: no; not committed event evidence\)/);
+  assert.match(summary,/Diagnostic 1 \(embedded system event, successful contract call: yes; not committed event evidence\)/);
+  assert.match(summary,/Diagnostic 2 \(embedded diagnostic event/);
+  assert.doesNotMatch(summary,/Diagnostic 3 /);
+  assert.equal(row.events.length,2);
+  assert.equal(row.diagnostics.length,3);
+  const diagnosticOnly = activity(batch([],undefined,extra))[1];
+  assert.match(contractEventSummary(diagnosticOnly),/No recorded events.*Diagnostic 0/);
+  assert.match(contractEventSummary(activity(batch([event]))[1]),/Diagnostic metadata unavailable/);
+  assert.match(contractEventSummary(activity(batch([event],undefined,
+    {transaction_contract_diagnostics:{[hash]:[]}}))[1]),/No recorded diagnostic observations/);
+  for (const bad of [{...diagnostic,type:3},{...diagnostic,in_successful_contract_call:1},
+    {...diagnostic,diagnostic_index:-1},{...diagnostic,address:"Cbad"},
+    {...diagnostic,topics:[{xdr_hex:"00"}]}]) {
+    assert.throws(()=>batch([],undefined,{transaction_contract_diagnostics:{[hash]:[bad]}}),/Invalid contract event/);
+  }
+  assert.throws(()=>batch([],undefined,{transaction_contract_diagnostics:{[hash]:[diagnostic,diagnostic]}}),/Invalid contract event/);
+});

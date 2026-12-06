@@ -1,7 +1,7 @@
 import {parseQuery} from "./search.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationResultSummary} from "./invocation-results.mjs";
-import {contractEvents} from "./contract-events.mjs";
+import {contractDiagnostics, contractEvents} from "./contract-events.mjs";
 import {contractAuthorizationSummary} from "./contract-authorization.mjs";
 import {contractCreationActivity, validateContractDeployments} from "./contract-deployments.mjs";
 
@@ -73,7 +73,7 @@ function* sourceRows(index, ordinal, address, cursor) {
   for (let i = end; i >= 0; i--) {
     const ledger = index.ledgers[i];
     const ledgerReference = ledger.contract_addresses?.includes(address);
-    if (!ledgerReference && !ledger.transaction_operation_host_functions && !ledger.transaction_contract_events) continue;
+    if (!ledgerReference && !ledger.transaction_operation_host_functions && !ledger.transaction_contract_events && !ledger.transaction_contract_diagnostics) continue;
     const common = {reset:index.reset_date, sequence:ledger.sequence, ordinal,
       source:index.source_uri, digest:index.artifact_sha256};
     const resume = cursor && index.reset_date === cursor.reset &&
@@ -86,9 +86,10 @@ function* sourceRows(index, ordinal, address, cursor) {
       const invocationDetails = contractInvocations(ledger, hash, address);
       const creation = contractCreationActivity(ledger, hash, address);
       const events = contractEvents(ledger,hash,address);
-      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length) continue;
+      const diagnostics = contractDiagnostics(ledger,hash,address);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        events, invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        events, diagnostics, invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
         authorization:contractAuthorizationSummary(ledger,hash),
         result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
