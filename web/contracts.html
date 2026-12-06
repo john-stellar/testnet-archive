@@ -61,7 +61,7 @@
           <button class="primary" type="submit">Search contract activity</button>
         </fieldset>
       </form>
-      <p class="hint">Results list ledger-wide references and matching transaction references separately, newest reset and ledger first, in recorded transaction order. Typed references can occur in submitted arguments, metadata, or failed diagnostics; a reference is not proof of invocation, deployment, or committed effects. Older indexes may only identify ledgers. Regenerate from XDR for transaction references. Overlapping sources remain separate; index observations are not independently verified.</p>
+      <p class="hint">Results list ledger-wide references and matching transaction references separately, newest reset and ledger first, in recorded transaction order. Typed references can occur in submitted arguments, metadata, or failed diagnostics; a reference is not proof of invocation, deployment, or committed effects. Creation activity distinguishes submitted create-contract operations from contract instances actually recorded as created in successful transaction metadata, including nested deployments. Wasm upload alone is not deployment. Operation and change positions are zero-based. Older indexes may only identify ledgers or lack deployment metadata; regenerate from XDR. Absence of deployment observations is not proof that a contract was never deployed. Overlapping sources remain separate; index observations are not independently verified.</p>
       <p id="contract-status" class="status" role="status" aria-live="polite"></p>
       <section id="contract-output" class="result" hidden>
         <h2 tabindex="-1">Historical contract references</h2>

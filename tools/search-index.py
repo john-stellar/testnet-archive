@@ -10,6 +10,7 @@ from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
 from contract_activity import indexed_contract_activity
+from contract_deployments import indexed_contract_deployments
 from transaction_xdr import indexed_transaction_xdr
 from operation_offers import indexed_operation_offers
 from operation_results import indexed_operation_results
@@ -116,6 +117,7 @@ def ledger_entry(record):
         ),
         **addresses,
         **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
+        **indexed_contract_deployments(record, arm),
         **indexed_transaction_changes(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
