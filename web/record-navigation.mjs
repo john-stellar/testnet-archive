@@ -1,5 +1,6 @@
 import {validDate} from "./manifest.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {transactionDetailHref} from "./transaction-reference.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -94,8 +95,12 @@ export function createRecordNavigator(output, getIndexes) {
       resultsHeading.focus();
     }));
     if (record.observations.length) {
-      if (record.hash !== null) actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
-      else {
+      if (record.hash !== null) {
+        actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+        const detail = element("a", "Open transaction detail page");
+        detail.href = transactionDetailHref(reset, sequence, record.hash);
+        actions.append(detail);
+      } else {
         const detail = element("a", "Open ledger detail page");
         detail.href = ledgerDetailHref(reset, sequence);
         actions.append(detail);
