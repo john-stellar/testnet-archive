@@ -4,40 +4,10 @@
 import argparse
 import fcntl
 import json
-import os
 from pathlib import Path
 
 import testnet_archive as archive
-
-
-def collect_missing(root, max_batches, max_bytes, max_decoded_bytes):
-    """Resume by exact reset-specific backup path; never replace a backup."""
-    if max_batches < 1:
-        raise ValueError("max-batches must be positive")
-    report = {"collected": [], "existing": 0, "deferred": 0}
-    inventory = archive.inventory()
-    for reset, data in sorted(inventory["resets"].items()):
-        for entry in sorted(data["batches"], key=lambda row: (row["first"], row["key"])):
-            key = entry["key"]
-            location = archive.backup_path(reset, key)
-            folder = root / location
-            if os.path.lexists(folder):
-                manifest = folder / (Path(key).name + ".backref.json")
-                if (not folder.is_dir() or not manifest.is_file()
-                        or any((root / parent).is_symlink()
-                               for parent in (location, *location.parents)
-                               if parent != Path("."))
-                        or manifest.is_symlink()):
-                    raise ValueError(f"existing backup requires inspection: {folder}")
-                report["existing"] += 1
-                continue
-            if len(report["collected"]) >= max_batches:
-                report["deferred"] += 1
-                continue
-            report["collected"].append(
-                archive.collect(reset, key, root, max_bytes,
-                                max_decoded_bytes=max_decoded_bytes))
-    return report
+from collection_ingestion import collect_missing
 
 
 def run(args):
