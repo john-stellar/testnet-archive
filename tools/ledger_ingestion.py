@@ -11,6 +11,7 @@ import testnet_archive as archive
 import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
 from ledger_order import ledger_protocol_version, ordered_transactions
+from ingestion_evidence import verify_available
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
@@ -111,15 +112,16 @@ def initialize(connection):
 
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
-           max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT):
+           max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT,
+           pin_catalog=None, pin_catalog_sha256=None, checkpoint=None):
     """Publish a complete batch or nothing, including on late XDR or SQL failure."""
     require_idle(connection)
     if type(max_compressed_bytes) is not int or max_compressed_bytes <= 0:
         raise ValueError("Invalid compressed byte limit")
     # Freeze the bytes that are checked and decoded, not a mutable input path.
     with tempfile.TemporaryDirectory(prefix="ledger-ingestion-") as directory:
-        staged = Path(directory) / "artifact"
-        staged_manifest = Path(directory) / "manifest.json"
+        staged = Path(directory) / Path(artifact).name
+        staged_manifest = staged.with_name(staged.name + ".backref.json")
         with Path(artifact).open("rb") as source, staged.open("wb") as target:
             size = 0
             while chunk := source.read(1024 * 1024):
@@ -143,6 +145,10 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 or metadata["artifact_name"] != Path(relative).name
                 or Path(artifact).name != Path(relative).name):
             raise ValueError("Manifest identity does not match Galexie object")
+        evidence = verify_available(staged, staged_manifest, metadata, relative,
+                                    max_decoded_bytes, pin_catalog=pin_catalog,
+                                    pin_catalog_sha256=pin_catalog_sha256,
+                                    checkpoint=checkpoint)
         identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
         with connection.transaction():
             # Claim the immutable batch identity before writing ledger rows.
@@ -184,7 +190,7 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                                      on_record=store)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
-                "ledger_count": last - first + 1}
+                "ledger_count": last - first + 1, "independent_verification": evidence}
 
 
 def main(argv=None):
@@ -194,9 +200,22 @@ def main(argv=None):
     mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--pin-catalog", type=Path)
+    parser.add_argument("--pin-catalog-sha256")
+    parser.add_argument("--checkpoint-reset")
+    parser.add_argument("--checkpoint-ledger", type=int)
+    parser.add_argument("--checkpoint-hash")
     args = parser.parse_args(argv)
+    checkpoint = (args.checkpoint_reset, args.checkpoint_ledger, args.checkpoint_hash)
+    if any(value is not None for value in checkpoint):
+        if any(value is None for value in checkpoint):
+            parser.error("Supply all three checkpoint arguments")
+    else:
+        checkpoint = None
+    if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
+        parser.error("Supply both pin catalog arguments")
     if args.initialize or args.summary:
-        if args.artifact or args.manifest:
+        if args.artifact or args.manifest or args.pin_catalog or checkpoint:
             parser.error("Initialize or read summary separately from ingestion")
     elif not args.artifact or not args.manifest:
         parser.error("Supply an artifact and manifest")
@@ -210,7 +229,10 @@ def main(argv=None):
             elif args.summary:
                 print(json.dumps(archive_summary(connection)))
             else:
-                print(json.dumps(ingest(connection, args.artifact, args.manifest)))
+                print(json.dumps(ingest(connection, args.artifact, args.manifest,
+                                        pin_catalog=args.pin_catalog,
+                                        pin_catalog_sha256=args.pin_catalog_sha256,
+                                        checkpoint=checkpoint)))
     except (OSError, ValueError, psycopg.Error):
         parser.exit(1, "Database initialization or batch ingestion failed\n")
     return 0
