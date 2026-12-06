@@ -1,0 +1,41 @@
+# Import worker registration and heartbeat tracking
+
+The active import worker uses the persistent SQLite job database. Each
+invocation registers a fresh random worker ID before claiming work, including
+when no job is queued. The registration stores its UTC Unix-second start
+time, most recent heartbeat, configured interval, and optional stop time.
+Registration initializes the empty queue database if necessary; existing
+jobs are preserved. No machine identity, credentials, object keys, or
+environment variables are collected.
+
+The worker renews its heartbeat on a separate thread and connection every
+10 seconds by default (`--heartbeat-seconds`, 1–300). This continues during
+slow object downloads and verification. On orderly shutdown, the heartbeat
+thread is joined and the registration is marked stopped. A hard process kill
+leaves the last committed heartbeat for later inspection. Database failures
+are surfaced rather than silently ignored on worker exit.
+
+Inspect the same database from the trusted operator host:
+
+```sh
+python tools/worker_registry.py --database /path/to/jobs.sqlite
+```
+
+The read-only command returns up to 100 recent registrations (use `--limit`
+for up to 1,000) and never initializes a missing database. Status is derived
+at read time: stopped when a stop time exists, stale when three heartbeat
+intervals have elapsed without renewal, and online otherwise. Stale is an
+observation, not proof of death; database contention, suspension, and system
+clock changes can affect it. Heartbeats are nondecreasing per registration.
+A new process always has a new ID, and a stopped registration cannot be
+renewed. Records are retained for operator inspection; there is no automatic
+pruning.
+
+The registry does not authorize job ownership, fence writes, or permit a
+second worker to acquire an existing job. The existing exclusive queue lock
+and whole-object checkpoint rules remain authoritative. This change does
+not migrate the runtime SQLite queue to the hosted PostgreSQL schema, start
+a service, or expose worker details through the public API. The existing
+Archive integrity CI matrix discovers worker registry tests, including
+legacy queue compatibility, crash/stale observation, concurrent identities,
+background renewal, error propagation, and orderly shutdown.
