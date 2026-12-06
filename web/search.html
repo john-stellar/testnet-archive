@@ -42,6 +42,9 @@
           <label for="indexes">Search index JSON files</label>
           <input id="indexes" type="file" accept=".json,application/json" multiple required>
           <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
+          <label for="search-reset">Reset date (optional)</label>
+          <input id="search-reset" type="date" min="0001-01-01" max="9999-12-31">
+          <p class="hint">Choose one reset to isolate its history. Leave blank to search all loaded resets separately.</p>
           <label for="query">Search the archive</label>
           <div class="search-controls">
             <input id="query" type="search" autocomplete="off" spellcheck="false" required placeholder="Ledger sequence, transaction hash, G… or C… address">
