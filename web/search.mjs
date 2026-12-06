@@ -3,6 +3,7 @@ import {validateTransactionChanges} from "./transaction-changes.mjs";
 import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
 import {validateTransactionConditions} from "./transaction-conditions.mjs";
+import {validateTransactionSignatures} from "./transaction-signatures.mjs";
 import {validateTransactionResults} from "./transaction-results.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
@@ -111,6 +112,7 @@ export function validateIndex(index) {
     }
     validateTransactionEnvelopes(ledger, validAddress);
     validateTransactionConditions(ledger);
+    validateTransactionSignatures(ledger);
     validateTransactionResults(ledger);
     validateTransactionChanges(ledger);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
