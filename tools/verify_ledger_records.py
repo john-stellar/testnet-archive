@@ -6,12 +6,10 @@ import struct
 import sys
 from pathlib import Path
 
-import zstandard
 from stellar_sdk import xdr
 from xdrlib3 import Unpacker
 
 DEFAULT_LIMIT = 128 * 1024**2
-ZSTD_MAGIC = bytes.fromhex("28b52ffd")
 
 
 def verify_records(data, first, last, *, on_record=None):
@@ -63,29 +61,13 @@ def verify_records(data, first, last, *, on_record=None):
 
 def verify_batch(path, first, last, max_decoded_bytes=DEFAULT_LIMIT):
     """Decode exactly one bounded Zstandard frame, then verify its records."""
-    if max_decoded_bytes < 12:
-        raise ValueError("decoded byte limit must be at least 12")
-    data = bytearray()
-    decoder = zstandard.ZstdDecompressor(max_window_size=64 * 1024).decompressobj()
-    try:
-        with Path(path).open("rb") as source:
-            if source.read(4) != ZSTD_MAGIC:
-                raise ValueError("invalid Zstandard frame magic")
-            source.seek(0)
-            for chunk in iter(lambda: source.read(1024), b""):
-                if decoder.eof:
-                    raise ValueError("unexpected trailing compressed data")
-                decoded = decoder.decompress(chunk)
-                if len(data) + len(decoded) > max_decoded_bytes:
-                    raise ValueError("decoded data exceeds limit")
-                data.extend(decoded)
-                if decoder.unused_data:
-                    raise ValueError("unexpected trailing compressed data")
-        if not decoder.eof:
-            raise ValueError("truncated Zstandard frame")
-    except zstandard.ZstdError as exc:
-        raise ValueError("invalid Zstandard frame") from exc
-    return verify_records(bytes(data), first, last)
+    # Use the same bounded streaming decoder and temporary-file lifecycle as
+    # collection audits and database ingestion. Import lazily because the
+    # archive verifier calls verify_records after mapping the decoded file.
+    from testnet_archive import verify_sequences
+
+    verify_sequences(Path(path), first, last, max_decoded_bytes)
+    return last - first + 1
 
 
 def main():

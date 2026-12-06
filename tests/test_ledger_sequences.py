@@ -1,5 +1,7 @@
 """Offline sequence validation of structurally valid synthetic XDR ledgers."""
+import io
 import json
+import random
 import struct
 import subprocess
 import sys
@@ -61,6 +63,30 @@ class SequenceTest(unittest.TestCase):
             path.write_bytes(batch(2, 3, [2, 3]))
             with self.assertRaisesRegex(ValueError, "decoded data exceeds limit"):
                 archive.verify_sequences(path, 2, 3, 12)
+
+    def test_streaming_sink_is_bounded_before_writing(self):
+        # Exercise both multiple compressed reads and a highly expanding frame
+        # without an advertised decoded size. Only the header is validated here.
+        raw = struct.pack(">III", 2, 2, 1) + random.Random(17).randbytes(256 * 1024) + bytes(2 * 1024**2)
+        compressed = zstandard.ZstdCompressor(write_content_size=False).compress(raw)
+        self.assertGreater(len(compressed), 1024)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "batch.xdr.zst"
+            path.write_bytes(compressed)
+            sink = io.BytesIO()
+            self.assertEqual(archive.validate_payload(path, 2, 2, len(raw), decoded_sink=sink),
+                             len(raw))
+            self.assertEqual(sink.getvalue(), raw)
+            limited = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "decoded data exceeds limit"):
+                archive.validate_payload(path, 2, 2, 512 * 1024, decoded_sink=limited)
+            self.assertGreater(limited.tell(), 0)
+            self.assertLessEqual(limited.tell(), 512 * 1024)
+
+            for invalid in (compressed[:-1], compressed + compressed, compressed + b"junk"):
+                path.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    archive.validate_payload(path, 2, 2, len(raw), decoded_sink=io.BytesIO())
 
     def test_audit_excludes_byte_matching_but_invalid_batches(self):
         with tempfile.TemporaryDirectory() as root:
