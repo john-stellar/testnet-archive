@@ -598,11 +598,15 @@ class TransactionTest(unittest.TestCase):
         from unittest.mock import patch
         import hashlib
 
-        pair = self.batch(2, 3, [record(2), record(3)[:-1]])
+        # Keep the XDR structurally valid so ledger 2 is actually inserted
+        # before ledger 3 fails its header hash check.
+        corrupt = bytearray(record(3))
+        corrupt[4] ^= 1
+        pair = self.batch(2, 3, [record(2), bytes(corrupt)])
         original = [path.read_bytes() for path in pair]
         with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1):
             for _ in range(2):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "ledger 3: header hash mismatch"):
                     ingestion.ingest(self.db, *pair)
                 self.assertEqual(self.counts(), (0, 0))
         root = pair[0].parent / ".ledger-quarantine"
@@ -619,7 +623,7 @@ class TransactionTest(unittest.TestCase):
         # A corrected batch remains importable. A later conflicting batch
         # cannot overwrite that committed history or its rejection evidence.
         ingestion.ingest(self.db, *self.batch(2, 3, [record(2), record(3)]))
-        conflicting = self.batch(2, 3, [record(2), record(3)[:-1]])
+        conflicting = self.batch(2, 3, [record(2), bytes(corrupt)])
         with self.assertRaisesRegex(ValueError, "Conflicting ingested batch identity"):
             ingestion.ingest(self.db, *conflicting)
         self.assertEqual(self.counts(), (1, 2))
