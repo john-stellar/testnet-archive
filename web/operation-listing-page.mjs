@@ -1,5 +1,6 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {operationTypeContext} from "./classic-operation-types.mjs";
+import {operationResultSummary} from "./operation-results.mjs";
 import {offerSummary} from "./operation-offers.mjs";
 import {trustlineSummary} from "./operation-trustlines.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -76,6 +77,9 @@ function renderPage() {
     const claimableCell = document.createElement("td");
     claimableCell.textContent = claimableBalanceSummary(row.type, row.claimableBalance);
     tr.append(claimableCell);
+    const resultCell = document.createElement("td");
+    resultCell.textContent = operationResultSummary(row.result);
+    tr.append(resultCell);
     fragment.append(tr);
   }
   rows.replaceChildren(fragment);
