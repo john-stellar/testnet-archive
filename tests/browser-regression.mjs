@@ -162,3 +162,40 @@ test("global search hands off every identifier and finds reset-qualified local m
     }
   }, {width:375,height:800});
 });
+
+test("ledger explorer combines local filters and distinguishes missing historical metadata", async () => {
+  const stamp = "2025-06-18T12:00:00";
+  const seconds = String(Date.parse(stamp + "Z") / 1000);
+  const fixture = reset => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:[{sequence:2, close_time:seconds, protocol_version:22, transaction_hashes:[]},
+        {sequence:3, transaction_hashes:[]}]
+    }))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles([fixture("2025-06-18"), fixture("2025-08-14")]);
+    await page.locator("#search-reset").fill("2025-06-18");
+    await page.locator("#ledger-from").fill(stamp);
+    await page.locator("#ledger-to").fill(stamp);
+    await page.locator("#ledger-protocol").fill("22");
+    const submit = page.locator("#search button[type=submit]");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    const rows = page.locator("#search-rows tr");
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.first().textContent(), /2025-06-18T12:00:00\.000Z/);
+    assert.match(await page.locator("#search-status").textContent(), /1 potentially matching observation/);
+    await page.locator("#query").fill("3");
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+    await page.locator("#ledger-from").fill("");
+    await page.locator("#ledger-to").fill("");
+    await page.locator("#ledger-protocol").fill("");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.first().textContent(), /Unknown/);
+    assert.match(await rows.first().textContent(), /2025-06-18/);
+  }, {width:375,height:800});
+});
