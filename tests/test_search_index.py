@@ -55,6 +55,7 @@ class SearchIndexTest(unittest.TestCase):
                 {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
+                 "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
                  "muxed_account_addresses": [], "contract_addresses": []},
