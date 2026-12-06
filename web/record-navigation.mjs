@@ -28,7 +28,10 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
-      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null
+      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
+      baseFee: ledger.base_fee ?? null,
+      baseReserve: ledger.base_reserve ?? null,
+      maxTxSetSize: ledger.max_tx_set_size ?? null
     });
   }
   return {
@@ -42,7 +45,10 @@ export function ledgerCommitmentDetails(observation) {
   const unavailable = "Unavailable in this index — regenerate from XDR";
   return [
     ["Transaction-set hash", observation.txSetHash ?? unavailable],
-    ["Transaction-result set hash", observation.txSetResultHash ?? unavailable]
+    ["Transaction-result set hash", observation.txSetResultHash ?? unavailable],
+    ["Base fee (stroops)", observation.baseFee ?? unavailable],
+    ["Base reserve (stroops)", observation.baseReserve ?? unavailable],
+    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable]
   ];
 }
 
