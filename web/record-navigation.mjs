@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -38,6 +39,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_state_changes?.[transaction] ?? null,
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
@@ -165,6 +168,7 @@ export function createRecordNavigator(output, getIndexes) {
           ...transactionResultDetails(observation.transactionResult),
           ...transactionConditionDetails(observation.transactionConditions),
           ...transactionOperationDetails(observation.transactionOperations),
+          ...transactionChangeDetails(observation.transactionChanges),
           ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
