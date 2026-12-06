@@ -48,6 +48,24 @@ class CatalogedStorageTest(unittest.TestCase):
         self.storage.put.assert_called_once()
         self.catalog.record.assert_called_once()
 
+    def test_replay_after_catalog_failure(self):
+        self.storage.put_or_verify.return_value = ObjectInfo(KEY, 3, LOCATION.version_id)
+        self.catalog.record.side_effect = [OSError("database unavailable"), LOCATION, LOCATION]
+        with self.assertRaises(OSError):
+            self.wrapper.put_or_verify(KEY, io.BytesIO(b"abc"))
+        for _ in range(2):
+            self.assertEqual(self.wrapper.put_or_verify(KEY, io.BytesIO(b"abc")),
+                             self.storage.put_or_verify.return_value)
+        self.assertEqual(self.catalog.record.call_count, 3)
+        self.catalog.record.assert_called_with(LOCATION)
+        self.storage.put.assert_not_called()
+
+    def test_replay_conflict_does_not_record(self):
+        self.storage.put_or_verify.side_effect = ValueError("SHA-256 mismatch")
+        with self.assertRaises(ValueError):
+            self.wrapper.put_or_verify(KEY, io.BytesIO(b"abc"))
+        self.catalog.record.assert_not_called()
+
     def test_invalid_location(self):
         for changes in ({"endpoint": "https://user:password@example.test"},
                         {"object_key": "../outside"}, {"size_bytes": -1},

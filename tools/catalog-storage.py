@@ -34,7 +34,7 @@ def main():
             else:
                 storage = CatalogedS3Storage(connect_storage(), catalog)
                 with args.source.open("rb") as source:
-                    info = storage.put(args.key, source)
+                    info = storage.put_or_verify(args.key, source)
                 print(json.dumps(asdict(storage.location(info))))
         return 0
     except Exception as exc:
