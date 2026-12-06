@@ -11,7 +11,7 @@ import time
 
 import testnet_archive as archive
 from collection_ingestion import collect_object
-from import_jobs import JobStore, MAX_WORKERS, run_next, run_parallel
+from import_jobs import DEFAULT_LEASE_SECONDS, JobStore, LeaseLost, MAX_WORKERS, run_next, run_parallel
 from worker_health import run_with_health
 
 
@@ -80,6 +80,7 @@ def main(argv=None):
     parser.add_argument("--continuous", action="store_true",
                         help="Keep polling the persistent queue until stopped")
     parser.add_argument("--poll-seconds", type=int, default=5)
+    parser.add_argument("--lease-seconds", type=int, default=DEFAULT_LEASE_SECONDS)
     parser.add_argument("--workers", type=int, default=1,
                         help="Maximum simultaneous jobs in continuous mode (1-32)")
     args = parser.parse_args(argv)
@@ -90,7 +91,9 @@ def main(argv=None):
     if args.max_bytes <= 0 or args.max_decoded_bytes < 12:
         parser.error("Invalid object size limits")
     root = args.archive.resolve()
-    store = JobStore(args.database)
+    if not 1 <= args.lease_seconds <= 86400:
+        parser.error("Lease duration must be between 1 and 86400 seconds")
+    store = JobStore(args.database, lease_seconds=args.lease_seconds)
     if not store.database.parent.is_dir():
         parser.error("Job database parent directory must exist")
 
@@ -119,7 +122,7 @@ def main(argv=None):
                     signal.signal(sig, handler)
             return 0
         result = run_next(store, process)
-    except (OSError, ValueError):
+    except (OSError, ValueError, LeaseLost):
         parser.exit(1, "Import worker unavailable or already running\n")
     print(json.dumps(result))
     return int(result is not None and result["state"] == "failed")
