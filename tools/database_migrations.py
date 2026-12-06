@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sys
 
+from database_pool import connect_utc
+
 MIGRATION_DIRECTORY = Path(__file__).resolve().parents[1] / "migrations" / "postgresql"
 NAME = re.compile(r"([0-9]{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.sql")
 LOCK_ID = 741923105106
@@ -84,7 +86,7 @@ def main():
 
     try:
         # Use libpq's standard runtime configuration, never a DSN argument.
-        with psycopg.connect("", autocommit=True) as connection:
+        with connect_utc(autocommit=True) as connection:
             applied = migrate(connection)
     except (OSError, ValueError, psycopg.Error):
         # Do not print connection details, SQL values, or credentials.
