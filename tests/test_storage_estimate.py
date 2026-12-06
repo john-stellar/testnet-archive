@@ -1,9 +1,11 @@
 """Network-free regression tests for compressed storage estimates."""
 
 import runpy
+import sys
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 estimate = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools" / "estimate-storage.py"))["estimate"]
 
 

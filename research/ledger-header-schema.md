@@ -1,0 +1,24 @@
+# Ledger header database schema
+
+The PostgreSQL migration creates `archive_ledger_headers`, keyed by reset date
+and unsigned ledger sequence. A sequence or hash may recur across Testnet
+resets, but each reset has a single row per sequence and a unique header hash.
+The reset-qualified close-time index supports chronological range queries.
+
+Store the exact canonical binary LedgerHeader XDR (not LedgerCloseMeta or
+LedgerHeaderHistoryEntry), its SHA-256 digest, the previous-ledger hash, the
+SCP close time in Unix seconds, and the protocol version. BYTEA preserves the
+binary hashes and NUMERIC(20, 0) preserves the full unsigned 64-bit close-time
+range. The complete XDR preserves fields not separately indexed, including
+extensions. Use the existing ledger-header validator before inserting and
+derive all projected fields from the same decoded header. Database constraints
+check digest consistency and field ranges, not XDR structure or agreement of
+the projected fields with the XDR. They do not establish chain continuity or
+consensus authenticity.
+
+The schema intentionally permits sparse historical coverage and does not
+require a previous row to exist. Raw close metadata and object provenance
+remain separate concerns; wiring ingestion to the normalized table and
+adding cross-table relationships are follow-up integration work.
+
+See https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/ledgers#ledger-headers.
