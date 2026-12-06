@@ -389,7 +389,8 @@ test("ledger details display complete header commitments and identify legacy omi
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    // The offline form renders in place; wait for the result instead of a navigation.
+    await page.getByRole("button", {name:"Load ledger details"}).click({noWaitAfter:true});
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkCommitments(page.locator("#ledger-observations dl"));
     const reference = await page.evaluate(() => location.hash);
@@ -489,7 +490,8 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     await checkResources(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
     await page.locator("#ledger-indexes").setInputFiles(files);
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    // The offline form renders in place; wait for the result instead of a navigation.
+    await page.getByRole("button", {name:"Load ledger details"}).click({noWaitAfter:true});
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkResources(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
