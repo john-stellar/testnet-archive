@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateTransactionConditions} from "./transaction-conditions.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -52,7 +53,7 @@ export function parseQuery(value) {
 
 // Fee results and fee-bump bids use signed int64 XDR; keep canonical strings.
 function validFee(value) {
-  return typeof value === "string" && value.length <= 20 &&
+  return typeof value === "string" && value.length <= 20 && value.trim() === value &&
     /^(?:0|-?[1-9][0-9]*)$/.test(value) &&
     BigInt(value) >= -(1n << 63n) && BigInt(value) < (1n << 63n);
 }
@@ -104,6 +105,7 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateTransactionConditions(ledger);
     previous = ledger.sequence;
   }
   return index;

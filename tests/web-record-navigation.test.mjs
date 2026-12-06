@@ -229,7 +229,7 @@ test("transaction fee observations retain exact amounts, zeros, and unknown valu
     [unavailable, unavailable], [unavailable, unavailable]
   ]);
   for (const field of ["fee_bid_stroops", "fee_charged_stroops"]) {
-    for (const value of [0, 1.5, true, "", "01", "-0", "1e2", "9223372036854775808", "-9223372036854775809"]) {
+    for (const value of [0, 1.5, true, "", "01", "-0", "1e2", "1\n", "9223372036854775808", "-9223372036854775809"]) {
       const invalid = batch(reset, "invalid", [[3, [tx]]]);
       invalid.ledgers[0].transaction_fees = [{fee_bid_stroops:"1", fee_charged_stroops:"0", [field]:value}];
       assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
