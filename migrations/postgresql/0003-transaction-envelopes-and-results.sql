@@ -1,7 +1,7 @@
 -- Transaction identity is qualified by reset, ledger, and zero-based apply order.
 -- Keep exact XDR bytes, including fee-bump envelopes and failed results.
 CREATE TABLE transaction_envelopes (
-    reset_date DATE NOT NULL,
+    reset_date DATE NOT NULL CHECK (reset_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     ledger_sequence BIGINT NOT NULL CHECK (ledger_sequence BETWEEN 2 AND 4294967295),
     transaction_index BIGINT NOT NULL CHECK (transaction_index BETWEEN 0 AND 4294967295),
     transaction_hash BYTEA NOT NULL CHECK (octet_length(transaction_hash) = 32),
