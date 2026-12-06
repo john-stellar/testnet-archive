@@ -62,7 +62,7 @@ class Source:
         if self.fail == key:
             raise TimeoutError("offline")
         payload = self.payloads[key]
-        return Response(payload[:-1] if self.short == key else payload)
+        return Response(payload[:-1] if self.short == key else payload, length=len(payload))
 
 
 class BulkTest(unittest.TestCase):
