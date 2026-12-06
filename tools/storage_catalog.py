@@ -104,8 +104,8 @@ class CatalogedS3Storage:
     """Record successful conditional S3 puts before acknowledging them.
 
     Storage and PostgreSQL do not share a transaction. A database failure
-    propagates and may leave an unindexed immutable object; reconcile only
-    after independent verification, never by overwriting the existing object.
+    propagates and may leave an unindexed immutable object; replay using
+    put_or_verify with the same trusted input, never overwrite.
     """
 
     def __init__(self, storage, catalog):
@@ -129,7 +129,13 @@ class CatalogedS3Storage:
         )
 
     def put(self, key, source):
-        info = self.storage.put(key, source)
+        return self._record(key, self.storage.put(key, source))
+
+    def put_or_verify(self, key, source):
+        """Replay remote publication and record the verified location."""
+        return self._record(key, self.storage.put_or_verify(key, source))
+
+    def _record(self, key, info):
         if info.key != key:
             raise ValueError("Storage returned an unexpected object key")
         self.catalog.record(self.location(info))

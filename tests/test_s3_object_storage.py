@@ -151,6 +151,44 @@ class S3ObjectStorageTest(unittest.TestCase):
             with self.assertRaises(ClientError):
                 self.store.put(self.key, io.BytesIO(b"x"))
 
+    def test_replay_checks_existing_bytes_encryption_and_version(self):
+        params = {**self.params, "Body": ANY, "ContentLength": 3,
+                  "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}
+        for content, encryption, error in (
+                (b"abc", "AES256", None),
+                (b"abd", "AES256", "SHA-256 mismatch"),
+                (b"ab", "AES256", "size mismatch"),
+                (b"abc", "aws:kms", "did not confirm")):
+            with self.subTest(content=content, encryption=encryption):
+                self.stub.add_client_error("put_object", "PreconditionFailed",
+                                           http_status_code=412, expected_params=params)
+                raw = io.BytesIO(content)
+                self.stub.add_response("get_object", {
+                    "Body": StreamingBody(raw, len(content)), "ContentLength": len(content),
+                    "VersionId": "original-version", "ServerSideEncryption": encryption,
+                }, self.params)
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        self.store.put_or_verify(self.key, io.BytesIO(b"abc"))
+                else:
+                    self.assertEqual(self.store.put_or_verify(self.key, io.BytesIO(b"abc")),
+                                     ObjectInfo(self.key, 3, "original-version"))
+                self.assertTrue(raw.closed)
+
+    def test_multipart_replay_aborts_only_its_upload_and_verifies_existing(self):
+        upload = self.expect_multipart_start()
+        complete = self.expect_multipart_parts(upload)
+        self.stub.add_client_error("complete_multipart_upload", "PreconditionFailed",
+                                   http_status_code=412, expected_params=complete)
+        self.stub.add_response("abort_multipart_upload", {}, upload)
+        payload = b"x" * MIN_PART_BYTES + b"y"
+        self.stub.add_response("get_object", {
+            "Body": StreamingBody(io.BytesIO(payload), len(payload)),
+            "ContentLength": len(payload), "ServerSideEncryption": "AES256",
+        }, self.params)
+        self.assertEqual(self.multipart_store().put_or_verify(self.key, io.BytesIO(payload)),
+                         ObjectInfo(self.key, len(payload)))
+
     def test_missing_encryption_confirmation_fails_closed(self):
         params = {**self.params, "Body": ANY, "ContentLength": 1,
                   "IfNoneMatch": "*", "ServerSideEncryption": "AES256"}

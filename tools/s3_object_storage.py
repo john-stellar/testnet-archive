@@ -160,6 +160,13 @@ class S3ObjectStorage:
         return _ReadStream(result["Body"])
 
     def put(self, key, source):
+        return self._put(key, source, reuse=False)
+
+    def put_or_verify(self, key, source):
+        """Publish once or verify an identical immutable object on replay."""
+        return self._put(key, source, reuse=True)
+
+    def _put(self, key, source, *, reuse):
         remote_key = self._remote_key(key)
         # Stage the entire input before making a request. This supports
         # nonseekable streams and prevents partial publication on read errors.
@@ -181,14 +188,29 @@ class S3ObjectStorage:
                 stage.write(chunk)
                 digest.update(chunk)
             stage.seek(0)
-            if size <= self.max_put_bytes:
-                result = self._conditional_write(
-                    key, self.client.put_object, Bucket=self.bucket, Key=remote_key,
-                    Body=stage, ContentLength=size, IfNoneMatch="*",
-                    ServerSideEncryption=SERVER_SIDE_ENCRYPTION,
-                )
-            else:
-                result = self._put_multipart(key, remote_key, stage, size)
+            try:
+                if size <= self.max_put_bytes:
+                    result = self._conditional_write(
+                        key, self.client.put_object, Bucket=self.bucket, Key=remote_key,
+                        Body=stage, ContentLength=size, IfNoneMatch="*",
+                        ServerSideEncryption=SERVER_SIDE_ENCRYPTION,
+                    )
+                else:
+                    result = self._put_multipart(key, remote_key, stage, size)
+            except FileExistsError:
+                if not reuse:
+                    raise
+                # Read bytes and version metadata from the same response.
+                # Never trust a size-only match, ETag, or unconditional PUT.
+                with self._read_errors(key):
+                    existing = self.client.get_object(Bucket=self.bucket, Key=remote_key)
+                with _ReadStream(existing["Body"]) as stream:
+                    self._require_encryption(existing)
+                    info = self._info(key, existing["ContentLength"], existing.get("VersionId"))
+                    if info.size_bytes != size:
+                        raise ValueError("S3 upload verification size mismatch")
+                    self._verify_stream(stream, size, digest.digest())
+                return info
             self._require_encryption(result)
         # Verify both publication paths with a fresh GET. ETags are not
         # content hashes. Never delete or overwrite on a readback failure.
@@ -250,17 +272,21 @@ class S3ObjectStorage:
             raise
 
     def _verify_upload(self, key, expected_size, expected_digest):
+        with self.open(key) as stream:
+            self._verify_stream(stream, expected_size, expected_digest)
+
+    @staticmethod
+    def _verify_stream(stream, expected_size, expected_digest):
         digest = hashlib.sha256()
         size = 0
-        with self.open(key) as stream:
-            while True:
-                chunk = stream.read(COPY_BUFFER)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > expected_size:
-                    raise ValueError("S3 upload verification size mismatch")
-                digest.update(chunk)
+        while True:
+            chunk = stream.read(COPY_BUFFER)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > expected_size:
+                raise ValueError("S3 upload verification size mismatch")
+            digest.update(chunk)
         if size != expected_size:
             raise ValueError("S3 upload verification size mismatch")
         if digest.digest() != expected_digest:
