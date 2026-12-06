@@ -679,3 +679,27 @@ test("operation filters combine with reset selection and clear pagination", asyn
     assert.equal(await page.locator("#operation-output").isHidden(),true);
   }, {width:375,height:800});
 });
+
+test("operation explorer displays submitted payment and path bounds", async () => {
+  const hash = "ab".repeat(32), account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const native = {kind:"native"}, asset = {kind:"credit",code_hex:"55534400",issuer:account};
+  const data = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",source_uri:"source",
+    artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:["PAYMENT","PATH_PAYMENT_STRICT_RECEIVE","PAYMENT"]},
+      transaction_operation_transfers:{[hash]:[
+        {source:account,destination:account,asset,amount:"9223372036854775807"},
+        {source:account,destination:account,send_asset:native,dest_asset:asset,
+          send_amount:"20000000",dest_amount:"10000000",path:[]},null]}}]};
+  await withPage(async page => {
+    await open(page,"operations.html");
+    await page.locator("#indexes").setInputFiles({name:"transfers.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Browse operations"}).click();
+    await page.locator("#operation-output").waitFor({state:"visible"});
+    const rows = page.locator("#operation-rows tr");
+    assert.match(await rows.nth(0).locator("td").last().textContent(),/922337203685\.4775807 USD:/);
+    assert.match(await rows.nth(1).locator("td").last().textContent(),/Send maximum: 2\.0000000 XLM; Receive exact: 1\.0000000 USD:/);
+    assert.match(await rows.nth(2).locator("td").last().textContent(),/Unavailable/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});

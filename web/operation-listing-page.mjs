@@ -1,6 +1,7 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
+import {transferSummary} from "./operation-transfers.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
@@ -31,7 +32,7 @@ function renderPage() {
   for (const row of page.rows) {
     const tr = document.createElement("tr");
     for (const value of [row.reset, row.sequence, row.hash, row.position, row.operation,
-      row.type, row.source, row.digest]) {
+      row.type, row.source, row.digest, transferSummary(row.type, row.transfer)]) {
       const td = document.createElement("td");
       td.textContent = value;
       tr.append(td);

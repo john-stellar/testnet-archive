@@ -1,6 +1,9 @@
+import {validateOperationTransfers} from "./operation-transfers.mjs";
+
 // Preserve the envelope vector exactly, including repeated operation types.
 export function validateTransactionOperations(ledger, validAddress) {
   validateOperationAccounts(ledger, validAddress);
+  validateOperationTransfers(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_operations")) return;
   const details = ledger.transaction_operations;
   const invalid = () => { throw new Error("Invalid transaction operations in search index."); };
