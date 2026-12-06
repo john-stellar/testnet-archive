@@ -27,6 +27,11 @@ test("dedicated archive destinations are linked and retain offline restrictions"
     assert.match(read(name), /index unavailable/);
     assert.match(read(name), /not a zero-result search/);
   }
+  assert.match(read("contracts"), /href="contract\.html"/);
+  const contract = read("contract");
+  assert.match(contract, /src="contract-detail-page\.mjs"/);
+  assert.match(contract, /connect-src 'none'/);
+  assert.match(contract, /id="contract-rows"/);
   assert.match(read("resets"), /not imported resets or proof of complete coverage/);
   assert.match(read("downloads"), /src="download-page\.mjs"/);
 });
