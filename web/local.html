@@ -108,6 +108,21 @@
         <button id="catalog-download" type="button">Download collection report</button>
       </section>
     </section>
+    <section class="panel">
+      <div class="panel-title"><span class="step">04</span><div><h2>Inspect checkpoint verification</h2><p>Display an existing checkpoint verifier or ingestion report.</p></div></div>
+      <form id="checkpoint"><fieldset>
+        <label for="checkpoint-file">Checkpoint verification JSON report</label>
+        <input id="checkpoint-file" type="file" accept=".json,application/json" required>
+        <p class="hint">Use output from tools/verify_checkpoint.py or tools/ledger_ingestion.py (up to 256 KiB). No report is checked automatically.</p>
+        <button class="primary" type="submit">Inspect checkpoint report</button>
+      </fieldset></form>
+      <p id="checkpoint-status" class="status" role="status" aria-live="polite">Not checked — no checkpoint report selected.</p>
+      <section id="checkpoint-output" class="result" hidden>
+        <h3>Checkpoint report details</h3>
+        <dl id="checkpoint-details"></dl>
+        <p id="checkpoint-limitation" class="hint"></p>
+      </section>
+    </section>
   </main>
   <footer class="site-footer">
     <div class="shell footer-inner">

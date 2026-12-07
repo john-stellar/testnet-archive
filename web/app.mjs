@@ -1,6 +1,7 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {capture, verify, inspectRecord} from "./manifest.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
+import {readCheckpointReport} from "./checkpoint-report.mjs";
 const el = id => document.getElementById(id);
 prepareResultTables();
 let downloadRecord = null;
@@ -149,4 +150,22 @@ el("catalog").addEventListener("submit", event => {
 });
 el("catalog-download").addEventListener("click", () => {
   if (catalogRecord) saveJson(catalogRecord, "manifest-collection.json");
+});
+
+el("checkpoint").addEventListener("input", () => {
+  clear("checkpoint");
+  status("checkpoint", "Not checked — no checkpoint report inspected.");
+});
+el("checkpoint").addEventListener("submit", event => {
+  event.preventDefault();
+  run("checkpoint", async () => {
+    const report = await readCheckpointReport(el("checkpoint-file").files[0]);
+    el("checkpoint-details").replaceChildren(...report.rows.flatMap(([label, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = label; dd.textContent = value; return [dt, dd];
+    }));
+    el("checkpoint-limitation").textContent = report.limitation;
+    el("checkpoint-output").hidden = false;
+    status("checkpoint", report.status);
+  });
 });
