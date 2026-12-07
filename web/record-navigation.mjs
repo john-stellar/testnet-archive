@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
@@ -38,9 +39,13 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     // A repeated hash cannot identify a unique processing result.
     const fees = position >= 0 && position === hashes.lastIndexOf(transaction)
       ? ledger.transaction_fees?.[position] : null;
+    const version = ledger.protocol_version;
     observations.push({
+      protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
+        ? version : null,
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
       transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -79,6 +84,14 @@ export function missingAdjacentLedgerMessage(sequence, direction) {
   }
   return label + " " + (sequence + (previous ? -1 : 1)) +
     ": missing from the selected indexes for this reset.";
+}
+
+export function sourceObjectDetails(observation) {
+  return [
+    ["Source", observation.source],
+    ["Original source object (reset-qualified key)", observation.sourceObject ??
+      "Unavailable — source URI does not identify an exact matching Galexie object"]
+  ];
 }
 
 export function ledgerCommitmentDetails(observation) {
@@ -163,7 +176,7 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
-        ["Source", observation.source],
+        ...sourceObjectDetails(observation),
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
@@ -179,6 +192,10 @@ export function createRecordNavigator(output, getIndexes) {
           ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
+      if (record.hash === null) {
+        details.append(element("dt", "Protocol version"),
+          element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+      }
       group.append(details);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
