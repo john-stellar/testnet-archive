@@ -120,8 +120,10 @@ test("operation explorer pages through reset-qualified submitted operations offl
     assert.equal(await operationLink.getAttribute("href"),
       "operation.html#reset=2025-08-14&ledger=2&hash=" + hash + "&position=0&operation=0");
     await operationLink.click();
+    await page.waitForLoadState("load");
     await page.locator("#operation-indexes").setInputFiles(files);
-    await page.getByRole("button",{name:"Load operation details"}).click();
+    await page.getByRole("button",{name:"Load operation details"}).focus();
+    await page.keyboard.press("Enter");
     await page.locator("#operation-detail").waitFor({state:"visible"});
     assert.match(await page.locator("#operation-observations").textContent(), /INFLATION/);
     assert.equal(await page.locator("#operation-observations").getByRole("heading",{name:/Index observation/}).count(),1);
@@ -1364,9 +1366,11 @@ test("ledger details display both recorded header hashes and distinguish legacy 
     }
     await details.getByRole("button", {name:"Previous ledger 2"}).click();
     await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.waitForLoadState("load");
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     const dedicated = page.locator("#ledger-observations");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
