@@ -38,6 +38,7 @@
     </section>
     <aside class="notice">An ordinary reference in a selected index does not prove account creation, existence at ledger close, balance, or complete history. Lifecycle activity reports recorded account-entry mutations, not submitted operation intent or a current account status. Muxed addresses identify exact indexed references, not separate balance accounts. Original XDR, independent pins, and consensus authenticity are not checked by the browser. No live data is substituted.</aside>
     <section class="panel">
+      <p class="notice"><strong>Historical account state unavailable.</strong> Account existence, balances, trustlines, and other state at a specific ledger cannot be reconstructed from these references. An empty reference list is not evidence of absence or zero balance.</p>
       <form id="account-detail-form">
         <fieldset>
           <label for="account-reset">Testnet reset date</label>
@@ -50,6 +51,7 @@
           <button class="primary" type="submit">Load account details</button>
         </fieldset>
       </form>
+      <p id="account-coverage" class="notice" role="status" aria-live="polite">History unavailable — select local indexes for the requested reset.</p>
       <p id="account-status" class="status" role="status" aria-live="polite"></p>
       <section id="account-detail" class="result" hidden>
         <h2 tabindex="-1">Historical account ledger references</h2>
