@@ -317,6 +317,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
       page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
       detailLink.click()
     ]);
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     const title = page.getByRole("heading", {level:1});
     assert.equal(await title.textContent(), "Ledger 3 · Reset 2025-06-18");
     assert.match(await page.locator("#ledger-status").textContent(), /Select local/);
@@ -386,6 +387,7 @@ test("ledger details display complete header commitments and identify legacy omi
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
