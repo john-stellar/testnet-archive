@@ -5,6 +5,7 @@ import {webcrypto} from "node:crypto";
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", {value:webcrypto});
 import {capture, MAX_ARTIFACT, MAX_MANIFEST} from "../web/manifest.mjs";
 import {createVerificationEvidence} from "../web/verification-evidence.mjs";
+import {verificationProvenance} from "../web/verification-provenance.mjs";
 
 const artifact = new File(["abc"], "batch.xdr.zst");
 async function fixture() {
@@ -20,6 +21,8 @@ test("byte evidence ZIP preserves the exact verified bytes and report", async ()
   assert.equal(evidence.report.artifactPinned, true);
   assert.equal(evidence.report.metadataPinned, false);
   assert.match(evidence.report.scope, /no XDR decoding/);
+  assert.deepEqual(evidence.report.verification_provenance, verificationProvenance());
+  assert.equal(evidence.report.verification_provenance.algorithm, "sha256-manifest-byte-integrity-v1");
   const blob = evidence.packageBlob();
   assert.equal(blob.type, "application/zip");
   const zip = Buffer.from(await blob.arrayBuffer());
@@ -70,4 +73,11 @@ test("evidence is unavailable when verification or limits fail", async () => {
   await assert.rejects(createVerificationEvidence(artifact, manifest, "", "0".repeat(64)), /does not match/);
   await assert.rejects(createVerificationEvidence({size:MAX_ARTIFACT + 1}, manifest), /browser limit/);
   await assert.rejects(createVerificationEvidence(artifact, {size:MAX_MANIFEST + 1}), /browser limit/);
+});
+
+test("browser provenance records available low-entropy versions without device data", () => {
+  const info = verificationProvenance({userAgentData:{brands:[{brand:"Chromium",version:"140",extra:"ignored"}]},userAgent:"private"});
+  assert.deepEqual(info.software_versions, {web_crypto:null,browser_reported:[{brand:"Chromium",version:"140"}]});
+  assert.equal(info.verifier_version, "1");
+  assert.equal(verificationProvenance({userAgent:"private"}).software_versions.browser_reported, null);
 });

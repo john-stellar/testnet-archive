@@ -221,6 +221,11 @@ test("local manifest capture, download, and verification work with labeled contr
     await page.getByRole("button", {name:"Download verification report", exact:true}).click();
     const report = await readFile(await (await reportEvent).path());
     assert.match(JSON.parse(report.toString()).scope, /no XDR decoding/);
+    const provenance = JSON.parse(report.toString()).verification_provenance;
+    assert.equal(provenance.algorithm, "sha256-manifest-byte-integrity-v1");
+    assert.equal(provenance.verifier_version, "1");
+    assert.match(await page.locator("#details").textContent(), /Verification algorithm.*sha256-manifest-byte-integrity-v1/);
+    assert.match(await page.locator("#details").textContent(), /Verifier version.*1/);
     const evidenceEvent = page.waitForEvent("download");
     await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).click();
     const evidence = await evidenceEvent;

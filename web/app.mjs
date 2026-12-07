@@ -1,6 +1,7 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {capture, inspectRecord} from "./manifest.mjs";
 import {createVerificationEvidence} from "./verification-evidence.mjs";
+import {verificationProvenance} from "./verification-provenance.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
 const el = id => document.getElementById(id);
 prepareResultTables();
@@ -63,7 +64,12 @@ el("verify").addEventListener("submit", event => {
       ["Source (recorded)", m.source_uri], ["Artifact SHA-256", result.artifactHash],
       ["Manifest SHA-256", result.manifestHash],
       ["Artifact pin", result.artifactPinned ? "Matched" : "Not supplied"],
-      ["Manifest pin", result.metadataPinned ? "Matched" : "Not supplied — metadata unpinned"]
+      ["Manifest pin", result.metadataPinned ? "Matched" : "Not supplied — metadata unpinned"],
+      ["Verification algorithm", result.verification_provenance.algorithm],
+      ["Verifier version", result.verification_provenance.verifier_version],
+      ["Browser version (reported)", result.verification_provenance.software_versions.browser_reported
+        ?.map(({brand, version}) => brand + " " + version).join(", ") || "Unavailable"],
+      ["Web Crypto implementation version", "Unavailable"]
     ];
     el("details").replaceChildren(...values.flatMap(([label,value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -154,7 +160,8 @@ el("catalog").addEventListener("submit", event => {
       return tr;
     }));
     catalogRecord = {schema:"stellar-testnet-catalog-v1", inspected_at_utc:new Date().toISOString(),
-      scope:"Metadata format and optional unpinned artifact byte integrity only; no ledger decoding or consensus verification.", rows, resets};
+      scope:"Metadata format and optional unpinned artifact byte integrity only; no ledger decoding or consensus verification.",
+      verification_provenance:verificationProvenance(), rows, resets};
     el("catalog-output").hidden = false;
     status("catalog", "Inspection complete. See each record for its byte-integrity result; independent pins and consensus were not checked.");
   });
