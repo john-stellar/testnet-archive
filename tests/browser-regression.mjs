@@ -404,6 +404,66 @@ test("ledger details display complete header commitments and identify legacy omi
   }, {width:375,height:800});
 });
 
+test("transaction detail pages retain reset and ledger identity without uploading local indexes", async () => {
+  const hash = "ab".repeat(32), other = "cd".repeat(32);
+  const fixture = (reset, source, sequence, hashes) => ({
+    name:source + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ef".repeat(32), source_uri:"s3://example/" + source,
+      ledgers:[{sequence, transaction_hashes:hashes}]}))
+  });
+  const files = [
+    fixture("2025-06-18", "first", 3, [hash]),
+    fixture("2025-06-18", "second", 3, [hash.toUpperCase()]),
+    fixture("2025-06-18", "wrong-ledger", 4, [hash]),
+    fixture("2025-12-18", "wrong-reset", 3, [hash]),
+    fixture("2025-06-18", "wrong-hash", 3, [other])
+  ];
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.getByRole("button", {name:hash + " in reset 2025-06-18, ledger 3", exact:true}).first().click();
+    const reference = "transaction.html#reset=2025-06-18&ledger=3&hash=" + hash;
+    const link = page.getByRole("link", {name:"Open transaction detail page"});
+    assert.equal(await link.getAttribute("href"), reference);
+    await link.click();
+    await page.waitForURL("**/" + reference);
+    const status = page.locator("#transaction-status"), detail = page.locator("#transaction-detail");
+    assert.match(await status.textContent(), /Select local/);
+    const input = page.locator("#transaction-indexes");
+    const load = page.getByRole("button", {name:"Load transaction details"});
+    await input.setInputFiles(files);
+    await load.click();
+    await detail.waitFor({state:"visible"});
+    const observations = page.locator("#transaction-observations");
+    assert.equal(await observations.locator("section").count(), 2);
+    assert.match(await observations.textContent(), /first/);
+    assert.match(await observations.textContent(), /second/);
+    assert.doesNotMatch(await observations.textContent(), /wrong-/);
+    assert.match(await observations.textContent(), /Not checked/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole("link", {name:"Skip to main content"}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "main-content");
+    assert.ok(page.url().endsWith(reference));
+    await input.setInputFiles(files[3]);
+    assert.equal(await detail.isVisible(), false);
+    await load.click();
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("not found"));
+    assert.equal(await detail.isVisible(), false);
+    await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1&hash=" + "ab".repeat(32); });
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("Invalid"));
+    await open(page, "ledger.html#reset=2025-06-18&ledger=3");
+    await page.locator("#ledger-indexes").setInputFiles(files[0]);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.equal(await page.getByRole("link", {name:hash, exact:true}).getAttribute("href"), reference);
+  }, {width:375,height:800});
+});
+
 test("transaction explorer shows source-specific memos and preconditions offline", async () => {
   const hash = "ab".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
