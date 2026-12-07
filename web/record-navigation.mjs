@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionXdrDetails} from "./transaction-xdr.mjs";
@@ -44,10 +45,13 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
         ? version : null,
+      ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
+      previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
+      sorobanResources: ledger.soroban_resources ?? null,
       successfulTransactionCount: ledger.successful_transaction_count ?? null,
       failedTransactionCount: ledger.failed_transaction_count ?? null,
-      sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
@@ -190,6 +194,11 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
+        ["Ledger close time (UTC)", observation.closeTime === undefined ? "Unavailable — regenerate index" : formatCloseTime(observation.closeTime)],
+        ...(record.hash === null ? [
+          ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+          ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+        ] : []),
         ...sourceObjectDetails(observation),
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],

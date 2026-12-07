@@ -284,6 +284,42 @@ test("standalone ledger detail uses the same source identifier display", () => {
   assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
 });
 
+test("header hashes remain observation-specific and legacy fields are explicitly unavailable", () => {
+  const first = batch(reset, "first", [[3, []]]);
+  first.ledgers[0].ledger_hash = "AB".repeat(32);
+  first.ledgers[0].previous_ledger_hash = "00".repeat(32);
+  const otherVersion = batch(reset, "second", [[3, []]]);
+  otherVersion.ledgers[0].ledger_hash = "cd".repeat(32);
+  otherVersion.ledgers[0].previous_ledger_hash = "ef".repeat(32);
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const differentReset = batch(other, "other", [[3, []]]);
+  differentReset.ledgers[0].ledger_hash = "98".repeat(32);
+  const selected = [first, otherVersion, legacy, differentReset].map(validateIndex);
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o => [o.ledgerHash, o.previousLedgerHash]),
+    [["ab".repeat(32), "00".repeat(32)], ["cd".repeat(32), "ef".repeat(32)], [null, null]]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const definitions = descendants(output).filter(n => n.tag === "dd").map(n => n.textContent);
+  assert.ok(definitions.includes("ab".repeat(32)));
+  assert.ok(definitions.includes("00".repeat(32)));
+  assert.ok(definitions.includes("cd".repeat(32)));
+  assert.ok(!definitions.includes("98".repeat(32)));
+  const legacyDetails = descendants(output).filter(node => node.tag === "dl").at(-1);
+  for (const label of ["Ledger hash", "Previous ledger hash"]) {
+    const position = legacyDetails.children.findIndex(node => node.tag === "dt" && node.textContent === label);
+    assert.ok(position >= 0);
+    assert.equal(legacyDetails.children[position + 1].textContent, "Unavailable — regenerate this index");
+  }
+  for (const field of ["ledger_hash", "previous_ledger_hash"]) {
+    for (const value of [null, 0, "", "a".repeat(63), "a".repeat(64) + "\n", "g".repeat(64)]) {
+      const malformed = batch(reset, "bad", [[3, []]]);
+      malformed.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(malformed), /Invalid ledger header hash/);
+    }
+  }
+});
+
 test("ledger outcomes distinguish mixed, empty, and legacy observations", () => {
   const mixed = batch(reset, "mixed", [[3, [tx, sibling]]]);
   Object.assign(mixed.ledgers[0], {successful_transaction_count: 1, failed_transaction_count: 1});
