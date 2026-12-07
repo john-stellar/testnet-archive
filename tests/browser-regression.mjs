@@ -1006,6 +1006,57 @@ test("contract detail references are reset-qualified, shareable, and offline", a
   }, {width:375,height:800});
 });
 
+test("account detail references are reset-qualified, shareable, and offline", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const reset = "2025-06-18", other = "2025-08-14", hash = "ab".repeat(32);
+  const data = (date,source,ledgers) => ({schema:"stellar-testnet-search-v1",reset_date:date,
+    source_uri:source,artifact_sha256:hash,ledgers});
+  const ledger = (sequence,addresses) => ({sequence,transaction_hashes:[hash],
+    ...(addresses === undefined ? {} : {account_addresses:addresses})});
+  const files = [data(reset,"first",Array.from({length:51},(_,i) => ledger(i+2,[account]))),
+    data(reset,"overlap",[ledger(2,[account])]),data(reset,"legacy",[ledger(3)]),
+    data(other,"other-reset",[ledger(2,[account])])].map((index,i) =>
+    ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))}));
+  await withPage(async page => {
+    await open(page,"search.html#q="+account);
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#search-reset").fill(reset);
+    await page.locator("#search button[type=submit]").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#search-output").waitFor({state:"visible"});
+    const link = page.locator("#search-rows").getByRole("link",{name:account,exact:true}).first();
+    const href = "account.html#reset="+reset+"&account="+account;
+    assert.equal(await link.getAttribute("href"),href);
+    await link.focus();
+    await Promise.all([page.waitForURL(new URL(href,base).href),page.keyboard.press("Enter")]);
+    assert.equal(await page.locator("#account-reset").inputValue(),reset);
+    assert.equal(await page.locator("#account-address").inputValue(),account);
+    await page.locator("#account-indexes").setInputFiles(files);
+    const submit = page.getByRole("button",{name:"Load account details"});
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#account-detail").waitFor({state:"visible"});
+    const rows = page.locator("#account-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
+    assert.match(await page.locator("#account-status").textContent(),/of 52.*lack account address metadata/);
+    await page.getByRole("button",{name:"Next page"}).click();
+    assert.equal(await rows.count(),2);
+    await page.locator("#account-reset").fill(other);
+    assert.equal(await page.locator("#account-detail").isHidden(),true);
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#account-detail").waitFor({state:"visible"});
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/other-reset/);
+    assert.equal(new URL(page.url()).hash,"#reset="+other+"&account="+account);
+    await page.goBack();
+    await page.waitForFunction(date => document.querySelector("#account-reset").value === date,reset);
+    assert.equal(await rows.count(),50);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("contract activity displays recorded event topics and data without live requests", async () => {
   const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
   const hash = "ab".repeat(32);

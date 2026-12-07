@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Account details · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="account-detail-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
+        <a href="accounts.html" aria-current="page">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <h1 id="account-title">Account details</h1>
+      <p><a href="accounts.html">Back to historical accounts</a></p>
+      <p>View historical ledger references for one account in one Testnet reset.</p>
+    </section>
+    <aside class="notice">A reference in a selected index does not prove account creation, existence at ledger close, balance, or complete history. Muxed addresses identify exact indexed references, not separate balance accounts. Original XDR, independent pins, and consensus authenticity are not checked by the browser. No live data is substituted.</aside>
+    <section class="panel">
+      <form id="account-detail-form">
+        <fieldset>
+          <label for="account-reset">Testnet reset date</label>
+          <input id="account-reset" type="date" min="0001-01-01" max="9999-12-31" required>
+          <label for="account-address">Stellar account address</label>
+          <input id="account-address" type="text" maxlength="69" autocomplete="off" spellcheck="false" placeholder="G… or M…" required>
+          <label for="account-indexes">Search index JSON files</label>
+          <input id="account-indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Select up to 100 local indexes, each at most 32 MiB and totaling at most 128 MiB. Files never leave this browser and must be selected again after opening or reloading the page. The address and reset are stored in the URL fragment for sharing.</p>
+          <button class="primary" type="submit">Load account details</button>
+        </fieldset>
+      </form>
+      <p id="account-status" class="status" role="status" aria-live="polite"></p>
+      <section id="account-detail" class="result" hidden>
+        <h2 tabindex="-1">Historical account ledger references</h2>
+        <p class="hint">Overlapping index observations remain separate. Transaction counts describe the entire ledger, not transactions involving the account.</p>
+        <div class="table-wrap"><table aria-label="Historical account ledger references">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Ledger transaction count</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Verification</th></tr></thead>
+          <tbody id="account-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Account ledger reference pages">
+          <button id="previous-account-ledgers" type="button" disabled>Previous page</button>
+          <button id="next-account-ledgers" type="button" disabled>Next page</button>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>
