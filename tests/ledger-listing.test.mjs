@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {ledgerPage} from "../web/ledger-listing.mjs";
+import {formatCloseTime, searchIndexes, validateIndex} from "../web/search.mjs";
+import {relatedRecord} from "../web/record-navigation.mjs";
 
 function fixture(reset,first,last,source){return {reset_date:reset,source_uri:source,artifact_sha256:"a".repeat(64),ledgers:Array.from({length:last-first+1},(_,i)=>({sequence:first+i,transaction_hashes:[]}))}}
 
@@ -44,4 +46,22 @@ test("filtered pages skip excluded observations without losing matching lookahea
   const second = ledgerPage(indexes, first.nextCursor, 2, matches);
   assert.deepEqual(second.rows.map(row => row.sequence), [4, 2]);
   assert.equal(second.nextCursor, null);
+});
+
+
+test("ledger timestamps survive paging, search, and reset-qualified detail; old indexes remain readable", () => {
+  const known = {schema:"stellar-testnet-search-v1", ...fixture("2025-12-18", 2, 3, "new")};
+  known.ledgers[0].close_time = 0;
+  known.ledgers[1].close_time = 86401;
+  const legacy = {schema:"stellar-testnet-search-v1", ...fixture("2025-06-18", 2, 2, "old")};
+  const indexes = [validateIndex(known), validateIndex(legacy)];
+  assert.deepEqual(ledgerPage(indexes).rows.map(row => row.closeTime),
+    ["1970-01-02T00:00:01.000Z", "1970-01-01T00:00:00.000Z", "Unknown"]);
+  assert.deepEqual(searchIndexes(indexes, "2").map(row => row.closeTime), [undefined, 0]);
+  assert.equal(relatedRecord(indexes, "2025-12-18", 2).observations[0].closeTime, 0);
+  assert.equal(formatCloseTime(253402300799), "9999-12-31T23:59:59.000Z");
+  for (const invalid of [null, -1, 1.5, "01", "18446744073709551616"]) {
+    assert.throws(() => validateIndex({...known, ledgers: [{sequence:2, transaction_hashes:[], close_time:invalid}]}),
+      /Invalid ledger close time/);
+  }
 });
