@@ -5,6 +5,7 @@ from hashlib import sha256
 from stellar_sdk import Network, StrKey, xdr
 
 from operation_transfers import effective_source, asset_identity
+from invocation_arguments import invocation_arguments
 
 
 def contract_address(address):
@@ -29,7 +30,8 @@ def host_function_details(envelope, operation):
         return {**row, "target": contract_address(call.contract_address),
                 "target_type": call.contract_address.type.name,
                 "function_hex": raw[4:4 + size].hex(),
-                "argument_count": len(call.args)}
+                "argument_count": len(call.args),
+                "arguments": invocation_arguments(call.args)}
     if kind == "HOST_FUNCTION_TYPE_UPLOAD_CONTRACT_WASM":
         raw = host.to_xdr_bytes()[4:]
         size = int.from_bytes(raw[:4], "big")

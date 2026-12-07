@@ -391,7 +391,8 @@ test("ledger details display complete header commitments and identify legacy omi
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    // The offline form renders in place; wait for the result instead of a navigation.
+    await page.getByRole("button", {name:"Load ledger details"}).click({noWaitAfter:true});
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkCommitments(page.locator("#ledger-observations dl"));
     const reference = await page.evaluate(() => location.hash);
@@ -552,6 +553,7 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
     await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles(files);
+    // The offline form renders in place; wait for the result instead of a navigation.
     await page.getByRole("button", {name:"Load ledger details"}).focus();
     await page.keyboard.press("Enter");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
@@ -988,7 +990,8 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     transaction_operation_host_functions:{[hash]:[{
       source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
       kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
-      function_hex:"6d696e74",argument_count:1,authorization_count:0
+      function_hex:"6d696e74",argument_count:2,authorization_count:0,
+      arguments:[{type:"SCV_U64",value:"18446744073709551615"},{type:"SCV_STRING",hex:"3c696d673e"}]
     }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
@@ -1002,6 +1005,9 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
     assert.match(await rows.last().textContent(),/Failed transaction/);
     assert.match(await rows.last().textContent(),/Operation 0: mint/);
+    assert.match(await rows.last().textContent(),/Argument 0: SCV_U64 18446744073709551615/);
+    assert.match(await rows.last().textContent(),/Argument 1: SCV_STRING "<img>"/);
+    assert.equal(await rows.last().locator("img").count(),0);
     assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+address);
     await page.locator("#contract-reset").fill(reset);
@@ -1149,12 +1155,12 @@ test("contract activity displays recorded event topics and data without live req
     await page.locator("#contract-output").waitFor({state:"visible"});
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
-    assert.equal(await rows.first().locator("td").nth(10).textContent(),"—");
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
-    assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.first().locator("td").nth(11).textContent(),/No recorded matching lifecycle changes/);
-    assert.match(await rows.last().locator("td").nth(11).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
+    assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
+    assert.match(await rows.first().locator("td").nth(12).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(12).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
     assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
     const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
     await downloadButton.focus();
