@@ -116,6 +116,17 @@ test("operation explorer pages through reset-qualified submitted operations offl
     assert.equal(await rows.count(),1);
     assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
     assert.match(await rows.first().locator("td").nth(8).textContent(), /Classic #9 · header protocol 12 · retired at 12/);
+    const operationLink = rows.first().locator("td").nth(4).getByRole("link");
+    assert.equal(await operationLink.getAttribute("href"),
+      "operation.html#reset=2025-08-14&ledger=2&hash=" + hash + "&position=0&operation=0");
+    await operationLink.click();
+    await page.locator("#operation-indexes").setInputFiles(files);
+    await page.getByRole("button",{name:"Load operation details"}).click();
+    await page.locator("#operation-detail").waitFor({state:"visible"});
+    assert.match(await page.locator("#operation-observations").textContent(), /INFLATION/);
+    assert.equal(await page.locator("#operation-observations").getByRole("heading",{name:/Index observation/}).count(),1);
+    assert.equal(await page.locator("#operation-actions").getByRole("link",{name:/Containing transaction/}).getAttribute("href"),
+      "transaction.html#reset=2025-08-14&ledger=2&hash=" + hash);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
