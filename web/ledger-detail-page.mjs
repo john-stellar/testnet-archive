@@ -1,7 +1,8 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -53,7 +54,9 @@ function render() {
     return;
   }
   if (record.previous !== null) adjacent.append(link(reset, record.previous, "Previous ledger"));
+  else adjacent.append(element("span", missingAdjacentLedgerMessage(sequence, "previous")));
   if (record.next !== null) adjacent.append(link(reset, record.next, "Next ledger"));
+  else adjacent.append(element("span", missingAdjacentLedgerMessage(sequence, "next")));
   for (const [index, observation] of record.observations.entries()) {
     const section = document.createElement("section");
     section.className = "result";
@@ -61,11 +64,14 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
-      ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
+      ...ledgerSorobanDetails(observation),
+      ...sourceObjectDetails(observation), ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
+    metadata.append(element("dt", "Protocol version"),
+      element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata, element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));

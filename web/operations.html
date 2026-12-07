@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Operations · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="global-search.mjs"></script>
+  <script type="module" src="operation-listing-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html" aria-current="page">Operations</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <form class="global-search" data-global-search role="search">
+      <label for="global-query">Search the archive</label>
+      <div class="search-controls">
+        <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
+    <section class="intro">
+      <h1>Operations</h1>
+      <p>Browse submitted transaction operations from selected historical search indexes, newest reset and ledger first. Within each source observation, transaction processing order and original operation order are preserved.</p>
+    </section>
+    <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
+    <section class="panel">
+      <form id="operation-listing">
+        <fieldset>
+          <label for="indexes">Search index JSON files</label>
+          <input id="indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Generate indexes with tools/search-index.py from saved exports and manifests. Select up to 100 indexes, each at most 32 MiB, totaling at most 128 MiB.</p>
+          <label for="operation-reset">Reset date (optional)</label>
+          <input id="operation-reset" type="date" min="0001-01-01" max="9999-12-31">
+          <label for="operation-type">Operation type (optional)</label>
+          <input id="operation-type" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="PAYMENT">
+          <label for="operation-account">Account address (optional)</label>
+          <input id="operation-account" type="text" maxlength="69" autocomplete="off" spellcheck="false" placeholder="G… or M…">
+          <p class="hint">Filters combine with the reset date. Account matches include the effective operation source and typed account references in that submitted operation, not accounts from unrelated operations or fee sponsors. G addresses also match their muxed base account; M addresses match the exact muxed ID. Older indexes without per-operation account references are excluded when filtering by account; regenerate from XDR.</p>
+          <button class="primary" type="submit">Browse operations</button>
+        </fieldset>
+      </form>
+      <p class="hint">Each page shows up to 50 submitted operation observations, with zero-based transaction and operation positions. Overlapping sources remain separate. Older indexes may omit operation vectors; regenerate from XDR. Submitted operations are not necessarily applied effects. Classic type codes and introduction or retirement versions are interpreted against each recorded closing ledger header, not the reset date or the current network. A closing header can reflect an upgrade after transaction execution; this context does not establish that an operation was valid or executed. Transfer amounts are submitted amounts or bounds, not verified delivered amounts; older indexes may lack transfer details. Contract-token transfers require event metadata and are not inferred from invocation arguments.</p>
+      <p class="hint">Offer details separate submitted intent from the recorded result. Trade claims are shown from the counterparty perspective; claims in unsuccessful transactions are not committed trades. A deleted result with a zero submitted offer ID can mean no residual offer, not deletion of an existing offer. Older indexes may lack these details.</p>
+      <p class="hint">Account creation includes its submitted starting balance in transfer details. Configuration shows supplied options, signer changes, data changes, and sequence bumps, not the resulting account state. Older indexes may lack configuration details.</p>
+      <p class="hint">Trustline details show submitted limits and authorization masks separately from recorded committed trustline entries. Missing prior-state images are unknown; a zero limit is a removal request, not proof of removal. Older indexes may lack these details.</p>
+      <p class="hint">Liquidity-pool deposits show maximum reserve contributions and exact rational price bounds. Withdrawals show requested liquidity-pool shares and minimum reserve receipts. Asset A and asset B refer to the pool's canonical reserve order; the submitted operation contains only the pool ID, not its asset identities. Bounds do not establish actual reserve or share changes. Older indexes may lack these details.</p>
+      <p class="hint">Soroban host-function details show submitted invocation targets, function names, argument and authorization counts, Wasm hashes, and contract creation parameters. Derived Testnet addresses are not proof of successful deployment. Older indexes may lack these details.</p>
+      <p class="hint">Claimable balance details show submitted claimants and predicates, typed balance IDs, and recorded outcomes separately. Funding amounts are in the transfer column. A rolled-back result does not establish creation or removal of a balance. Older indexes may lack these details.</p>
+      <p class="hint">Recorded results include outer and operation-specific numeric and symbolic codes when the archived vectors align. Effects count committed operation-local created, updated, removed, and restored entries by type, not unique keys or net changes. Prior-state images, transaction-level fees, and effects of rolled-back operations are excluded. Missing metadata is not evidence of no mutations.</p>
+      <p class="hint">Unknown operation types retain their submitted name, numeric type discriminator, and complete Base64 operation XDR when available. Expand the protocol context to inspect the uninterpreted bytes. Older indexes may lack raw operations; regenerate from the archived XDR using an SDK that supports the type.</p>
+      <p id="operation-status" class="status" role="status" aria-live="polite"></p>
+      <section id="operation-output" class="result" hidden>
+        <h2 tabindex="-1">Historical operation observations</h2>
+        <div class="table-wrap"><table aria-label="Historical operation observations">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Transaction position</th><th scope="col">Operation position</th><th scope="col">Operation type</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Protocol and type context</th><th scope="col">Submitted transfer and liquidity-pool details</th><th scope="col">Submitted account configuration</th><th scope="col">Offer and recorded trade results</th><th scope="col">Trustline and authorization changes</th><th scope="col">Submitted Soroban host function</th><th scope="col">Claimable balance details</th><th scope="col">Recorded result and operation effects</th></tr></thead>
+          <tbody id="operation-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Operation pages">
+          <button id="previous-operations" type="button" disabled>Previous page</button>
+          <button id="next-operations" type="button" disabled>Next page</button>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>
