@@ -17,6 +17,10 @@ export function validDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+export function validCaptureTimestamp(stamp) {
+  return !(typeof stamp !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(stamp) || !validDate(stamp.slice(0,10)) || !Number.isFinite(Date.parse(stamp)));
+}
+
 export function validateBounds(first, last) {
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 2 || first > last || last > 4294967295) {
     throw new Error("Enter an ordered ledger range from 2 to 4294967295.");
@@ -65,7 +69,7 @@ export async function validateManifest(manifest) {
   validateBounds(manifest.ledger_range?.first, manifest.ledger_range?.last);
   if (!nonempty(manifest.source_uri) || !nonempty(manifest.artifact_name)) throw new Error("Missing source URI or artifact name.");
   const stamp = manifest.captured_at_utc;
-  if (typeof stamp !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(stamp) || !validDate(stamp.slice(0,10)) || !Number.isFinite(Date.parse(stamp))) throw new Error("Invalid UTC capture timestamp.");
+  if (!validCaptureTimestamp(stamp)) throw new Error("Invalid UTC capture timestamp.");
   if (!Number.isSafeInteger(manifest.artifact_size_bytes) || manifest.artifact_size_bytes < 0) throw new Error("Invalid artifact size.");
   if (typeof manifest.artifact_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(manifest.artifact_sha256)) throw new Error("Invalid artifact SHA-256.");
   return manifest;

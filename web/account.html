@@ -91,6 +91,19 @@
           <button id="next-account-balances" type="button" disabled>Next changes page</button>
         </div>
       </section>
+      <section id="account-market" class="result" aria-labelledby="account-market-heading" hidden>
+        <h2 id="account-market-heading" tabindex="-1">Recorded offers, trades, and liquidity-pool participation</h2>
+        <p class="hint">Only selected local index observations are displayed. An operation reference can identify an issuer or another referenced account, not necessarily the offer owner or trader. Seller claims identify the exact G address; they are not attributed to muxed IDs. Pool deposit and withdrawal quantities are submitted bounds or share amounts, not reconstructed settlement amounts. Offer-result claims are shown where available; path-payment trade claims are not projected here.</p>
+        <p id="account-market-status" class="status" role="status" aria-live="polite"></p>
+        <div class="table-wrap"><table aria-label="Recorded account market activity">
+          <thead><tr><th scope="col">Ledger</th><th scope="col">Transaction and operation</th><th scope="col">Activity / association</th><th scope="col">Recorded details</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th></tr></thead>
+          <tbody id="account-market-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Account market activity pages">
+          <button id="previous-account-market" type="button" disabled>Previous market activity page</button>
+          <button id="next-account-market" type="button" disabled>Next market activity page</button>
+        </div>
+      </section>
     </section>
   </main>
   <footer class="site-footer">
