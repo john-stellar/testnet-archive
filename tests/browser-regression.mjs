@@ -391,7 +391,8 @@ test("ledger details display complete header commitments and identify legacy omi
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    // The offline form renders in place; wait for the result instead of a navigation.
+    await page.getByRole("button", {name:"Load ledger details"}).click({noWaitAfter:true});
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkCommitments(page.locator("#ledger-observations dl"));
     const reference = await page.evaluate(() => location.hash);
@@ -401,6 +402,66 @@ test("ledger details display complete header commitments and identify legacy omi
     assert.equal(await page.evaluate(() => location.hash), reference);
     assert.equal(await page.locator("#ledger-detail").isVisible(), true);
     await checkCommitments(page.locator("#ledger-observations dl"));
+  }, {width:375,height:800});
+});
+
+test("transaction detail pages retain reset and ledger identity without uploading local indexes", async () => {
+  const hash = "ab".repeat(32), other = "cd".repeat(32);
+  const fixture = (reset, source, sequence, hashes) => ({
+    name:source + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ef".repeat(32), source_uri:"s3://example/" + source,
+      ledgers:[{sequence, transaction_hashes:hashes}]}))
+  });
+  const files = [
+    fixture("2025-06-18", "first", 3, [hash]),
+    fixture("2025-06-18", "second", 3, [hash.toUpperCase()]),
+    fixture("2025-06-18", "wrong-ledger", 4, [hash]),
+    fixture("2025-12-18", "wrong-reset", 3, [hash]),
+    fixture("2025-06-18", "wrong-hash", 3, [other])
+  ];
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.getByRole("button", {name:hash + " in reset 2025-06-18, ledger 3", exact:true}).first().click();
+    const reference = "transaction.html#reset=2025-06-18&ledger=3&hash=" + hash;
+    const link = page.getByRole("link", {name:"Open transaction detail page"});
+    assert.equal(await link.getAttribute("href"), reference);
+    await link.click();
+    await page.waitForURL("**/" + reference);
+    const status = page.locator("#transaction-status"), detail = page.locator("#transaction-detail");
+    assert.match(await status.textContent(), /Select local/);
+    const input = page.locator("#transaction-indexes");
+    const load = page.getByRole("button", {name:"Load transaction details"});
+    await input.setInputFiles(files);
+    await load.click();
+    await detail.waitFor({state:"visible"});
+    const observations = page.locator("#transaction-observations");
+    assert.equal(await observations.locator("section").count(), 2);
+    assert.match(await observations.textContent(), /first/);
+    assert.match(await observations.textContent(), /second/);
+    assert.doesNotMatch(await observations.textContent(), /wrong-/);
+    assert.match(await observations.textContent(), /Not checked/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole("link", {name:"Skip to main content"}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "main-content");
+    assert.ok(page.url().endsWith(reference));
+    await input.setInputFiles(files[3]);
+    assert.equal(await detail.isVisible(), false);
+    await load.click();
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("not found"));
+    assert.equal(await detail.isVisible(), false);
+    await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1&hash=" + "ab".repeat(32); });
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("Invalid"));
+    await open(page, "ledger.html#reset=2025-06-18&ledger=3");
+    await page.locator("#ledger-indexes").setInputFiles(files[0]);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.equal(await page.getByRole("link", {name:hash, exact:true}).getAttribute("href"), reference);
   }, {width:375,height:800});
 });
 
@@ -492,6 +553,7 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
     await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles(files);
+    // The offline form renders in place; wait for the result instead of a navigation.
     await page.getByRole("button", {name:"Load ledger details"}).focus();
     await page.keyboard.press("Enter");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
@@ -928,7 +990,8 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     transaction_operation_host_functions:{[hash]:[{
       source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
       kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
-      function_hex:"6d696e74",argument_count:1,authorization_count:0
+      function_hex:"6d696e74",argument_count:2,authorization_count:0,
+      arguments:[{type:"SCV_U64",value:"18446744073709551615"},{type:"SCV_STRING",hex:"3c696d673e"}]
     }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
@@ -942,6 +1005,9 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.match(await rows.first().textContent(),/transaction metadata incomplete/);
     assert.match(await rows.last().textContent(),/Failed transaction/);
     assert.match(await rows.last().textContent(),/Operation 0: mint/);
+    assert.match(await rows.last().textContent(),/Argument 0: SCV_U64 18446744073709551615/);
+    assert.match(await rows.last().textContent(),/Argument 1: SCV_STRING "<img>"/);
+    assert.equal(await rows.last().locator("img").count(),0);
     assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+address);
     await page.locator("#contract-reset").fill(reset);
@@ -1089,12 +1155,12 @@ test("contract activity displays recorded event topics and data without live req
     await page.locator("#contract-output").waitFor({state:"visible"});
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
-    assert.equal(await rows.first().locator("td").nth(10).textContent(),"—");
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
-    assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.first().locator("td").nth(11).textContent(),/No recorded matching lifecycle changes/);
-    assert.match(await rows.last().locator("td").nth(11).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
+    assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
+    assert.match(await rows.first().locator("td").nth(12).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(12).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
     assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
     const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
     await downloadButton.focus();
@@ -1137,6 +1203,43 @@ test("ledger details display the protocol version of each reset-qualified index 
         .map(node => node.nextElementSibling.textContent));
     assert.deepEqual(versions, ["0", "23", "Unavailable — regenerate this index"]);
   });
+});
+
+test("ledger explorer combines local filters and distinguishes missing historical metadata", async () => {
+  const stamp = "2025-06-18T12:00:00";
+  const seconds = String(Date.parse(stamp + "Z") / 1000);
+  const fixture = reset => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:[{sequence:2, close_time:seconds, protocol_version:22, transaction_hashes:[]},
+        {sequence:3, transaction_hashes:[]}]
+    }))});
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles([fixture("2025-06-18"), fixture("2025-08-14")]);
+    await page.locator("#search-reset").fill("2025-06-18");
+    await page.locator("#ledger-from").fill(stamp.slice(0, 16));
+    await page.locator("#ledger-to").fill(stamp.slice(0, 16));
+    await page.locator("#ledger-protocol").fill("22");
+    const submit = page.locator("#search button[type=submit]");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    const rows = page.locator("#search-rows tr");
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.first().textContent(), /2025-06-18T12:00:00\.000Z/);
+    assert.match(await page.locator("#search-status").textContent(), /1 potentially matching observation/);
+    await page.locator("#query").fill("3");
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+    await page.locator("#ledger-from").fill("");
+    await page.locator("#ledger-to").fill("");
+    await page.locator("#ledger-protocol").fill("");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.first().textContent(), /Unknown/);
+    assert.match(await rows.first().textContent(), /2025-06-18/);
+  }, {width:375,height:800});
 });
 
 test("account market view displays contextual claims, exact sellers, and pool bounds locally", async () => {

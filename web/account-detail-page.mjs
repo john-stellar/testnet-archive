@@ -1,3 +1,4 @@
+import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -36,7 +37,7 @@ function renderPage() {
     link.href = ledgerDetailHref(record.reset,observation.sequence);
     link.textContent = String(observation.sequence);
     for (const value of [record.reset,link,observation.transactions,observation.source,
-      observation.digest,observation.verification]) {
+      observation.digest,observation.verification,accountLifecycleSummary(observation.lifecycle,record.account)]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
@@ -57,6 +58,10 @@ function renderPage() {
       : record.coverage.searchableLedgers
         ? "No account references found in searchable selected ledgers for this reset. Other archived batches may contain this account."
         : "Account references unavailable in the selected indexes for this reset.";
+  if (record.missingLifecycleMetadata) {
+    status.textContent += " " + record.missingLifecycleMetadata +
+      " ledger observation(s) lack lifecycle metadata; regenerate those indexes from XDR.";
+  }
   if (record.missingAddressMetadata) {
     status.textContent += " " + record.missingAddressMetadata +
       " ledger observation(s) lack account address metadata; regenerate those indexes from XDR.";
