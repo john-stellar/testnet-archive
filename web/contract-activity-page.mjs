@@ -6,6 +6,7 @@ import {contractStorageSummary} from "./contract-storage.mjs";
 import {contractLifecycleSummary} from "./contract-lifecycle.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
+import {downloadContractRecord} from "./contract-download.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("contract-search"), input = el("contract-indexes"), address = el("contract-address");
@@ -41,9 +42,22 @@ function renderPage() {
     detail.href = contractDetailHref(row.reset,query);
     detail.textContent = row.reset;
     detail.setAttribute("aria-label","Contract details in reset " + row.reset);
+    let download = "—";
+    if (row.hash) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Download JSON";
+      button.setAttribute("aria-label","Download event and invocation record for transaction " +
+        row.hash + ", ledger " + row.sequence + ", reset " + row.reset + ", source " + row.source);
+      button.addEventListener("click", () => {
+        try { downloadContractRecord(document, selected[row.ordinal], row.sequence, row.position, query); }
+        catch (error) { status.textContent = error.message || "Unable to download contract record."; }
+      });
+      download = button;
+    }
     for (const value of [detail, navigator.recordButton(row.reset, row.sequence, null, String(row.sequence)),
       row.kind, row.hash ? navigator.recordButton(row.reset, row.sequence, row.hash, row.hash) : "—",
-      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), row.source, row.digest, contractStorageSummary(row), contractEventSummary(row), contractLifecycleSummary(row)]) {
+      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), row.source, row.digest, contractStorageSummary(row), contractEventSummary(row), contractLifecycleSummary(row), download]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
