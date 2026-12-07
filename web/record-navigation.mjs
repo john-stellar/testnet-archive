@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
@@ -56,6 +57,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       recordVerification: index.record_verification ?? null,
+      manifestDigest: index.manifest_sha256 ?? null,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
@@ -114,6 +116,13 @@ export function recordVerificationDetails(observation) {
     ["XDR decoding", evidence ? "Passed at index export (recorded only; canonical round-trip)" : unavailable],
     ["Ledger sequence verification", evidence ?
       "Passed at index export (recorded only; exact range " + evidence.first + "–" + evidence.last + ")" : unavailable]
+  ];
+}
+
+export function archiveDigestDetails(observation) {
+  return [
+    ["Recorded artifact SHA-256", observation.digest],
+    ["Recorded manifest SHA-256", observation.manifestDigest ?? "Unavailable — regenerate this index"]
   ];
 }
 
@@ -216,9 +225,10 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? [
           ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
           ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+          ...ledgerChainDetails(getIndexes() ?? [], reset, sequence, observation)
         ] : []),
         ...sourceObjectDetails(observation),
-        ["Recorded artifact SHA-256", observation.digest],
+        ...archiveDigestDetails(observation),
         ...recordVerificationDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),

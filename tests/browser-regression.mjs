@@ -116,6 +116,19 @@ test("operation explorer pages through reset-qualified submitted operations offl
     assert.equal(await rows.count(),1);
     assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
     assert.match(await rows.first().locator("td").nth(8).textContent(), /Classic #9 · header protocol 12 · retired at 12/);
+    const operationLink = rows.first().locator("td").nth(4).getByRole("link");
+    assert.equal(await operationLink.getAttribute("href"),
+      "operation.html#reset=2025-08-14&ledger=2&hash=" + hash + "&position=0&operation=0");
+    await operationLink.click();
+    await page.waitForLoadState("load");
+    await page.locator("#operation-indexes").setInputFiles(files);
+    await page.getByRole("button",{name:"Load operation details"}).focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#operation-detail").waitFor({state:"visible"});
+    assert.match(await page.locator("#operation-observations").textContent(), /INFLATION/);
+    assert.equal(await page.locator("#operation-observations").getByRole("heading",{name:/Index observation/}).count(),1);
+    assert.equal(await page.locator("#operation-actions").getByRole("link",{name:/Containing transaction/}).getAttribute("href"),
+      "transaction.html#reset=2025-08-14&ledger=2&hash=" + hash);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
@@ -217,7 +230,32 @@ test("local manifest capture, download, and verification work with labeled contr
     await page.locator("#verify-output").waitFor({state:"visible"});
     assert.match(await page.locator("#verify-status").textContent(), /matches its manifest/);
     assert.equal(await page.locator("#verify-status").getAttribute("role"), "status");
+    const reportEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download verification report", exact:true}).click();
+    const report = await readFile(await (await reportEvent).path());
+    assert.match(JSON.parse(report.toString()).scope, /no XDR decoding/);
+    const provenance = JSON.parse(report.toString()).verification_provenance;
+    assert.equal(provenance.algorithm, "sha256-manifest-byte-integrity-v1");
+    assert.equal(provenance.verifier_version, "1");
+    assert.match(await page.locator("#details").textContent(), /Verification algorithm.*sha256-manifest-byte-integrity-v1/);
+    assert.match(await page.locator("#details").textContent(), /Verifier version.*1/);
+    const evidenceEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).click();
+    const evidence = await evidenceEvent;
+    assert.equal(evidence.suggestedFilename(), "byte-verification-evidence.zip");
+    const zip = await readFile(await evidence.path());
+    let offset = 0;
+    for (const [name, expected] of [["artifact.bin", fixture.buffer],
+      ["manifest.backref.json", bytes], ["verification.json", report]]) {
+      assert.equal(zip.readUInt32LE(offset), 0x04034b50);
+      const size = zip.readUInt32LE(offset + 18), length = zip.readUInt16LE(offset + 26);
+      assert.equal(zip.subarray(offset + 30, offset + 30 + length).toString(), name);
+      offset += 30 + length;
+      assert.deepEqual(zip.subarray(offset, offset + size), expected);
+      offset += size;
+    }
     await verify.getByLabel("Ledger export", {exact:true}).setInputFiles({...fixture,buffer:Buffer.from("changed")});
+    assert.equal(await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).isVisible(), false);
     await verify.getByRole("button", {name:"Verify backup"}).click();
     await page.waitForFunction(() => document.querySelector("#verify-status").classList.contains("error"));
     assert.equal(await page.locator("#verify-output").isVisible(), false);
@@ -1243,6 +1281,7 @@ test("ledger details display the protocol version of each reset-qualified index 
     buffer:Buffer.from(JSON.stringify({
       schema:"stellar-testnet-search-v1", reset_date:date,
       source_uri:"s3://example/" + source, artifact_sha256:"ab".repeat(32),
+      ...(version === undefined ? {} : {manifest_sha256:version.toString(16).padStart(64, "0")}),
       ledgers:[{sequence:2, transaction_hashes:[],
         ...(version === undefined ? {} : {protocol_version:version})}]
     }))
@@ -1259,6 +1298,12 @@ test("ledger details display the protocol version of each reset-qualified index 
       nodes => nodes.filter(node => node.textContent === "Protocol version")
         .map(node => node.nextElementSibling.textContent));
     assert.deepEqual(versions, ["0", "23", "Unavailable — regenerate this index"]);
+    const digests = label => page.locator("#ledger-observations dt").evaluateAll(
+      (nodes, label) => nodes.filter(node => node.textContent === label)
+        .map(node => node.nextElementSibling.textContent), label);
+    assert.deepEqual(await digests("Recorded artifact SHA-256"), Array(3).fill("ab".repeat(32)));
+    assert.deepEqual(await digests("Recorded manifest SHA-256"),
+      ["0".repeat(64), "17".padStart(64, "0"), "Unavailable — regenerate this index"]);
   });
 });
 

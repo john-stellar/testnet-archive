@@ -1,7 +1,7 @@
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord} from "./record-navigation.mjs";
+import {relatedRecord, archiveDigestDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 
 const title = document.getElementById("transaction-title");
@@ -57,7 +57,7 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Transaction hash", hash], ["Reset date", reset], ["Ledger sequence", sequence],
-      ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
+      ["Source", observation.source], ...archiveDigestDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     section.append(metadata);
