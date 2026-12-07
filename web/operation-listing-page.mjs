@@ -1,3 +1,4 @@
+import {operationDetailHref} from "./operation-reference.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {operationTypeContext} from "./classic-operation-types.mjs";
 import {operationResultSummary} from "./operation-results.mjs";
@@ -46,6 +47,13 @@ function renderPage() {
       td.textContent = value;
       tr.append(td);
     }
+    const positionCell = tr.cells[4];
+    const link = document.createElement("a");
+    link.href = operationDetailHref(row.reset, row.sequence, row.hash, row.position, row.operation);
+    link.textContent = String(row.operation);
+    link.setAttribute("aria-label", "Open operation " + row.operation + " in transaction " + row.hash +
+      ", position " + row.position + ", ledger " + row.sequence + ", reset " + row.reset);
+    positionCell.replaceChildren(link);
     const raw = rawOperationDetails(row.type, row.rawOperation);
     if (raw) {
       const context = tr.cells[8];
