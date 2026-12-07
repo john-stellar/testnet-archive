@@ -1,4 +1,5 @@
 import {transactionDetails} from "./transaction-details.mjs";
+import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -66,6 +67,7 @@ function render() {
     ]) metadata.append(element("dt", label), element("dd", value));
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
+    appendIndependentArtifactCheck(section, observation, reset);
     observations.append(section);
   }
   detail.hidden = false;

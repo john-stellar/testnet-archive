@@ -1621,3 +1621,43 @@ test("account market view displays contextual claims, exact sellers, and pool bo
     assert.match(await page.locator("#account-market-status").textContent(),/No selected indexes/);
   },{width:375,height:800});
 });
+
+test("independent artifact checks remain per observation and use actual local bytes", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  const bytes = Buffer.from("compressed fixture bytes");
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const indexes = [digest, "cd".repeat(32)].map((artifact_sha256, i) => ({
+    name:i+".json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1", reset_date:reset, artifact_sha256,
+      source_uri:"source-"+i, ledgers:[{sequence:2,transaction_hashes:[hash]}]
+    }))
+  }));
+  await withPage(async page => {
+    for (const [kind, suffix] of [["ledger", ""], ["transaction", "&hash="+hash]]) {
+      await open(page, kind+".html#reset="+reset+"&ledger=2"+suffix);
+      await page.locator("#"+kind+"-indexes").setInputFiles(indexes);
+      await page.getByRole("button", {name:"Load "+kind+" details"}).click();
+      const forms = page.locator("#"+kind+"-observations form");
+      await forms.first().waitFor({state:"visible"});
+      assert.equal(await forms.count(), 2);
+      const first = forms.nth(0), second = forms.nth(1);
+      const status = form => form.locator("..").getByRole("status");
+      assert.match(await status(first).textContent(), /^Not checked/);
+      for (const form of [first, second]) {
+        await form.getByLabel("Original compressed artifact").setInputFiles({
+          name:"batch.xdr.zst",mimeType:"application/octet-stream",buffer:bytes
+        });
+        await form.getByLabel("Independent artifact SHA-256").fill(digest);
+        await form.getByRole("button", {name:"Check independent artifact digest"}).click();
+        await status(form).filter({hasText:/Computed SHA-256/}).waitFor();
+      }
+      assert.match(await status(first).textContent(), /^Matched/);
+      assert.match(await status(second).textContent(), /^Mismatch.*recorded index digest differs/);
+      await first.getByLabel("Independent artifact SHA-256").fill("ef".repeat(32));
+      assert.match(await status(first).textContent(), /^Not checked/);
+      await first.getByRole("button", {name:"Check independent artifact digest"}).click();
+      await status(first).filter({hasText:/Mismatch.*supplied pin differs/}).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    }
+  }, {width:375,height:800});
+});

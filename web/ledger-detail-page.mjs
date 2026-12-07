@@ -1,4 +1,5 @@
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
+import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -85,6 +86,7 @@ function render() {
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
+    appendIndependentArtifactCheck(section, observation, reset);
     appendLedgerHeader(section, observation.ledgerHeader, observation.ledgerHash);
     section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {

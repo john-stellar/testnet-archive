@@ -1,4 +1,5 @@
 import {transactionDetails} from "./transaction-details.mjs";
+import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {validDate} from "./manifest.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
@@ -277,6 +278,7 @@ export function createRecordNavigator(output, getIndexes) {
       }
       group.append(details);
       appendCompressedArtifactCheck(group, observation.digest);
+      appendIndependentArtifactCheck(group, observation, reset);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         appendLedgerHeader(group, observation.ledgerHeader, observation.ledgerHash);
