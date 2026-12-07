@@ -1,3 +1,4 @@
+import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {validDate} from "./manifest.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
@@ -51,6 +52,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
         ? version : null,
       ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
+      transactionCloseTime: ledger.close_time,
       sorobanResources: ledger.soroban_resources ?? null,
       ledgerHeader: ledger.ledger_header ?? null,
       successfulTransactionCount: ledger.successful_transaction_count ?? null,
@@ -221,6 +223,7 @@ export function createRecordNavigator(output, getIndexes) {
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [
+          ...transactionDetails(observation, record.hash),
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
