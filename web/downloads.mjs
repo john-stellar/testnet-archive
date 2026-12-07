@@ -44,3 +44,20 @@ export function readDownload(search) {
   }
   return historicalDownload(params.get("reset"), params.get("key"));
 }
+
+// Recover the original object identifier only from an exact canonical public
+// source URI whose reset and batch bounds agree with the index. Do not guess
+// keys from ledger sequences, filenames, digests, or replica locations.
+export function originalSourceObject(source, reset, first, last) {
+  if (!validDate(reset) || typeof source !== "string") return null;
+  const prefix = PUBLIC_PREFIX + reset + "/";
+  if (!source.startsWith(prefix)) return null;
+  const key = source.slice(prefix.length);
+  try {
+    const object = historicalDownload(reset,key);
+    if (object.url !== source || object.first !== first || object.last !== last) return null;
+    return reset + "/" + key;
+  } catch {
+    return null;
+  }
+}
