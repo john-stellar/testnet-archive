@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
@@ -49,6 +50,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       sorobanResources: ledger.soroban_resources ?? null,
+      ledgerHeader: ledger.ledger_header ?? null,
       successfulTransactionCount: ledger.successful_transaction_count ?? null,
       failedTransactionCount: ledger.failed_transaction_count ?? null,
       headerFields: ledger.header_fields ?? null,
@@ -226,6 +228,7 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(details);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
+        appendLedgerHeader(group, observation.ledgerHeader);
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
           group.append(element("h3", "Transactions in this ledger"));

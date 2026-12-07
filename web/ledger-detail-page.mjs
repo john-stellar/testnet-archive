@@ -3,6 +3,7 @@ import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
 const title = document.getElementById("ledger-title");
@@ -77,7 +78,9 @@ function render() {
     ]) metadata.append(element("dt", label), element("dd", value));
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
-    section.append(metadata, element("h3", "Transaction hashes"));
+    section.append(metadata);
+    appendLedgerHeader(section, observation.ledgerHeader);
+    section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));
     } else {
