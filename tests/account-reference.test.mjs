@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {accountDetailHref,parseAccountDetail,accountRecord,accountTransactions} from "../web/account-reference.mjs";
+import {accountDetailHref,parseAccountDetail,accountRecord,accountCoverageMessage,accountTransactions} from "../web/account-reference.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -58,6 +58,31 @@ test("muxed detail links and records preserve the exact indexed address kind", (
   assert.equal(accountRecord(indexes,other,muxed).observations.length,0);
   assert.equal(accountRecord(indexes,reset,different).observations.length,0);
   assert.equal(accountRecord(indexes,reset,account).observations.length,2);
+});
+
+test("coverage distinguishes unavailable, partial, gaps, and overlapping metadata", () => {
+  const selected = [
+    index(reset,"legacy",[[2,undefined],[3,undefined],[4,undefined]]),
+    index(reset,"overlap",[[3,[]],[4,[account]]]),
+    index(reset,"later",[[7,[]]]),
+    index(other,"other",[[5,[account]],[6,[account]]])
+  ];
+  const coverage = accountRecord(selected,reset,account).coverage;
+  assert.deepEqual(coverage,{status:"partial",first:2,last:7,indexedLedgers:4,
+    searchableLedgers:3,missingLedgers:1,gaps:2});
+  assert.match(accountCoverageMessage(coverage),/^Partial history/);
+  assert.match(accountCoverageMessage(coverage),/2 ledger\(s\).*absent/);
+  assert.match(accountCoverageMessage(coverage),/1 indexed ledger\(s\).*no address metadata/);
+  const legacy = accountRecord([selected[0]],reset,account).coverage;
+  assert.equal(legacy.status,"unavailable");
+  assert.match(accountCoverageMessage(legacy),/^History unavailable/);
+  const none = accountRecord(selected,"2025-12-18",account).coverage;
+  assert.equal(none.status,"unavailable");
+  assert.match(accountCoverageMessage(none),/no indexes for this reset/);
+  const empty = accountRecord([index(reset,"empty",[[2,[]],[3,[]]])],reset,account);
+  assert.equal(empty.observations.length,0);
+  assert.equal(empty.coverage.status,"partial");
+  assert.match(accountCoverageMessage(empty.coverage),/complete reset history are not established/);
 });
 
 test("transaction account index matches exact identities and preserves reset and source", () => {
