@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, recordVerificationDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -373,4 +373,35 @@ test("decoded header and original XDR remain per-observation and render as text"
     index.ledgers[0].ledger_header = value;
     assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
   }
+});
+
+
+test("record verification is an exporter claim scoped to each observation", () => {
+  const current = batch(reset, "current", [[2, []], [3, [tx]]]);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const otherReset = batch(other, "other", [[3, [tx]]]);
+  const evidence = {xdr:"canonical-round-trip", sequence:"exact-inclusive-range", first:2, last:3};
+  current.record_verification = evidence;
+  validateIndex(current);
+  const selected = [current, legacy, otherReset];
+  const record = relatedRecord(selected, reset, 3);
+  assert.equal(record.observations.length, 2);
+  assert.deepEqual(recordVerificationDetails(record.observations[0]), [
+    ["XDR decoding", "Passed at index export (recorded only; canonical round-trip)"],
+    ["Ledger sequence verification", "Passed at index export (recorded only; exact range 2–3)"]
+  ]);
+  assert.ok(recordVerificationDetails(record.observations[1]).every(([, value]) => value.startsWith("Not recorded")));
+  for (const invalid of [null, [], {}, {...evidence, first:3}, {...evidence, last:4},
+    {...evidence, xdr:true}, {...evidence, sequence:"passed"}]) {
+    assert.throws(() => validateIndex({...current, record_verification:invalid}), /Invalid record verification/);
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const displayed = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(displayed.includes("Passed at index export (recorded only; exact range 2–3)"));
+  assert.ok(displayed.includes("Not recorded — regenerate this index from XDR"));
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  assert.match(page, /\.\.\.recordVerificationDetails\(observation\)/);
+  assert.match(page, /Not checked — index only/);
 });

@@ -59,6 +59,10 @@ class SearchIndexTest(unittest.TestCase):
                            check=True, capture_output=True)
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
+            self.assertEqual(result["record_verification"], {
+                "xdr": "canonical-round-trip", "sequence": "exact-inclusive-range",
+                "first": 2, "last": 3,
+            })
             for item, expected in zip(result["ledgers"], [record(2), ledger.to_xdr_bytes()]):
                 original = xdr.LedgerCloseMeta.from_xdr_bytes(expected).v0.ledger_header.header
                 header = item.pop("ledger_header")
@@ -98,6 +102,17 @@ class SearchIndexTest(unittest.TestCase):
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
+            # A byte-valid manifest does not make an out-of-order batch valid.
+            invalid_artifact = Path(folder) / "invalid.xdr.zst"
+            invalid_manifest = Path(folder) / "invalid.backref.json"
+            invalid_artifact.write_bytes(zstandard.ZstdCompressor().compress(
+                struct.pack(">III", 2, 3, 2) + record(3) + record(2)))
+            subprocess.run([sys.executable, str(Path(backref.__file__)), "capture", str(invalid_artifact),
+                            "--reset-date", "2026-08-14", "--source-uri", "s3://example/invalid",
+                            "--first-ledger", "2", "--last-ledger", "3", "--out", str(invalid_manifest)],
+                           check=True, capture_output=True)
+            with self.assertRaises(ValueError):
+                search_index.build_index(invalid_artifact, invalid_manifest)
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 search_index.build_index(artifact, manifest_path)
