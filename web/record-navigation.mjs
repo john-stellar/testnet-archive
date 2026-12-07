@@ -1,10 +1,14 @@
 import {validDate} from "./manifest.mjs";
+import {ledgerChainDetails} from "./ledger-chain-display.mjs";
+import {appendLedgerHeader} from "./ledger-header-display.mjs";
+import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {headerFieldRows} from "./ledger-header-fields.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
@@ -44,8 +48,16 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
         ? version : null,
+      ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
+      previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       sorobanResources: ledger.soroban_resources ?? null,
+      ledgerHeader: ledger.ledger_header ?? null,
+      successfulTransactionCount: ledger.successful_transaction_count ?? null,
+      failedTransactionCount: ledger.failed_transaction_count ?? null,
+      headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      manifestDigest: index.manifest_sha256 ?? null,
+      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       capturedAt: index.captured_at_utc ?? null,
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
@@ -65,9 +77,9 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
         ledger.transaction_memo_preconditions?.[transaction] ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
       txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
-      baseFee: ledger.base_fee ?? null,
-      baseReserve: ledger.base_reserve ?? null,
-      maxTxSetSize: ledger.max_tx_set_size ?? null
+      baseFee: ledger.base_fee ?? ledger.header_fields?.base_fee ?? null,
+      baseReserve: ledger.base_reserve ?? ledger.header_fields?.base_reserve ?? null,
+      maxTxSetSize: ledger.max_tx_set_size ?? ledger.header_fields?.max_tx_set_size ?? null
     });
   }
   return {
@@ -97,6 +109,21 @@ export function sourceObjectDetails(observation) {
   ];
 }
 
+export function archiveDigestDetails(observation) {
+  return [
+    ["Recorded artifact SHA-256", observation.digest],
+    ["Recorded manifest SHA-256", observation.manifestDigest ?? "Unavailable — regenerate this index"]
+  ];
+}
+
+export function ledgerTransactionOutcomeDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Successful transaction count", observation.successfulTransactionCount ?? unavailable],
+    ["Failed transaction count", observation.failedTransactionCount ?? unavailable]
+  ];
+}
+
 export function ledgerCommitmentDetails(observation) {
   const unavailable = "Unavailable in this index — regenerate from XDR";
   return [
@@ -104,7 +131,9 @@ export function ledgerCommitmentDetails(observation) {
     ["Transaction-result set hash", observation.txSetResultHash ?? unavailable],
     ["Base fee (stroops)", observation.baseFee ?? unavailable],
     ["Base reserve (stroops)", observation.baseReserve ?? unavailable],
-    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable]
+    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable],
+    ...headerFieldRows(observation.headerFields).filter(([label]) =>
+      !["Base fee (stroops)", "Base reserve (stroops)", "Maximum transaction-set size"].includes(label))
   ];
 }
 
@@ -182,11 +211,17 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
+        ["Ledger close time (UTC)", observation.closeTime === undefined ? "Unavailable — regenerate index" : formatCloseTime(observation.closeTime)],
+        ...(record.hash === null ? [
+          ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+          ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+          ...ledgerChainDetails(getIndexes() ?? [], reset, sequence, observation)
+        ] : []),
         ...sourceObjectDetails(observation),
-        ["Recorded artifact SHA-256", observation.digest],
+        ...archiveDigestDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
-        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
+        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
@@ -205,6 +240,7 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(details);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
+        appendLedgerHeader(group, observation.ledgerHeader);
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
           group.append(element("h3", "Transactions in this ledger"));

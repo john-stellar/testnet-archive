@@ -1,10 +1,13 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {capture, verify, inspectRecord} from "./manifest.mjs";
+import {capture, inspectRecord} from "./manifest.mjs";
+import {createVerificationEvidence} from "./verification-evidence.mjs";
+import {verificationProvenance} from "./verification-provenance.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
+import {readCheckpointReport} from "./checkpoint-report.mjs";
 const el = id => document.getElementById(id);
 prepareResultTables();
 let downloadRecord = null;
-let verifyRecord = null;
+let verificationEvidence = null;
 let catalogRecord = null;
 let busy = false;
 function status(id, message, kind = "") {
@@ -16,7 +19,7 @@ function clear(id) {
   el(id + "-output").hidden = true;
   status(id, "");
   if (id === "capture") downloadRecord = null;
-  if (id === "verify") verifyRecord = null;
+  if (id === "verify") verificationEvidence = null;
   if (id === "catalog") catalogRecord = null;
 }
 for (const id of ["capture", "verify", "catalog"]) el(id).addEventListener("input", () => clear(id));
@@ -51,9 +54,9 @@ el("capture").addEventListener("submit", event => {
 el("verify").addEventListener("submit", event => {
   event.preventDefault();
   run("verify", async () => {
-    const result = await verify(el("verify-file").files[0], el("manifest-file").files[0],
+    verificationEvidence = await createVerificationEvidence(el("verify-file").files[0], el("manifest-file").files[0],
       el("artifact-pin").value.trim(), el("manifest-pin").value.trim());
-    verifyRecord = {schema:"stellar-testnet-verification-report-v1", verified_at_utc:new Date().toISOString(), scope:"Byte integrity only; no consensus verification.", ...result};
+    const result = verificationEvidence.report;
     const m = result.manifest;
     el("verify-heading").textContent = result.metadataPinned ? "Integrity and manifest pin match" : "Byte integrity matches";
     const values = [
@@ -62,7 +65,12 @@ el("verify").addEventListener("submit", event => {
       ["Source (recorded)", m.source_uri], ["Artifact SHA-256", result.artifactHash],
       ["Manifest SHA-256", result.manifestHash],
       ["Artifact pin", result.artifactPinned ? "Matched" : "Not supplied"],
-      ["Manifest pin", result.metadataPinned ? "Matched" : "Not supplied — metadata unpinned"]
+      ["Manifest pin", result.metadataPinned ? "Matched" : "Not supplied — metadata unpinned"],
+      ["Verification algorithm", result.verification_provenance.algorithm],
+      ["Verifier version", result.verification_provenance.verifier_version],
+      ["Browser version (reported)", result.verification_provenance.software_versions.browser_reported
+        ?.map(({brand, version}) => brand + " " + version).join(", ") || "Unavailable"],
+      ["Web Crypto implementation version", "Unavailable"]
     ];
     el("details").replaceChildren(...values.flatMap(([label,value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -89,14 +97,25 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   });
 }
 
-function saveJson(record, name) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function saveJson(record, name) {
+  saveBlob(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}), name);
+}
 el("verify-download").addEventListener("click", () => {
-  if (verifyRecord) saveJson(verifyRecord, "verification-report.json");
+  if (verificationEvidence) saveJson(verificationEvidence.report, "verification-report.json");
+});
+el("evidence-download").addEventListener("click", () => {
+  if (!verificationEvidence) return;
+  try {
+    saveBlob(verificationEvidence.packageBlob(), "byte-verification-evidence.zip");
+  } catch (error) {
+    status("verify", error.message || "Unable to package evidence.", "error");
+  }
 });
 el("catalog").addEventListener("submit", event => {
   event.preventDefault();
@@ -142,11 +161,30 @@ el("catalog").addEventListener("submit", event => {
       return tr;
     }));
     catalogRecord = {schema:"stellar-testnet-catalog-v1", inspected_at_utc:new Date().toISOString(),
-      scope:"Metadata format and optional unpinned artifact byte integrity only; no ledger decoding or consensus verification.", rows, resets};
+      scope:"Metadata format and optional unpinned artifact byte integrity only; no ledger decoding or consensus verification.",
+      verification_provenance:verificationProvenance(), rows, resets};
     el("catalog-output").hidden = false;
     status("catalog", "Inspection complete. See each record for its byte-integrity result; independent pins and consensus were not checked.");
   });
 });
 el("catalog-download").addEventListener("click", () => {
   if (catalogRecord) saveJson(catalogRecord, "manifest-collection.json");
+});
+
+el("checkpoint").addEventListener("input", () => {
+  clear("checkpoint");
+  status("checkpoint", "Not checked — no checkpoint report inspected.");
+});
+el("checkpoint").addEventListener("submit", event => {
+  event.preventDefault();
+  run("checkpoint", async () => {
+    const report = await readCheckpointReport(el("checkpoint-file").files[0]);
+    el("checkpoint-details").replaceChildren(...report.rows.flatMap(([label, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = label; dd.textContent = value; return [dt, dd];
+    }));
+    el("checkpoint-limitation").textContent = report.limitation;
+    el("checkpoint-output").hidden = false;
+    status("checkpoint", report.status);
+  });
 });
