@@ -116,6 +116,19 @@ test("operation explorer pages through reset-qualified submitted operations offl
     assert.equal(await rows.count(),1);
     assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
     assert.match(await rows.first().locator("td").nth(8).textContent(), /Classic #9 · header protocol 12 · retired at 12/);
+    const operationLink = rows.first().locator("td").nth(4).getByRole("link");
+    assert.equal(await operationLink.getAttribute("href"),
+      "operation.html#reset=2025-08-14&ledger=2&hash=" + hash + "&position=0&operation=0");
+    await operationLink.click();
+    await page.waitForLoadState("load");
+    await page.locator("#operation-indexes").setInputFiles(files);
+    await page.getByRole("button",{name:"Load operation details"}).focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#operation-detail").waitFor({state:"visible"});
+    assert.match(await page.locator("#operation-observations").textContent(), /INFLATION/);
+    assert.equal(await page.locator("#operation-observations").getByRole("heading",{name:/Index observation/}).count(),1);
+    assert.equal(await page.locator("#operation-actions").getByRole("link",{name:/Containing transaction/}).getAttribute("href"),
+      "transaction.html#reset=2025-08-14&ledger=2&hash=" + hash);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
@@ -1353,9 +1366,11 @@ test("ledger details display both recorded header hashes and distinguish legacy 
     }
     await details.getByRole("button", {name:"Previous ledger 2"}).click();
     await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.waitForLoadState("load");
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     const dedicated = page.locator("#ledger-observations");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
@@ -1411,6 +1426,32 @@ test("ledger header XDR and decoded JSON are visible, wrapped, and source-specif
     assert.equal(await page.locator("#ledger-observations img").count(), 0);
     assert.match(await page.locator("#ledger-observations section").nth(1).textContent(), /Unavailable in this index/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, {width:375,height:800});
+});
+
+test("account detail displays recorded balance changes and reset isolation", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const hash = "ab".repeat(32), reset = "2025-06-18";
+  const row = {asset:{kind:"native"},entry_type:0,change:1,before:{balance:"9007199254740993"},
+    after:{balance:"9007199254740893"},scope:"fee_processing",transaction_index:0,
+    operation_index:null,upgrade_index:null,stream_index:0,change_index:1};
+  const file = (date,source,changes) => ({
+    name:source+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1",reset_date:date,source_uri:source,artifact_sha256:hash,
+      ledgers:[{sequence:2,transaction_hashes:[hash],account_addresses:[account],
+        ...(changes ? {account_balance_changes:changes} : {})}]}))});
+  const detail = {[account]:{count:1,rows:[row]}};
+  await withPage(async page => {
+    await open(page,"account.html#reset="+reset+"&account="+account);
+    await page.locator("#account-indexes").setInputFiles([
+      file(reset,"recorded",detail),file(reset,"legacy"),file("2025-08-14","other",detail)]);
+    await page.getByRole("button",{name:"Load account details"}).click();
+    await page.locator("#account-balance-detail").waitFor({state:"visible"});
+    const rows = page.locator("#account-balance-rows tr");
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/Fee processing.*XLM.*900719925\.4740993.*900719925\.4740893.*recorded/);
+    assert.match(await page.locator("#account-balance-status").textContent(),/1 ledger observation.*lack balance-change metadata/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
 

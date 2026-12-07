@@ -78,6 +78,19 @@
           <button id="next-account-configuration" type="button" disabled>Next configuration page</button>
         </div>
       </section>
+      <section id="account-balance-detail" class="result" hidden>
+        <h2 tabindex="-1">Recorded balance and trustline changes</h2>
+        <p class="hint">Classic account and trustline mutations, including fees and successful operation effects. Values are exact recorded amounts in asset units; missing prior images remain unknown. This is not a reconstructed balance history or live state. Up to 100 mutations per account per ledger observation are retained.</p>
+        <p id="account-balance-status" class="status" role="status" aria-live="polite"></p>
+        <div class="table-wrap"><table aria-label="Recorded balance and trustline changes">
+          <thead><tr><th scope="col">Ledger</th><th scope="col">Recorded position</th><th scope="col">Asset</th><th scope="col">Mutation</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th></tr></thead>
+          <tbody id="account-balance-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Balance and trustline change pages">
+          <button id="previous-account-balances" type="button" disabled>Previous changes page</button>
+          <button id="next-account-balances" type="button" disabled>Next changes page</button>
+        </div>
+      </section>
       <section id="account-market" class="result" aria-labelledby="account-market-heading" hidden>
         <h2 id="account-market-heading" tabindex="-1">Recorded offers, trades, and liquidity-pool participation</h2>
         <p class="hint">Only selected local index observations are displayed. An operation reference can identify an issuer or another referenced account, not necessarily the offer owner or trader. Seller claims identify the exact G address; they are not attributed to muxed IDs. Pool deposit and withdrawal quantities are submitted bounds or share amounts, not reconstructed settlement amounts. Offer-result claims are shown where available; path-payment trade claims are not projected here.</p>
