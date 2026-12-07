@@ -5,6 +5,7 @@ import {accountBalanceRecord, balanceChangeDetails} from "./account-balance-chan
 import {accountConfigurationRecord, configurationChangeSummary} from "./account-configuration-changes.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
+import {createAccountMarketView} from "./account-market-activity.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("account-detail-form"), input = el("account-indexes");
@@ -23,6 +24,7 @@ const balanceRows = el("account-balance-rows"), balancePrevious = el("previous-a
 const balanceNext = el("next-account-balances");
 let balances = null, balancePage = 0;
 prepareResultTables();
+const market = createAccountMarketView(el("account-market"));
 function renderConfiguration() {
   const start = configPage * pageSize, fragment = document.createDocumentFragment();
   for (const row of configRecord.rows.slice(start, start + pageSize)) {
@@ -65,6 +67,7 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
 
 
 function clear() {
+  market.clear();
   balances = null;
   balancePage = 0;
   balanceDetail.hidden = true;
@@ -176,6 +179,7 @@ function renderReference() {
     }
     record = accountRecord(indexes,reference.reset,reference.account);
     configRecord = accountConfigurationRecord(indexes,reference.reset,reference.account);
+    market.load(indexes,reference.reset,reference.account);
     renderPage();
     renderConfiguration();
     balances = accountBalanceRecord(indexes,reference.reset,reference.account);
