@@ -1,6 +1,7 @@
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -240,4 +241,45 @@ test("transaction fee observations retain exact amounts, zeros, and unknown valu
     invalid.ledgers[0].transaction_fees = values;
     assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
   }
+});
+
+test("original source object identifiers retain exact keys and reset scope", () => {
+  const prefix = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/";
+  const key = "FFFFFFFD--2-3.xdr.zst";
+  const partitioned = "FFFFFFFF--0-63/fffffffd--2-3.xdr.zstd";
+  const source = prefix + reset + "/" + key;
+  const second = prefix + reset + "/" + partitioned;
+  const rows = [[2,[]],[3,[tx]]];
+  const selected = [
+    batch(reset,source,rows),
+    batch(reset,second,rows),
+    batch(reset,prefix + other + "/" + key,rows),
+    batch(reset,prefix + reset + "/FFFFFFFC--3.xdr.zst",rows),
+    batch(reset,source + "?versionId=123",rows),
+    batch(reset,"https://example.invalid/" + key,rows),
+    batch(other,prefix + other + "/" + key,rows)
+  ];
+  for (const hash of [null,tx]) {
+    const record = relatedRecord(selected,reset,3,hash);
+    assert.deepEqual(record.observations.map(o => o.sourceObject),
+      [reset+"/"+key,reset+"/"+partitioned,null,null,null,null]);
+    assert.deepEqual(sourceObjectDetails(record.observations[0]),[
+      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key]
+    ]);
+    assert.match(sourceObjectDetails(record.observations[2])[1][1],/^Unavailable/);
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output,() => selected);
+  navigator.recordButton(reset,3,tx).click();
+  const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(values.includes(reset+"/"+key));
+  assert.ok(values.includes(reset+"/"+partitioned));
+  assert.ok(values.some(value => value.startsWith("Unavailable — source URI")));
+  assert.equal(relatedRecord(selected,other,3).observations[0].sourceObject,other+"/"+key);
+});
+
+test("standalone ledger detail uses the same source identifier display", () => {
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs",import.meta.url),"utf8");
+  assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
 });
