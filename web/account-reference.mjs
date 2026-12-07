@@ -74,3 +74,32 @@ export function accountCoverageMessage(coverage) {
   return (coverage.status === "unavailable" ? "History unavailable — " : "Partial history — ") +
     scope + gaps + missing + " Coverage outside the selection and complete reset history are not established.";
 }
+
+// Only uniquely matched transaction metadata establishes an account reference.
+// Keep separate archive observations and report absent/partial mapping coverage.
+export function accountTransactions(indexes, reset, account) {
+  accountDetailHref(reset,account);
+  const selected = indexesForReset(indexes,reset);
+  const field = "transaction_" + addressField(account);
+  const observations = [];
+  let missingTransactionMetadata = 0;
+  for (const index of selected) {
+    for (const ledger of index.ledgers) {
+      const map = ledger[field];
+      for (const [position, value] of ledger.transaction_hashes.entries()) {
+        const hash = value.toLowerCase();
+        if (!map || !Object.hasOwn(map,hash)) {
+          missingTransactionMetadata++;
+          continue;
+        }
+        if (map[hash].includes(account)) observations.push({
+          reset, sequence:ledger.sequence, position, hash,
+          source:index.source_uri, digest:index.artifact_sha256,
+          verification:"Not checked — index only"
+        });
+      }
+    }
+  }
+  observations.sort((a,b) => b.sequence - a.sequence || a.position - b.position);
+  return {observations,missingTransactionMetadata};
+}
