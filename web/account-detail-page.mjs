@@ -1,5 +1,6 @@
 import {accountDetailHref, parseAccountDetail, accountRecord} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {accountBalanceRecord, balanceChangeDetails} from "./account-balance-changes.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 
@@ -9,7 +10,11 @@ const reset = el("account-reset"), address = el("account-address"), title = el("
 const status = el("account-status"), detail = el("account-detail"), rows = el("account-rows");
 const previous = el("previous-account-ledgers"), next = el("next-account-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const balanceDetail = el("account-balance-detail"), balanceStatus = el("account-balance-status");
+const balanceRows = el("account-balance-rows"), balancePrevious = el("previous-account-balances");
+const balanceNext = el("next-account-balances");
 let indexes = null, record = null, page = 0, loading = false;
+let balances = null, balancePage = 0;
 prepareResultTables();
 
 function clear() {
@@ -20,6 +25,12 @@ function clear() {
   rows.replaceChildren();
   previous.disabled = next.disabled = true;
   status.textContent = "";
+  balances = null;
+  balancePage = 0;
+  balanceDetail.hidden = true;
+  balanceRows.replaceChildren();
+  balanceStatus.textContent = "";
+  balancePrevious.disabled = balanceNext.disabled = true;
 }
 
 function renderPage() {
@@ -55,6 +66,37 @@ function renderPage() {
   }
 }
 
+function renderBalancePage() {
+  const start = balancePage * pageSize;
+  const fragment = document.createDocumentFragment();
+  for (const observation of balances.rows.slice(start,start + pageSize)) {
+    const tr = document.createElement("tr"), ledger = document.createElement("td");
+    const link = document.createElement("a");
+    link.href = ledgerDetailHref(record.reset,observation.sequence);
+    link.textContent = String(observation.sequence);
+    ledger.append(link);
+    tr.append(ledger);
+    for (const value of balanceChangeDetails(observation)) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  balanceRows.replaceChildren(fragment);
+  balanceDetail.hidden = false;
+  balancePrevious.disabled = balancePage === 0;
+  balanceNext.disabled = start + pageSize >= balances.rows.length;
+  balanceStatus.textContent = balances.muxed
+    ? "Muxed addresses do not have independent balance or trustline entries. Use the underlying G account."
+    : balances.rows.length
+      ? "Changes " + (start + 1) + "–" + Math.min(start + pageSize,balances.rows.length) +
+        " of " + balances.rows.length + " preview rows (" + balances.count + " recorded mutations)."
+      : "No recorded balance or trustline changes in the selected indexes for this reset.";
+  if (balances.missing) balanceStatus.textContent += " " + balances.missing +
+    " ledger observation(s) lack balance-change metadata; regenerate those indexes from XDR.";
+}
+
 function renderReference() {
   clear();
   if (!location.hash) {
@@ -72,7 +114,9 @@ function renderReference() {
       return;
     }
     record = accountRecord(indexes,reference.reset,reference.account);
+    balances = accountBalanceRecord(indexes,reference.reset,reference.account);
     renderPage();
+    renderBalancePage();
   } catch (error) {
     reset.value = address.value = "";
     status.textContent = error.message;
@@ -97,6 +141,15 @@ for (const [button,direction] of [[previous,-1],[next,1]]) {
     page += direction;
     renderPage();
     heading.focus();
+  });
+}
+
+for (const [button,direction] of [[balancePrevious,-1],[balanceNext,1]]) {
+  button.addEventListener("click",() => {
+    if (!balances || button.disabled) return;
+    balancePage += direction;
+    renderBalancePage();
+    balanceDetail.querySelector("h2").focus();
   });
 }
 
