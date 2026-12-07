@@ -1,4 +1,4 @@
-import {strictManifest, validDate} from "./manifest.mjs";
+import {strictManifest, validDate, validCaptureTimestamp} from "./manifest.mjs";
 import {validateLedgerHeader} from "./ledger-header-display.mjs";
 import {validateHeaderFields} from "./ledger-header-fields.mjs";
 import {validateAccountLifecycle} from "./account-lifecycle.mjs";
@@ -79,6 +79,12 @@ function validFee(value) {
     BigInt(value) >= -(1n << 63n) && BigInt(value) < (1n << 63n);
 }
 
+function validSequenceNumber(value) {
+  if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]{0,18})$/.test(value)) return false;
+  const number = BigInt(value);
+  return number.toString() === value && number >= -(1n << 63n) && number < (1n << 63n);
+}
+
 export function validateIndex(index) {
   if (!index || index.schema !== "stellar-testnet-search-v1" ||
       !validDate(index.reset_date) || typeof index.artifact_sha256 !== "string" ||
@@ -89,6 +95,9 @@ export function validateIndex(index) {
   if (Object.hasOwn(index, "manifest_sha256") &&
       (typeof index.manifest_sha256 !== "string" || !hashPattern.test(index.manifest_sha256))) {
     throw new Error("Invalid manifest SHA-256 in search index.");
+  }
+  if (Object.hasOwn(index, "captured_at_utc") && !validCaptureTimestamp(index.captured_at_utc)) {
+    throw new Error("Invalid UTC capture timestamp in search index.");
   }
   let previous = null;
   for (const ledger of index.ledgers) {
@@ -141,6 +150,13 @@ export function validateIndex(index) {
         throw new Error("Invalid ledger header parameter in search index.");
       }
     }
+    // Optional counts retain compatibility with older and incomplete indexes.
+    for (const field of ["operation_count", "event_count"]) {
+      if (Object.hasOwn(ledger, field) &&
+          (!Number.isSafeInteger(ledger[field]) || ledger[field] < 0)) {
+        throw new Error("Invalid ledger activity count in search index.");
+      }
+    }
     for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
       if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||
@@ -178,6 +194,25 @@ export function validateIndex(index) {
     validateContractActivity(ledger, validAddress);
     validateContractEvents(ledger, validAddress);
     validateTransactionXdr(ledger);
+    if (Object.hasOwn(ledger, "transaction_sources")) {
+      const sources = ledger.transaction_sources;
+      if (!sources || typeof sources !== "object" || Array.isArray(sources)) {
+        throw new Error("Invalid transaction source metadata in search index.");
+      }
+      const counts = new Map();
+      for (const hash of ledger.transaction_hashes) {
+        const key = hash.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [hash, metadata] of Object.entries(sources)) {
+        if (counts.get(hash) !== 1 || hash !== hash.toLowerCase() || !metadata ||
+            typeof metadata.source_account !== "string" ||
+            !/^[GM]/.test(metadata.source_account) || !validAddress(metadata.source_account) ||
+            !validSequenceNumber(metadata.sequence_number)) {
+          throw new Error("Invalid transaction source metadata in search index.");
+        }
+      }
+    }
     validateTransactionEnvelopes(ledger, validAddress);
     validateTransactionConditions(ledger);
     validateTransactionSignatures(ledger);

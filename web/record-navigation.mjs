@@ -1,4 +1,5 @@
 import {transactionDetails} from "./transaction-details.mjs";
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {validDate} from "./manifest.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
@@ -53,6 +54,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       transactionCloseTime: ledger.close_time,
       sorobanResources: ledger.soroban_resources ?? null,
+      operationCount: ledger.operation_count ?? null,
+      eventCount: ledger.event_count ?? null,
       ledgerHeader: ledger.ledger_header ?? null,
       successfulTransactionCount: ledger.successful_transaction_count ?? null,
       failedTransactionCount: ledger.failed_transaction_count ?? null,
@@ -61,12 +64,15 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       recordVerification: index.record_verification ?? null,
       manifestDigest: index.manifest_sha256 ?? null,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
+      capturedAt: index.captured_at_utc ?? null,
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
       transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
         ? ledger.transaction_xdr?.[transaction] ?? null : null,
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
+      ...(transaction === null ? {} : {transactionSource: position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_sources?.[transaction] ?? null : null}),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
       transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -106,7 +112,8 @@ export function sourceObjectDetails(observation) {
   return [
     ["Source", observation.source],
     ["Original source object (reset-qualified key)", observation.sourceObject ??
-      "Unavailable — source URI does not identify an exact matching Galexie object"]
+      "Unavailable — source URI does not identify an exact matching Galexie object"],
+    ["Original collection timestamp (UTC)", observation.capturedAt ?? "Unavailable in this index"]
   ];
 }
 
@@ -133,6 +140,22 @@ export function ledgerTransactionOutcomeDetails(observation) {
   return [
     ["Successful transaction count", observation.successfulTransactionCount ?? unavailable],
     ["Failed transaction count", observation.failedTransactionCount ?? unavailable]
+  ];
+}
+
+export function ledgerActivityDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR if available";
+  return [
+    ["Operation count", observation.operationCount ?? unavailable],
+    ["Recorded event count (excluding diagnostics)", observation.eventCount ?? unavailable]
+  ];
+}
+
+export function transactionSourceDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Source account", observation.transactionSource?.source_account ?? unavailable],
+    ["Sequence number", observation.transactionSource?.sequence_number ?? unavailable]
   ];
 }
 
@@ -234,8 +257,9 @@ export function createRecordNavigator(output, getIndexes) {
         ...recordVerificationDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
-        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [
+        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerActivityDetails(observation), ...ledgerCommitmentDetails(observation)] : [
           ...transactionDetails(observation, record.hash),
+          ...transactionSourceDetails(observation),
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
@@ -252,6 +276,7 @@ export function createRecordNavigator(output, getIndexes) {
           element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
       }
       group.append(details);
+      appendCompressedArtifactCheck(group, observation.digest);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         appendLedgerHeader(group, observation.ledgerHeader);

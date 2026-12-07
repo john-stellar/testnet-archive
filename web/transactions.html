@@ -43,11 +43,11 @@
     </form>
     <section class="intro">
       <h1>Transactions</h1>
-      <p>Find an exact transaction hash across reset-qualified archive indexes. A hosted search index is not yet available; the local index search below works offline.</p>
+      <p>Browse historical transactions newest ledger first, or find an exact transaction hash across reset-qualified archive indexes. A hosted search index is not yet available; this listing works offline.</p>
     </section>
     <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
     <section class="panel">
-      <form id="search">
+      <form id="search" data-transaction-listing>
         <fieldset>
           <label for="indexes">Search index JSON files</label>
           <input id="indexes" type="file" accept=".json,application/json" multiple required>
@@ -56,17 +56,22 @@
           <input id="search-reset" type="date" min="0001-01-01" max="9999-12-31">
           <p class="hint">Choose one reset to isolate its history. Leave blank to search all loaded resets separately.</p>
           <label for="query">Transaction hash</label>
-          <input id="query" type="text" autocomplete="off" spellcheck="false" pattern="[A-Fa-f0-9]{64}" required>
-          <button class="primary" type="submit">Search</button>
+          <input id="query" type="text" autocomplete="off" spellcheck="false" pattern="[A-Fa-f0-9]{64}">
+          <p class="hint">Leave the hash blank to browse all transactions. Each page shows up to 50 transaction observations; overlapping sources remain separate.</p>
+          <button class="primary" type="submit">Search or browse transactions</button>
         </fieldset>
       </form>
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <section id="search-output" class="result" hidden>
-        <h2>Matching ledger records</h2>
+        <h2>Transaction observations</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching hash</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
+          <thead><tr><th>Reset date</th><th>Ledger</th><th>Transaction hash</th><th>Ledger transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
           <tbody id="search-rows"></tbody>
         </table></div>
+        <div id="transaction-pagination" class="record-actions" role="group" aria-label="Transaction pages" hidden>
+          <button id="previous-transactions" type="button" disabled>Previous page</button>
+          <button id="next-transactions" type="button" disabled>Next page</button>
+        </div>
       </section>
     </section>
   </main>

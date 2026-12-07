@@ -1,7 +1,8 @@
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -75,6 +76,7 @@ function render() {
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ...recordVerificationDetails(observation),
       ["Transaction count", observation.hashes.length],
+      ...ledgerActivityDetails(observation),
       ...ledgerTransactionOutcomeDetails(observation),
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
@@ -82,6 +84,7 @@ function render() {
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata);
+    appendCompressedArtifactCheck(section, observation.digest);
     appendLedgerHeader(section, observation.ledgerHeader);
     section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {

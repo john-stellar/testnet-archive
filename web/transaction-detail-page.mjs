@@ -1,8 +1,9 @@
 import {transactionDetails} from "./transaction-details.mjs";
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, archiveDigestDetails} from "./record-navigation.mjs";
+import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 
 const title = document.getElementById("transaction-title");
@@ -59,10 +60,12 @@ function render() {
     for (const [label, value] of [
       ["Transaction hash", hash], ["Reset date", reset], ["Ledger sequence", sequence],
       ...transactionDetails(observation, hash),
-      ["Source", observation.source], ...archiveDigestDetails(observation),
+      ...transactionSourceDetails(observation),
+      ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     section.append(metadata);
+    appendCompressedArtifactCheck(section, observation.digest);
     observations.append(section);
   }
   detail.hidden = false;
