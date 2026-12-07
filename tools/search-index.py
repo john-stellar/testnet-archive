@@ -10,7 +10,8 @@ from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
 
-from ledger_order import transaction_fee_rows
+from ledger_order import transaction_fee_rows, ordered_transactions
+from event_order import ordered_events
 from contract_activity import indexed_contract_activity
 from account_activity import indexed_account_activity
 from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
@@ -129,6 +130,25 @@ def decoded_header_value(value):
     return {key: decoded_header_value(item) for key, item in vars(value).items()}
 
 
+def ledger_activity_counts(record, arm):
+    """Report counts only for streams that can be interpreted from this record."""
+    try:
+        transactions = ordered_transactions(record)
+    except ValueError:
+        # Search indexes also accept historical records with incomplete
+        # envelope/result pairs. Do not turn missing submitted operations
+        # into a misleading zero, or discard independently available events.
+        try:
+            return {"event_count": sum(len(ordered_events(tx.tx_apply_processing)[0])
+                                       for tx in arm.tx_processing)}
+        except ValueError:
+            return {}
+    return {
+        "operation_count": sum(len(tx.operations) for tx in transactions),
+        "event_count": sum(len(tx.events) for tx in transactions),
+    }
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -180,6 +200,7 @@ def ledger_entry(record):
             }
         ),
         **addresses,
+        **ledger_activity_counts(record, arm),
         **account_activity,
         **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
         **({"transaction_contract_events": events} if events else {}),

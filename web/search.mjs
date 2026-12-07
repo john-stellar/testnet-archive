@@ -141,6 +141,13 @@ export function validateIndex(index) {
         throw new Error("Invalid ledger header parameter in search index.");
       }
     }
+    // Optional counts retain compatibility with older and incomplete indexes.
+    for (const field of ["operation_count", "event_count"]) {
+      if (Object.hasOwn(ledger, field) &&
+          (!Number.isSafeInteger(ledger[field]) || ledger[field] < 0)) {
+        throw new Error("Invalid ledger activity count in search index.");
+      }
+    }
     for (const [prefix, field] of Object.entries(addressFields)) {
       const addresses = ledger[field];
       if (Object.hasOwn(ledger, field) && (!Array.isArray(addresses) ||

@@ -1,7 +1,7 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -74,6 +74,7 @@ function render() {
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ["Transaction count", observation.hashes.length],
+      ...ledgerActivityDetails(observation),
       ...ledgerTransactionOutcomeDetails(observation),
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]

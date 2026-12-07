@@ -401,13 +401,13 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
   }, {width:375,height:800});
 });
 
-test("ledger details display complete header commitments and identify legacy omissions", async () => {
+test("ledger details display header commitments and activity counts and identify legacy omissions", async () => {
   const set = "12".repeat(32), result = "34".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
     ledgers:[{sequence:2, transaction_hashes:["ab".repeat(32), "cd".repeat(32), "ef".repeat(32)],
       tx_set_hash:set, tx_set_result_hash:result, successful_transaction_count:2, failed_transaction_count:1,
-      base_fee:100, base_reserve:5000000, max_tx_set_size:0}]};
+      base_fee:100, base_reserve:5000000, max_tx_set_size:0, operation_count:3, event_count:0}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[]}]};
   const fixture = (name, data) => ({name, mimeType:"application/json",
@@ -432,6 +432,10 @@ test("ledger details display complete header commitments and identify legacy omi
         text.includes("Base fee (stroops)Unavailable in this index") &&
         text.includes("Base reserve (stroops)Unavailable in this index") &&
         text.includes("Maximum transaction-set size (header limit)Unavailable in this index")));
+      assert.ok(observations.some(text => text.includes("Operation count3") &&
+        text.includes("Recorded event count (excluding diagnostics)0")));
+      assert.ok(observations.some(text => text.includes("Operation countUnavailable in this index") &&
+        text.includes("Recorded event count (excluding diagnostics)Unavailable in this index")));
       assert.ok(observations.some(text => text.includes("Successful transaction count2") &&
         text.includes("Failed transaction count1")));
       assert.ok(observations.some(text => text.includes("Successful transaction countUnavailable in this index") &&
@@ -1365,8 +1369,11 @@ test("ledger details display both recorded header hashes and distinguish legacy 
       assert.equal(await details.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
     }
     await details.getByRole("button", {name:"Previous ledger 2"}).click();
-    await details.getByRole("link", {name:"Open ledger detail page"}).click();
-    await page.waitForLoadState("load");
+    await Promise.all([
+      page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=2"),
+      details.getByRole("link", {name:"Open ledger detail page"}).click()
+    ]);
+    await page.getByText("Select local search indexes to load this ledger.", {exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
     await page.getByRole("button", {name:"Load ledger details"}).focus();
