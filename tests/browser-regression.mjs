@@ -1177,7 +1177,10 @@ test("asset detail pages distinguish native and issued XLM, resets, and related 
     await page.locator("#asset-detail").waitFor({state:"visible"});
     assert.equal(await page.locator("#asset-fields").getByRole("link",{name:contract}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+contract);
-    await open(page,"asset.html"+issued+"&code=XLM");
+    // Fragment-only navigation has no HTTP response.
+    const malformed = issued+"&code=XLM";
+    await page.goto(new URL("asset.html"+malformed,base).href);
+    assert.equal(new URL(page.url()).hash,malformed);
     await page.waitForFunction(() => document.querySelector("#asset-status").textContent.includes("Invalid asset detail reference"));
     assert.equal(await page.locator("#asset-detail").isHidden(),true);
     assert.match(await page.locator("#asset-status").textContent(),/Invalid asset detail reference/);
