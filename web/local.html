@@ -87,6 +87,8 @@
           <h3 id="verify-heading"></h3>
           <dl id="details"></dl>
           <button id="verify-download" type="button">Download verification report</button>
+          <button id="evidence-download" type="button">Download byte-verification evidence ZIP</button>
+          <p class="hint">The ZIP contains the exact selected export, manifest, and report. This is a local byte-integrity package, not the Python CLI's decoded-sequence evidence package. Retain independent hashes separately.</p>
           <p class="hint">Consensus authenticity and decoded ledger coverage: not verified.</p>
         </section>
       </section>
@@ -106,6 +108,21 @@
         <h3>Individual manifests</h3>
         <div class="table-wrap"><table><thead><tr><th>Manifest</th><th>Reset</th><th>Recorded range</th><th>Metadata result</th><th>Artifact byte integrity</th><th>Independent pins</th><th>Consensus authenticity</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
         <button id="catalog-download" type="button">Download collection report</button>
+      </section>
+    </section>
+    <section class="panel">
+      <div class="panel-title"><span class="step">04</span><div><h2>Inspect checkpoint verification</h2><p>Display an existing checkpoint verifier or ingestion report.</p></div></div>
+      <form id="checkpoint"><fieldset>
+        <label for="checkpoint-file">Checkpoint verification JSON report</label>
+        <input id="checkpoint-file" type="file" accept=".json,application/json" required>
+        <p class="hint">Use output from tools/verify_checkpoint.py or tools/ledger_ingestion.py (up to 256 KiB). No report is checked automatically.</p>
+        <button class="primary" type="submit">Inspect checkpoint report</button>
+      </fieldset></form>
+      <p id="checkpoint-status" class="status" role="status" aria-live="polite">Not checked — no checkpoint report selected.</p>
+      <section id="checkpoint-output" class="result" hidden>
+        <h3>Checkpoint report details</h3>
+        <dl id="checkpoint-details"></dl>
+        <p id="checkpoint-limitation" class="hint"></p>
       </section>
     </section>
   </main>
