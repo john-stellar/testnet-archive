@@ -1095,12 +1095,12 @@ test("contract activity displays recorded event topics and data without live req
     await page.locator("#contract-output").waitFor({state:"visible"});
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
-    assert.equal(await rows.first().locator("td").nth(10).textContent(),"—");
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
-    assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.first().locator("td").nth(11).textContent(),/No recorded matching lifecycle changes/);
-    assert.match(await rows.last().locator("td").nth(11).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
+    assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
+    assert.match(await rows.first().locator("td").nth(12).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(12).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
     assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
     const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
     await downloadButton.focus();
