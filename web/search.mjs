@@ -1,4 +1,4 @@
-import {strictManifest, validDate} from "./manifest.mjs";
+import {strictManifest, validDate, validCaptureTimestamp} from "./manifest.mjs";
 import {validateLedgerHeader} from "./ledger-header-display.mjs";
 import {validateHeaderFields} from "./ledger-header-fields.mjs";
 import {validateAccountLifecycle} from "./account-lifecycle.mjs";
@@ -95,6 +95,9 @@ export function validateIndex(index) {
   if (Object.hasOwn(index, "manifest_sha256") &&
       (typeof index.manifest_sha256 !== "string" || !hashPattern.test(index.manifest_sha256))) {
     throw new Error("Invalid manifest SHA-256 in search index.");
+  }
+  if (Object.hasOwn(index, "captured_at_utc") && !validCaptureTimestamp(index.captured_at_utc)) {
+    throw new Error("Invalid UTC capture timestamp in search index.");
   }
   let previous = null;
   for (const ledger of index.ledgers) {
