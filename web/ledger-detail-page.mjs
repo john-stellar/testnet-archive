@@ -1,7 +1,7 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -70,7 +70,7 @@ function render() {
       ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
       ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
       ...ledgerSorobanDetails(observation),
-      ...sourceObjectDetails(observation), ["Recorded artifact SHA-256", observation.digest],
+      ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ["Transaction count", observation.hashes.length],
       ...ledgerTransactionOutcomeDetails(observation),
       ...ledgerCommitmentDetails(observation),
