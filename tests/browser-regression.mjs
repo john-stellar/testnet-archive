@@ -1040,10 +1040,14 @@ test("account detail references are reset-qualified, shareable, and offline", as
     assert.equal(await rows.count(),50);
     assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
     assert.match(await page.locator("#account-status").textContent(),/of 52.*lack account address metadata/);
+    assert.match(await page.locator("#account-coverage").textContent(),/^Partial history/);
+    assert.match(await page.locator("#account-coverage").textContent(),/complete reset history are not established/);
+    assert.match(await page.locator("main").textContent(),/Historical account state unavailable/);
     await page.getByRole("button",{name:"Next page"}).click();
     assert.equal(await rows.count(),2);
     await page.locator("#account-reset").fill(other);
     assert.equal(await page.locator("#account-detail").isHidden(),true);
+    assert.match(await page.locator("#account-coverage").textContent(),/^History unavailable/);
     await submit.focus();
     await page.keyboard.press("Enter");
     await page.locator("#account-detail").waitFor({state:"visible"});

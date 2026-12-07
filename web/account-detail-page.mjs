@@ -1,4 +1,4 @@
-import {accountDetailHref, parseAccountDetail, accountRecord} from "./account-reference.mjs";
+import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
@@ -9,6 +9,7 @@ const reset = el("account-reset"), address = el("account-address"), title = el("
 const status = el("account-status"), detail = el("account-detail"), rows = el("account-rows");
 const previous = el("previous-account-ledgers"), next = el("next-account-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const coverage = el("account-coverage");
 let indexes = null, record = null, page = 0, loading = false;
 prepareResultTables();
 
@@ -20,6 +21,7 @@ function clear() {
   rows.replaceChildren();
   previous.disabled = next.disabled = true;
   status.textContent = "";
+  coverage.textContent = "History unavailable — select local indexes for the requested reset.";
 }
 
 function renderPage() {
@@ -41,6 +43,7 @@ function renderPage() {
   }
   rows.replaceChildren(fragment);
   detail.hidden = !record.observations.length;
+  coverage.textContent = accountCoverageMessage(record.coverage);
   previous.disabled = page === 0;
   next.disabled = start + pageSize >= record.observations.length;
   status.textContent = !record.indexCount
@@ -48,7 +51,9 @@ function renderPage() {
     : record.observations.length
       ? "Observations " + (start + 1) + "–" + Math.min(start + pageSize,record.observations.length) +
         " of " + record.observations.length + " in " + record.indexCount + " selected index(es) for this reset."
-      : "No account references found in the selected indexes for this reset. Other archived batches may contain this account.";
+      : record.coverage.searchableLedgers
+        ? "No account references found in searchable selected ledgers for this reset. Other archived batches may contain this account."
+        : "Account references unavailable in the selected indexes for this reset.";
   if (record.missingAddressMetadata) {
     status.textContent += " " + record.missingAddressMetadata +
       " ledger observation(s) lack account address metadata; regenerate those indexes from XDR.";
