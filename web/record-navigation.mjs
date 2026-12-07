@@ -1,6 +1,16 @@
 import {validDate} from "./manifest.mjs";
 import {formatCloseTime} from "./search.mjs";
+import {originalSourceObject} from "./downloads.mjs";
+import {downloadTransactionRecord} from "./transaction-download.mjs";
+import {transactionXdrDetails} from "./transaction-xdr.mjs";
+import {transactionChangeDetails} from "./transaction-changes.mjs";
+import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
+import {transactionConditionDetails} from "./transaction-conditions.mjs";
+import {transactionSignatureDetails} from "./transaction-signatures.mjs";
+import {transactionResultDetails} from "./transaction-results.mjs";
+import {transactionOperationDetails} from "./transaction-operations.mjs";
 
 const MAX_LEDGER = 4294967295;
 const HASH = /^[0-9a-f]{64}$/i;
@@ -25,10 +35,39 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     const ledger = index.ledgers[sequence - first];
     if (!ledger || ledger.sequence !== sequence) continue;
     const hashes = ledger.transaction_hashes.map(value => value.toLowerCase());
-    if (transaction !== null && !hashes.includes(transaction)) continue;
+    const position = transaction === null ? -1 : hashes.indexOf(transaction);
+    if (transaction !== null && position < 0) continue;
+    // A repeated hash cannot identify a unique processing result.
+    const fees = position >= 0 && position === hashes.lastIndexOf(transaction)
+      ? ledger.transaction_fees?.[position] : null;
+    const version = ledger.protocol_version;
     observations.push({
+      protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
+        ? version : null,
+      sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
-      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {})
+      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
+      sourceObject: originalSourceObject(index.source_uri,reset,first,last),
+      transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_state_changes?.[transaction] ?? null,
+      transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_xdr?.[transaction] ?? null : null,
+      transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
+      feeBid: fees?.fee_bid_stroops ?? null,
+      feeCharged: fees?.fee_charged_stroops ?? null,
+      transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_signatures?.[transaction] ?? null : null,
+      transactionOperations: position < 0 || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_operations?.[transaction] ?? null,
+      transactionResult: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
+        ledger.transaction_results?.[transaction] ?? null,
+      transactionConditions: transaction === null ? null :
+        ledger.transaction_memo_preconditions?.[transaction] ?? null,
+      txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
+      txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
+      baseFee: ledger.base_fee ?? null,
+      baseReserve: ledger.base_reserve ?? null,
+      maxTxSetSize: ledger.max_tx_set_size ?? null
     });
   }
   return {
@@ -36,6 +75,36 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     previous: observations.length && previous ? sequence - 1 : null,
     next: observations.length && next ? sequence + 1 : null
   };
+}
+
+// A missing neighbor is a statement about selected indexes, not the archive.
+export function missingAdjacentLedgerMessage(sequence, direction) {
+  const previous = direction === "previous";
+  const label = previous ? "Previous ledger" : "Next ledger";
+  if ((previous && sequence === 2) || (!previous && sequence === MAX_LEDGER)) {
+    return label + ": outside the supported ledger sequence range.";
+  }
+  return label + " " + (sequence + (previous ? -1 : 1)) +
+    ": missing from the selected indexes for this reset.";
+}
+
+export function sourceObjectDetails(observation) {
+  return [
+    ["Source", observation.source],
+    ["Original source object (reset-qualified key)", observation.sourceObject ??
+      "Unavailable — source URI does not identify an exact matching Galexie object"]
+  ];
+}
+
+export function ledgerCommitmentDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Transaction-set hash", observation.txSetHash ?? unavailable],
+    ["Transaction-result set hash", observation.txSetResultHash ?? unavailable],
+    ["Base fee (stroops)", observation.baseFee ?? unavailable],
+    ["Base reserve (stroops)", observation.baseReserve ?? unavailable],
+    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable]
+  ];
 }
 
 // Navigation stays in the current page so selected files do not need to be
@@ -86,13 +155,17 @@ export function createRecordNavigator(output, getIndexes) {
       resultsHeading.focus();
     }));
     if (record.observations.length) {
-      if (record.hash !== null) actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
-      else {
+      if (record.hash !== null) {
+        actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+        actions.append(button("Download transaction record (JSON)", () => downloadTransactionRecord(doc, record)));
+      } else {
         const detail = element("a", "Open ledger detail page");
         detail.href = ledgerDetailHref(reset, sequence);
         actions.append(detail);
         if (record.previous !== null) actions.append(recordButton(reset, record.previous, null, "Previous ledger " + record.previous));
+        else actions.append(element("span", missingAdjacentLedgerMessage(sequence, "previous")));
         if (record.next !== null) actions.append(recordButton(reset, record.next, null, "Next ledger " + record.next));
+        else actions.append(element("span", missingAdjacentLedgerMessage(sequence, "next")));
       }
     }
     panel.replaceChildren(heading, notice, actions);
@@ -106,11 +179,28 @@ export function createRecordNavigator(output, getIndexes) {
       const details = doc.createElement("dl");
       for (const [label, value] of [
         ["Ledger close time (UTC)", formatCloseTime(observation.closeTime)],
-        ["Source", observation.source],
+        ...sourceObjectDetails(observation),
         ["Recorded artifact SHA-256", observation.digest],
-        ["Transaction count", observation.hashes.length]
+        ["Transaction count", observation.hashes.length],
+        ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
+        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
+          ...transactionEnvelopeDetails(observation.transactionEnvelope),
+          ...transactionXdrDetails(observation.transactionXdr),
+          ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
+          ["Actual fee charged (stroops)", observation.feeCharged ?? "Unavailable in this index"],
+          ...transactionResultDetails(observation.transactionResult),
+          ...transactionConditionDetails(observation.transactionConditions),
+          ...transactionOperationDetails(observation.transactionOperations),
+          ...transactionChangeDetails(observation.transactionChanges),
+          ...transactionSignatureDetails(observation.transactionSignatures)
+        ])
       ]) details.append(element("dt", label), element("dd", value));
+      if (record.hash === null) {
+        details.append(element("dt", "Protocol version"),
+          element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+      }
       group.append(details);
+      if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {

@@ -235,7 +235,7 @@ test("browser presents verification scope in catalog and search tables", () => {
 });
 
 test("all public pages share accessible archive navigation and a responsive shell", () => {
-  const routes = ["index.html","ledgers.html","transactions.html","accounts.html","assets.html","contracts.html","resets.html","coverage.html","downloads.html","search.html","local.html"];
+  const routes = ["index.html","ledgers.html","transactions.html","operations.html","accounts.html","assets.html","contracts.html","resets.html","coverage.html","downloads.html","search.html","local.html"];
   const styles = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
   let sharedNav;
   for (const route of routes) {

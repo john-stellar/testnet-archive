@@ -3,6 +3,17 @@ import {addressField, formatCloseTime, parseQuery, readIndex, searchIndexes, ind
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
+import {contractDetailHref} from "./contract-reference.mjs";
+import {accountDetailHref} from "./account-reference.mjs";
+
+function matchAddress(match) {
+  if (!match.address) return "—";
+  const link = document.createElement("a");
+  link.href = match.address.startsWith("C") ? contractDetailHref(match.reset,match.address) :
+    accountDetailHref(match.reset,match.address);
+  link.textContent = match.address;
+  return link;
+}
 
 const form = document.getElementById("search");
 const input = document.getElementById("indexes");
@@ -53,7 +64,7 @@ function renderMatches(matches) {
     for (const value of [match.reset,
       navigator.recordButton(match.reset, match.sequence, null, String(match.sequence)),
       ...(browse ? [formatCloseTime(match.closeTime)] : []),
-      match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : (match.address || "—"),
+      match.hash ? navigator.recordButton(match.reset, match.sequence, match.hash, match.hash) : matchAddress(match),
       match.transactions, match.source, match.digest, match.verification]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
