@@ -1461,3 +1461,44 @@ test("account detail displays recorded balance changes and reset isolation", asy
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
+
+test("transactions browse and filter paginated local observations by hash and reset", async () => {
+  const hash = "ab".repeat(32), other = "cd".repeat(32);
+  const fixture = (reset, hashes) => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ef".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:[{sequence:2, transaction_hashes:hashes}]}))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    const input = page.locator("#indexes");
+    const submit = page.locator("#search button[type=submit]");
+    const rows = page.locator("#search-rows tr");
+    const next = page.getByRole("button", {name:"Next page"});
+    const previous = page.getByRole("button", {name:"Previous page"});
+    await input.setInputFiles([fixture("2025-06-18", [hash]),
+      fixture("2025-12-18", [...Array(50).fill(other), hash])]);
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 50);
+    assert.match(await rows.first().textContent(), /2025-12-18/);
+    await next.click();
+    assert.equal(await rows.count(), 2);
+    assert.equal(await next.isDisabled(), true);
+    await previous.click();
+    assert.equal(await rows.count(), 50);
+    await page.locator("#query").fill(hash.toUpperCase());
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 2);
+    await page.locator("#search-reset").fill("2025-06-18");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    await rows.first().getByRole("button", {name:hash + " in reset 2025-06-18, ledger 2"}).click();
+    assert.match(await page.locator("#related-record-heading").textContent(), /2025-06-18/);
+    await page.locator("#query").fill(other);
+    await submit.click();
+    await page.waitForFunction(() => document.querySelector("#search-status").textContent.includes("No transaction observations"));
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+  }, {width:375,height:800});
+});
