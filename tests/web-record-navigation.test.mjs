@@ -275,7 +275,7 @@ test("original source object identifiers retain exact keys and reset scope", () 
   const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
   assert.ok(values.includes(reset+"/"+key));
   assert.ok(values.includes(reset+"/"+partitioned));
-  assert.ok(values.some(value => value.startsWith("Unavailable — source URI")));
+  assert.ok(values.some(value => typeof value === "string" && value.startsWith("Unavailable — source URI")));
   assert.equal(relatedRecord(selected,other,3).observations[0].sourceObject,other+"/"+key);
 });
 
