@@ -14,6 +14,7 @@ import {validateTransactionOperations} from "./transaction-operations.mjs";
 import {validateOperationResults} from "./operation-results.mjs";
 import {validateInvocationResults} from "./invocation-results.mjs";
 import {validateOperationOffers} from "./operation-offers.mjs";
+import {validateOperationTransfers} from "./operation-transfers.mjs";
 import {validateOperationTrustlines} from "./operation-trustlines.mjs";
 import {validateOperationClaimableBalances} from "./operation-claimable-balances.mjs";
 
@@ -135,6 +136,7 @@ export function validateIndex(index) {
     validateTransactionOperations(ledger, validAddress);
     validateContractAuthorization(ledger, validAddress);
     validateOperationOffers(ledger, validAddress);
+    validateOperationTransfers(ledger, validAddress);
     validateOperationResults(ledger);
     validateInvocationResults(ledger);
     validateOperationTrustlines(ledger, validAddress);
