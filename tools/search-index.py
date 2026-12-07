@@ -26,6 +26,7 @@ from operation_trustlines import indexed_operation_trustlines
 from operation_claimable_balances import indexed_operation_claimable_balances
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
+from account_balance_changes import indexed_account_balance_changes
 from account_configuration_changes import indexed_account_configuration_changes
 from account_lifecycle import indexed_account_lifecycle
 from transaction_conditions import indexed_transaction_conditions
@@ -188,6 +189,7 @@ def ledger_entry(record):
         **indexed_contract_storage(record, arm),
         **indexed_contract_lifecycle(record, arm),
         **indexed_transaction_changes(record, arm),
+        **indexed_account_balance_changes(record, arm),
         **indexed_account_configuration_changes(record, arm),
         **indexed_account_lifecycle(record, arm),
         **indexed_transaction_conditions(record, arm),
@@ -209,7 +211,7 @@ def ledger_entry(record):
 
 
 def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
-    metadata = backref.verify(artifact, manifest)
+    metadata, manifest_digest = backref.verify_with_manifest_digest(artifact, manifest)
     bounds = metadata["ledger_range"]
     ledgers = []
     verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes,
@@ -219,6 +221,7 @@ def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
         "reset_date": metadata["reset_date"],
         "captured_at_utc": metadata["captured_at_utc"],
         "artifact_sha256": metadata["artifact_sha256"],
+        "manifest_sha256": manifest_digest,
         "source_uri": metadata["source_uri"],
         "ledgers": ledgers,
     }

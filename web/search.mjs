@@ -7,6 +7,7 @@ import {validateContractActivity} from "./contract-activity.mjs";
 import {validateContractAuthorization} from "./contract-authorization.mjs";
 import {validateTransactionXdr} from "./transaction-xdr.mjs";
 import {validateTransactionChanges} from "./transaction-changes.mjs";
+import {validateAccountBalanceChanges} from "./account-balance-changes.mjs";
 import {validateAccountConfigurationChanges} from "./account-configuration-changes.mjs";
 import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
@@ -84,6 +85,10 @@ export function validateIndex(index) {
       !hashPattern.test(index.artifact_sha256) || typeof index.source_uri !== "string" ||
       !index.source_uri.trim() || !Array.isArray(index.ledgers) || !index.ledgers.length) {
     throw new Error("Invalid search index metadata.");
+  }
+  if (Object.hasOwn(index, "manifest_sha256") &&
+      (typeof index.manifest_sha256 !== "string" || !hashPattern.test(index.manifest_sha256))) {
+    throw new Error("Invalid manifest SHA-256 in search index.");
   }
   let previous = null;
   for (const ledger of index.ledgers) {
@@ -186,6 +191,7 @@ export function validateIndex(index) {
     validateOperationTrustlines(ledger, validAddress);
     validateOperationClaimableBalances(ledger, validAddress);
     validateTransactionChanges(ledger);
+    validateAccountBalanceChanges(ledger, validAddress);
     validateAccountConfigurationChanges(ledger, validAddress);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
