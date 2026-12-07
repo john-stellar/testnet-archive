@@ -68,6 +68,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
         ? ledger.transaction_xdr?.[transaction] ?? null : null,
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
+      ...(transaction === null ? {} : {transactionSource: position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_sources?.[transaction] ?? null : null}),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
       transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -131,6 +133,14 @@ export function ledgerActivityDetails(observation) {
   return [
     ["Operation count", observation.operationCount ?? unavailable],
     ["Recorded event count (excluding diagnostics)", observation.eventCount ?? unavailable]
+  ];
+}
+
+export function transactionSourceDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Source account", observation.transactionSource?.source_account ?? unavailable],
+    ["Sequence number", observation.transactionSource?.sequence_number ?? unavailable]
   ];
 }
 
@@ -233,6 +243,7 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerActivityDetails(observation), ...ledgerCommitmentDetails(observation)] : [
           ...transactionDetails(observation, record.hash),
+          ...transactionSourceDetails(observation),
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],

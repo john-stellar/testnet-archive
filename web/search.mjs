@@ -79,6 +79,12 @@ function validFee(value) {
     BigInt(value) >= -(1n << 63n) && BigInt(value) < (1n << 63n);
 }
 
+function validSequenceNumber(value) {
+  if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]{0,18})$/.test(value)) return false;
+  const number = BigInt(value);
+  return number.toString() === value && number >= -(1n << 63n) && number < (1n << 63n);
+}
+
 export function validateIndex(index) {
   if (!index || index.schema !== "stellar-testnet-search-v1" ||
       !validDate(index.reset_date) || typeof index.artifact_sha256 !== "string" ||
@@ -185,6 +191,25 @@ export function validateIndex(index) {
     validateContractActivity(ledger, validAddress);
     validateContractEvents(ledger, validAddress);
     validateTransactionXdr(ledger);
+    if (Object.hasOwn(ledger, "transaction_sources")) {
+      const sources = ledger.transaction_sources;
+      if (!sources || typeof sources !== "object" || Array.isArray(sources)) {
+        throw new Error("Invalid transaction source metadata in search index.");
+      }
+      const counts = new Map();
+      for (const hash of ledger.transaction_hashes) {
+        const key = hash.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [hash, metadata] of Object.entries(sources)) {
+        if (counts.get(hash) !== 1 || hash !== hash.toLowerCase() || !metadata ||
+            typeof metadata.source_account !== "string" ||
+            !/^[GM]/.test(metadata.source_account) || !validAddress(metadata.source_account) ||
+            !validSequenceNumber(metadata.sequence_number)) {
+          throw new Error("Invalid transaction source metadata in search index.");
+        }
+      }
+    }
     validateTransactionEnvelopes(ledger, validAddress);
     validateTransactionConditions(ledger);
     validateTransactionSignatures(ledger);

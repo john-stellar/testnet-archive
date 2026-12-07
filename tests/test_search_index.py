@@ -11,12 +11,13 @@ import unittest
 from pathlib import Path
 
 import zstandard
-from stellar_sdk import xdr
+from stellar_sdk import StrKey, xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
 from test_ledger_header_hash import ENTRY, meta_record
-from test_ledger_order import ordered_fixture
+from test_ledger_order import ordered_fixture, processing, transaction
+from ledger_order import envelope_hash
 from test_event_order import event, diagnostic, v3, v4
 import testnet_backref as backref
 
@@ -177,6 +178,37 @@ class SearchIndexTest(unittest.TestCase):
                     xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes()))
                 self.assertNotIn("operation_count", incomplete)
                 self.assertEqual(incomplete["event_count"], 2)
+
+    def test_transaction_sources_match_result_hashes_across_metadata_arms(self):
+        account = StrKey.encode_ed25519_public_key(bytes([1]) * 32)
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta, envelopes, order = ordered_fixture(version=version)
+                entry = search_index.ledger_entry(meta)
+                self.assertEqual(entry["transaction_hashes"], [digest.hex() for digest in order])
+                self.assertEqual(entry["transaction_sources"], {
+                    order[0].hex(): {"source_account": account, "sequence_number": "21"},
+                    order[1].hex(): {"source_account": account, "sequence_number": "11"},
+                })
+
+    def test_legacy_and_muxed_sources_preserve_exact_sequence(self):
+        maximum = 2**63 - 1
+        modern = transaction(10, 1).to_xdr_object()
+        modern.v1.tx.seq_num = xdr.SequenceNumber(xdr.Int64(maximum))
+        legacy = xdr.TransactionEnvelope.from_xdr_bytes(
+            struct.pack(">i", 0) + modern.v1.tx.to_xdr_bytes()[4:] + bytes(4))
+        account = StrKey.encode_ed25519_public_key(bytes([1]) * 32)
+        self.assertEqual(search_index.transaction_source(legacy),
+                         {"source_account": account, "sequence_number": str(maximum)})
+        raw = struct.pack(">IQ", 256, 2**64 - 1) + bytes(32)
+        modern.v1.tx.source_account = xdr.MuxedAccount.from_xdr_bytes(raw)
+        digest = envelope_hash(modern)
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(record(2))
+        meta.v0.tx_set.txs = [modern]
+        meta.v0.tx_processing = [processing(digest)]
+        self.assertEqual(search_index.ledger_entry(meta)["transaction_sources"][digest.hex()],
+                         {"source_account": StrKey.encode_med25519_public_key(bytes(32) + raw[4:12]),
+                          "sequence_number": str(maximum)})
 
     def test_transaction_fees_follow_processing_hashes_across_metadata_arms(self):
         from ledger_order import envelope_hash
