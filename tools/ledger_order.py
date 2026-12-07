@@ -44,16 +44,7 @@ class OrderedTransaction:
     @property
     def fee_bid_stroops(self):
         """Exact outer-envelope fee bid, including fee-bump envelopes."""
-        envelope = xdr.TransactionEnvelope.from_xdr_bytes(self.envelope_xdr)
-        if envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
-            fee = envelope.v0.tx.fee
-        elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
-            fee = envelope.v1.tx.fee
-        elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_FEE_BUMP:
-            fee = envelope.fee_bump.tx.fee
-        else:
-            raise ValueError("Unsupported transaction envelope")
-        return xdr_integer(fee)
+        return envelope_fee_bid(xdr.TransactionEnvelope.from_xdr_bytes(self.envelope_xdr))
 
     @property
     def fee_charged_stroops(self):
@@ -67,6 +58,19 @@ class OrderedTransaction:
             "fee_bid_stroops": base_units_string(self.fee_bid_stroops),
             "fee_charged_stroops": base_units_string(self.fee_charged_stroops),
         }
+
+
+def envelope_fee_bid(envelope):
+    """Read the exact outer-envelope fee, including legacy and fee-bump arms."""
+    if envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
+        fee = envelope.v0.tx.fee
+    elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
+        fee = envelope.v1.tx.fee
+    elif envelope.type == xdr.EnvelopeType.ENVELOPE_TYPE_TX_FEE_BUMP:
+        fee = envelope.fee_bump.tx.fee
+    else:
+        raise ValueError("Unsupported transaction envelope")
+    return xdr_integer(fee)
 
 
 def envelope_hash(envelope, network_passphrase=Network.TESTNET_NETWORK_PASSPHRASE):
@@ -102,6 +106,25 @@ def _envelopes(record, arm):
                     yield from cluster.dependent_tx_cluster
         else:
             raise ValueError("Unsupported transaction phase")
+
+
+def transaction_fee_rows(record):
+    """Project fees in processing order, with no positional envelope assumptions.
+
+    A missing or ambiguous envelope leaves its bid unknown. The processing
+    result still supplies its own charged fee. No claim of authenticity is made.
+    """
+    if record.v not in (0, 1, 2):
+        raise ValueError("Unsupported LedgerCloseMeta version")
+    arm = getattr(record, f"v{record.v}")
+    bids = {}
+    for envelope in _envelopes(record, arm):
+        digest = envelope_hash(envelope)
+        bids[digest] = None if digest in bids else base_units_string(envelope_fee_bid(envelope))
+    return [{
+        "fee_bid_stroops": bids.get(tx.result.transaction_hash.hash),
+        "fee_charged_stroops": base_units_string(xdr_integer(tx.result.result.fee_charged)),
+    } for tx in arm.tx_processing]
 
 
 def _operations(envelope):
