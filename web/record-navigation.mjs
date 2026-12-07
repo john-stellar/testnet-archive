@@ -279,7 +279,7 @@ export function createRecordNavigator(output, getIndexes) {
       appendCompressedArtifactCheck(group, observation.digest);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
-        appendLedgerHeader(group, observation.ledgerHeader);
+        appendLedgerHeader(group, observation.ledgerHeader, observation.ledgerHash);
         if (!observation.hashes.length) group.append(element("p", "No transactions in this indexed ledger."));
         else {
           group.append(element("h3", "Transactions in this ledger"));

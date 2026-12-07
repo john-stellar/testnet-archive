@@ -1449,16 +1449,23 @@ test("ledger header XDR and decoded JSON are visible, wrapped, and source-specif
   const xdr = Buffer.alloc(320).toString("base64");
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/header",
-    ledgers:[{sequence:3, transaction_hashes:[], ledger_header:{decoded, xdr}}]};
+    ledgers:[{sequence:3, transaction_hashes:[], ledger_header:{decoded, xdr},
+      ledger_hash:createHash("sha256").update(Buffer.from(xdr, "base64")).digest("hex")}]};
   const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:3, transaction_hashes:[]}]};
-  const files = [index, legacy].map((data, i) => ({name:i + ".json", mimeType:"application/json",
+  const mismatch = {...index, source_uri:"s3://example/mismatch",
+    ledgers:[{...index.ledgers[0], ledger_hash:"ff".repeat(32)}]};
+  const files = [index, legacy, mismatch].map((data, i) => ({name:i + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify(data))}));
   await withPage(async page => {
     await open(page, "ledger.html#reset=2025-06-18&ledger=3");
     await page.locator("#ledger-indexes").setInputFiles(files);
     await page.getByRole("button", {name:"Load ledger details"}).click();
     await page.locator("#ledger-detail").waitFor({state:"visible"});
-    assert.deepEqual(await page.locator("#ledger-observations pre").allTextContents(), [decoded, xdr]);
+    assert.deepEqual(await page.locator("#ledger-observations pre").allTextContents(), [decoded, xdr, decoded, xdr]);
+    const observations = page.locator("#ledger-observations section");
+    await observations.nth(0).getByText("Match — SHA-256 of indexed header bytes equals the recorded ledger hash", {exact:true}).waitFor();
+    await observations.nth(1).getByText("Unavailable — header XDR or recorded ledger hash missing", {exact:true}).waitFor();
+    await observations.nth(2).getByText("Mismatch — SHA-256 of indexed header bytes differs from the recorded ledger hash", {exact:true}).waitFor();
     assert.equal(await page.locator("#ledger-observations img").count(), 0);
     assert.match(await page.locator("#ledger-observations section").nth(1).textContent(), /Unavailable in this index/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
