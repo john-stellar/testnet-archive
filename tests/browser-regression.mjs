@@ -1323,7 +1323,8 @@ test("ledger details display both recorded header hashes and distinguish legacy 
     await details.getByRole("link", {name:"Open ledger detail page"}).click();
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     const dedicated = page.locator("#ledger-observations");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
