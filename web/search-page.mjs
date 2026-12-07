@@ -3,6 +3,7 @@ import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, fil
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
+import {transactionPage} from "./transaction-listing.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
 import {accountDetailHref} from "./account-reference.mjs";
 
@@ -27,9 +28,11 @@ const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
 let indexes = null;
 const browse = document.getElementById("browse-ledgers");
-const pagination = document.getElementById("ledger-pagination");
-const previous = document.getElementById("previous-ledgers");
-const next = document.getElementById("next-ledgers");
+const transactionListing = form.hasAttribute("data-transaction-listing");
+const listingKind = transactionListing ? "transaction" : "ledger";
+const pagination = document.getElementById(listingKind + "-pagination");
+const previous = document.getElementById("previous-" + listingKind + "s");
+const next = document.getElementById("next-" + listingKind + "s");
 const heading = output.querySelector("h2");
 const pageSize = 50;
 let cursors = [], continuation = null, pageNumber = 0;
@@ -40,7 +43,7 @@ const navigator = createRecordNavigator(output, () => indexes);
 function clear() {
   output.hidden = true;
   if (pagination) pagination.hidden = true;
-  heading.textContent = "Matching ledger records";
+  heading.textContent = transactionListing ? "Transaction observations" : "Matching ledger records";
   cursors = [];
   continuation = null;
   pageNumber = 0;
@@ -82,11 +85,13 @@ function renderMatches(matches) {
   output.hidden = !matches.length;
 }
 
-function renderLedgerPage() {
+function renderListingPage() {
   navigator.clear();
-  const page = ledgerPage(browseIndexes, cursors[pageNumber], pageSize, browseFilter);
+  const page = transactionListing
+    ? transactionPage(browseIndexes, query.value.trim(), cursors[pageNumber], pageSize)
+    : ledgerPage(browseIndexes, cursors[pageNumber], pageSize, browseFilter);
   continuation = page.nextCursor;
-  heading.textContent = "Historical ledger observations";
+  heading.textContent = transactionListing ? "Transaction observations" : "Historical ledger observations";
   renderMatches(page.rows);
   pagination.hidden = !page.rows.length;
   previous.disabled = pageNumber === 0;
@@ -95,7 +100,9 @@ function renderLedgerPage() {
   status.textContent = page.rows.length
     ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1)
       + " from " + browseIndexes.length + " selected index(es)." + (next.disabled ? " End of selected history." : "")
-    : "No matching ledger observations in the selected indexes.";
+    : transactionListing
+      ? "No transaction observations in the selected indexes for this search. Other archived batches may contain matches."
+      : "No matching ledger observations in the selected indexes.";
   noteMissing(browseMissing);
 }
 
@@ -107,7 +114,7 @@ function movePage(direction) {
   if (pagination.hidden || (direction > 0 ? continuation === null : pageNumber === 0)) return;
   if (direction > 0) cursors[++pageNumber] = continuation;
   else pageNumber--;
-  renderLedgerPage();
+  renderListingPage();
   // A button may become disabled on the new page; retain a useful focus target.
   heading.tabIndex = -1;
   heading.focus();
@@ -118,7 +125,7 @@ next?.addEventListener("click", () => movePage(1));
 browse?.addEventListener("click", () => loadResults(true));
 form.addEventListener("submit", event => {
   event.preventDefault();
-  loadResults(false);
+  loadResults(transactionListing);
 });
 
 async function loadResults(listing) {
@@ -127,7 +134,7 @@ async function loadResults(listing) {
   const fieldset = form.querySelector("fieldset");
   fieldset.disabled = true;
   try {
-    const parsed = ledgerFilters ? null : parseQuery(query.value);
+    const parsed = ledgerFilters || transactionListing ? null : parseQuery(query.value);
     if (!indexes) {
       const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
@@ -153,7 +160,7 @@ async function loadResults(listing) {
       browseFilter = ledger => classify(ledger) === "match";
       browseMissing = filtered?.missing ?? 0;
       cursors = [null];
-      renderLedgerPage();
+      renderListingPage();
       return;
     }
     const matches = filtered ? filtered.matches : searchIndexes(scopedIndexes, query.value);

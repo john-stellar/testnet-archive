@@ -10,7 +10,10 @@ from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
 
-from ledger_order import transaction_fee_rows
+from collections import Counter
+
+from ledger_order import transaction_fee_rows, ordered_transactions, _envelopes, envelope_hash
+from event_order import ordered_events
 from contract_activity import indexed_contract_activity
 from account_activity import indexed_account_activity
 from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
@@ -129,6 +132,61 @@ def decoded_header_value(value):
     return {key: decoded_header_value(item) for key, item in vars(value).items()}
 
 
+def ledger_activity_counts(record, arm):
+    """Report counts only for streams that can be interpreted from this record."""
+    try:
+        transactions = ordered_transactions(record)
+    except ValueError:
+        # Search indexes also accept historical records with incomplete
+        # envelope/result pairs. Do not turn missing submitted operations
+        # into a misleading zero, or discard independently available events.
+        try:
+            return {"event_count": sum(len(ordered_events(tx.tx_apply_processing)[0])
+                                       for tx in arm.tx_processing)}
+        except ValueError:
+            return {}
+    return {
+        "operation_count": sum(len(tx.operations) for tx in transactions),
+        "event_count": sum(len(tx.events) for tx in transactions),
+    }
+
+
+def transaction_source(envelope):
+    """Read the sequence-bearing source, not the fee sponsor of a fee bump."""
+    kind = envelope.type
+    if kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX_V0:
+        tx = envelope.v0.tx
+        source = StrKey.encode_ed25519_public_key(tx.source_account_ed25519.uint256)
+    else:
+        if kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX:
+            tx = envelope.v1.tx
+        elif kind == xdr.EnvelopeType.ENVELOPE_TYPE_TX_FEE_BUMP:
+            tx = envelope.fee_bump.tx.inner_tx.v1.tx
+        else:
+            raise ValueError("Unsupported transaction envelope")
+        account = tx.source_account
+        if account.ed25519 is not None:
+            source = StrKey.encode_ed25519_public_key(account.ed25519.uint256)
+        else:
+            raw = account.med25519.to_xdr_bytes()
+            source = StrKey.encode_med25519_public_key(raw[8:] + raw[:8])
+    return {"source_account": source,
+            "sequence_number": str(int.from_bytes(tx.seq_num.to_xdr_bytes(), "big", signed=True))}
+
+
+def indexed_transaction_sources(record, arm):
+    """Project only uniquely matched sequence-bearing transaction envelopes."""
+    counts = Counter(tx.result.transaction_hash.hash for tx in arm.tx_processing)
+    matches = {}
+    for envelope in _envelopes(record, arm):
+        digest = envelope_hash(envelope)
+        if counts[digest] == 1:
+            matches[digest] = None if digest in matches else envelope
+    sources = {digest.hex(): transaction_source(envelope)
+               for digest, envelope in matches.items() if envelope is not None}
+    return {"transaction_sources": sources} if sources else {}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -180,6 +238,7 @@ def ledger_entry(record):
             }
         ),
         **addresses,
+        **ledger_activity_counts(record, arm),
         **account_activity,
         **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
         **({"transaction_contract_events": events} if events else {}),
@@ -201,6 +260,7 @@ def ledger_entry(record):
         **indexed_operation_claimable_balances(record, arm),
         **indexed_transaction_signatures(record, arm),
         **indexed_transaction_envelopes(record, arm),
+        **indexed_transaction_sources(record, arm),
         **({"transaction_results": results} if results else {}),
         **indexed_transaction_xdr(record, arm),
         "transaction_fees": transaction_fee_rows(record),
