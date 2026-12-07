@@ -59,6 +59,8 @@ class CheckpointTest(unittest.TestCase):
         self.assertEqual(result["first_ledger"], 61)
         self.assertEqual(result["checkpoint_ledger"], 63)
         self.assertEqual(result["checkpoint_hash"], self.hashes[63].hex())
+        self.assertEqual(result["verification_provenance"]["algorithm"],
+                         "sha256-zstd-canonical-xdr-header-chain-checkpoint-v1")
 
     def test_wrong_pin_and_self_consistent_fork(self):
         manifests = [self.batch(60, 61), self.batch(62, 64)]

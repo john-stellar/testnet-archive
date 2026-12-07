@@ -1,5 +1,6 @@
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {validDate} from "./manifest.mjs";
+import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
@@ -56,6 +57,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       failedTransactionCount: ledger.failed_transaction_count ?? null,
       headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      manifestDigest: index.manifest_sha256 ?? null,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
@@ -103,6 +105,13 @@ export function sourceObjectDetails(observation) {
     ["Source", observation.source],
     ["Original source object (reset-qualified key)", observation.sourceObject ??
       "Unavailable — source URI does not identify an exact matching Galexie object"]
+  ];
+}
+
+export function archiveDigestDetails(observation) {
+  return [
+    ["Recorded artifact SHA-256", observation.digest],
+    ["Recorded manifest SHA-256", observation.manifestDigest ?? "Unavailable — regenerate this index"]
   ];
 }
 
@@ -205,9 +214,10 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? [
           ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
           ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+          ...ledgerChainDetails(getIndexes() ?? [], reset, sequence, observation)
         ] : []),
         ...sourceObjectDetails(observation),
-        ["Recorded artifact SHA-256", observation.digest],
+        ...archiveDigestDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [

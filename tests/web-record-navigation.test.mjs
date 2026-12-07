@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -41,6 +41,27 @@ test("transaction navigation does not leak into another ledger, reset, or observ
   }
   const max = batch(reset, "end", [[4294967295, []]]);
   assert.equal(relatedRecord([max], reset, 4294967295).next, null);
+});
+
+test("record digest display preserves separate manifest observations and legacy indexes", () => {
+  const first = batch(reset, "first", [[3, [tx]]]);
+  const second = batch(reset, "second", [[3, [tx]]]);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const foreign = batch(other, "foreign", [[3, [tx]]]);
+  first.manifest_sha256 = "11".repeat(32);
+  second.manifest_sha256 = "22".repeat(32);
+  foreign.manifest_sha256 = "33".repeat(32);
+  for (const index of [first, second, legacy, foreign]) validateIndex(index);
+  for (const hash of [null, tx]) {
+    const record = relatedRecord([first, second, legacy, foreign], reset, 3, hash);
+    assert.deepEqual(record.observations.map(archiveDigestDetails),
+      [first.manifest_sha256, second.manifest_sha256, "Unavailable — regenerate this index"].map(value => [
+        ["Recorded artifact SHA-256", first.artifact_sha256], ["Recorded manifest SHA-256", value]
+      ]));
+  }
+  for (const invalid of [null, 42, "ab", "zz".repeat(32)]) {
+    assert.throws(() => validateIndex({...first, manifest_sha256:invalid}), /Invalid manifest SHA-256/);
+  }
 });
 
 // Minimal DOM double exercises the actual controls without a browser or
@@ -373,4 +394,32 @@ test("decoded header and original XDR remain per-observation and render as text"
     index.ledgers[0].ledger_header = value;
     assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
   }
+});
+
+test("ledger navigation renders chain comparisons for each observation, not transactions", () => {
+  const left = batch(reset, "left", [[2, []]]);
+  left.ledgers[0].ledger_hash = "ab".repeat(32);
+  const middle = batch(reset, "middle", [[3, [tx]]]);
+  middle.ledgers[0].previous_ledger_hash = "ab".repeat(32);
+  middle.ledgers[0].ledger_hash = "cd".repeat(32);
+  const conflicting = batch(reset, "conflicting", [[3, []]]);
+  conflicting.ledgers[0].previous_ledger_hash = "ef".repeat(32);
+  const right = batch(reset, "right", [[4, []]]);
+  right.ledgers[0].previous_ledger_hash = "cd".repeat(32);
+  const selected = [left, middle, conflicting, right].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl").map(node =>
+    Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((child, j) => [child.textContent, node.children[j * 2 + 1].textContent])));
+  assert.match(details[0]["Previous-ledger chain link"], /^Match/);
+  assert.match(details[0]["Next-ledger chain link"], /^Match/);
+  assert.match(details[1]["Previous-ledger chain link"], /^Mismatch/);
+  assert.match(details[1]["Next-ledger chain link"], /hashes unavailable/);
+  assert.match(details[0]["Chain verification basis"], /not independently verified/);
+  navigator.recordButton(reset, 3, tx).click();
+  assert.ok(!descendants(output).some(node => node.tag === "dt" && node.textContent === "Previous-ledger chain link"));
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  assert.ok(page.includes("...ledgerChainDetails(indexes, reset, sequence, observation)"));
 });
