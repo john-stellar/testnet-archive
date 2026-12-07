@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateAccountLifecycle} from "./account-lifecycle.mjs";
 import {validateContractEvents} from "./contract-events.mjs";
 import {validateContractActivity} from "./contract-activity.mjs";
 import {validateContractAuthorization} from "./contract-authorization.mjs";
@@ -120,6 +121,7 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateAccountLifecycle(ledger, validAddress);
     validateContractActivity(ledger, validAddress);
     validateContractEvents(ledger, validAddress);
     validateTransactionXdr(ledger);

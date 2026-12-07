@@ -52,6 +52,7 @@ class SearchIndexTest(unittest.TestCase):
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
+                 "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
                 {"sequence": 3, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
@@ -65,6 +66,7 @@ class SearchIndexTest(unittest.TestCase):
                      "result_xdr": tx.result.result.to_xdr(),
                      "metadata_xdr": tx.tx_apply_processing.to_xdr()}},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
+                 "account_lifecycle": [],
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
