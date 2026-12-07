@@ -11,11 +11,14 @@ import unittest
 from pathlib import Path
 
 import zstandard
-from stellar_sdk import xdr
+from stellar_sdk import StrKey, xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
 from test_ledger_header_hash import ENTRY, meta_record
+from test_ledger_order import ordered_fixture, processing, transaction
+from ledger_order import envelope_hash
+from test_event_order import event, diagnostic, v3, v4
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -79,14 +82,14 @@ class SearchIndexTest(unittest.TestCase):
                 "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
             })
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "successful_transaction_count": 0, "failed_transaction_count": 0, "close_time": "0", "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "operation_count": 0, "event_count": 0, "successful_transaction_count": 0, "failed_transaction_count": 0, "close_time": "0", "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": [], "account_balance_changes": {}},
-                {"sequence": 3, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "event_count": 0, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
@@ -155,6 +158,57 @@ class SearchIndexTest(unittest.TestCase):
         self.assertEqual(entry["successful_transaction_count"], 2)
         self.assertEqual(entry["failed_transaction_count"], 2)
         self.assertEqual(len(entry["transaction_hashes"]), 4)
+
+    def test_activity_counts_from_legacy_and_generalized_sets(self):
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta, _, _ = ordered_fixture(version=version)
+                arm = getattr(meta, f"v{version}")
+                arm.tx_processing[0].tx_apply_processing = v3(
+                    [event(7), event(7)], [diagnostic(8, False)])
+                arm.tx_processing[1].tx_apply_processing = v4(
+                    [[event(9)]], [(0, event(10))], [diagnostic(11, True)])
+                entry = search_index.ledger_entry(
+                    xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes()))
+                self.assertEqual(entry["operation_count"], 3)
+                self.assertEqual(entry["event_count"], 4)
+                # Incomplete envelope/result pairs still expose recorded events.
+                arm.tx_processing.pop()
+                incomplete = search_index.ledger_entry(
+                    xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes()))
+                self.assertNotIn("operation_count", incomplete)
+                self.assertEqual(incomplete["event_count"], 2)
+
+    def test_transaction_sources_match_result_hashes_across_metadata_arms(self):
+        account = StrKey.encode_ed25519_public_key(bytes([1]) * 32)
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta, envelopes, order = ordered_fixture(version=version)
+                entry = search_index.ledger_entry(meta)
+                self.assertEqual(entry["transaction_hashes"], [digest.hex() for digest in order])
+                self.assertEqual(entry["transaction_sources"], {
+                    order[0].hex(): {"source_account": account, "sequence_number": "21"},
+                    order[1].hex(): {"source_account": account, "sequence_number": "11"},
+                })
+
+    def test_legacy_and_muxed_sources_preserve_exact_sequence(self):
+        maximum = 2**63 - 1
+        modern = transaction(10, 1).to_xdr_object()
+        modern.v1.tx.seq_num = xdr.SequenceNumber(xdr.Int64(maximum))
+        legacy = xdr.TransactionEnvelope.from_xdr_bytes(
+            struct.pack(">i", 0) + modern.v1.tx.to_xdr_bytes()[4:] + bytes(4))
+        account = StrKey.encode_ed25519_public_key(bytes([1]) * 32)
+        self.assertEqual(search_index.transaction_source(legacy),
+                         {"source_account": account, "sequence_number": str(maximum)})
+        raw = struct.pack(">IQ", 256, 2**64 - 1) + bytes(32)
+        modern.v1.tx.source_account = xdr.MuxedAccount.from_xdr_bytes(raw)
+        digest = envelope_hash(modern)
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(record(2))
+        meta.v0.tx_set.txs = [modern]
+        meta.v0.tx_processing = [processing(digest)]
+        self.assertEqual(search_index.ledger_entry(meta)["transaction_sources"][digest.hex()],
+                         {"source_account": StrKey.encode_med25519_public_key(bytes(32) + raw[4:12]),
+                          "sequence_number": str(maximum)})
 
     def test_transaction_fees_follow_processing_hashes_across_metadata_arms(self):
         from ledger_order import envelope_hash

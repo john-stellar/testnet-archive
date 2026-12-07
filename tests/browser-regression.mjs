@@ -401,13 +401,13 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
   }, {width:375,height:800});
 });
 
-test("ledger details display complete header commitments and identify legacy omissions", async () => {
+test("ledger details display header commitments and activity counts and identify legacy omissions", async () => {
   const set = "12".repeat(32), result = "34".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
     ledgers:[{sequence:2, transaction_hashes:["ab".repeat(32), "cd".repeat(32), "ef".repeat(32)],
       tx_set_hash:set, tx_set_result_hash:result, successful_transaction_count:2, failed_transaction_count:1,
-      base_fee:100, base_reserve:5000000, max_tx_set_size:0}]};
+      base_fee:100, base_reserve:5000000, max_tx_set_size:0, operation_count:3, event_count:0}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[]}]};
   const fixture = (name, data) => ({name, mimeType:"application/json",
@@ -432,6 +432,10 @@ test("ledger details display complete header commitments and identify legacy omi
         text.includes("Base fee (stroops)Unavailable in this index") &&
         text.includes("Base reserve (stroops)Unavailable in this index") &&
         text.includes("Maximum transaction-set size (header limit)Unavailable in this index")));
+      assert.ok(observations.some(text => text.includes("Operation count3") &&
+        text.includes("Recorded event count (excluding diagnostics)0")));
+      assert.ok(observations.some(text => text.includes("Operation countUnavailable in this index") &&
+        text.includes("Recorded event count (excluding diagnostics)Unavailable in this index")));
       assert.ok(observations.some(text => text.includes("Successful transaction count2") &&
         text.includes("Failed transaction count1")));
       assert.ok(observations.some(text => text.includes("Successful transaction countUnavailable in this index") &&
@@ -1344,6 +1348,30 @@ test("ledger explorer combines local filters and distinguishes missing historica
   }, {width:375,height:800});
 });
 
+test("transaction explorer displays source account and exact sequence without guessing legacy metadata", async () => {
+  const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"cd".repeat(32), source_uri:"s3://example/current",
+    ledgers:[{sequence:2, transaction_hashes:[hash],
+      transaction_sources:{[hash]:{source_account:source, sequence_number:"9223372036854775807"}}}]};
+  const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:2, transaction_hashes:[hash]}]};
+  const fixture = (name, data) => ({name, mimeType:"application/json", buffer:Buffer.from(JSON.stringify(data))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    await page.locator("#indexes").setInputFiles([fixture("current.json", index), fixture("legacy.json", legacy)]);
+    await page.locator("#query").fill(hash);
+    await page.locator("#search button[type=submit]").click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    await page.locator("#search-rows tr").first().getByRole("button", {name:hash + " in reset 2025-06-18, ledger 2"}).click();
+    const details = page.locator('section[aria-labelledby="related-record-heading"] dl');
+    assert.equal(await details.count(), 2);
+    assert.match(await details.first().textContent(), new RegExp("Source account" + source));
+    assert.match(await details.first().textContent(), /Sequence number9223372036854775807/);
+    assert.match(await details.last().textContent(), /Source accountUnavailable in this index/);
+    assert.match(await details.last().textContent(), /Sequence numberUnavailable in this index/);
+  }, {width:375,height:800});
+});
+
 test("ledger details display both recorded header hashes and distinguish legacy indexes", async () => {
   const ledgerHash = "12".repeat(32), previousHash = "34".repeat(32);
   const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
@@ -1365,8 +1393,11 @@ test("ledger details display both recorded header hashes and distinguish legacy 
       assert.equal(await details.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
     }
     await details.getByRole("button", {name:"Previous ledger 2"}).click();
-    await details.getByRole("link", {name:"Open ledger detail page"}).click();
-    await page.waitForLoadState("load");
+    await Promise.all([
+      page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=2"),
+      details.getByRole("link", {name:"Open ledger detail page"}).click()
+    ]);
+    await page.getByText("Select local search indexes to load this ledger.", {exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
     await page.getByRole("button", {name:"Load ledger details"}).focus();
@@ -1453,6 +1484,95 @@ test("account detail displays recorded balance changes and reset isolation", asy
     assert.match(await page.locator("#account-balance-status").textContent(),/1 ledger observation.*lack balance-change metadata/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
+});
+
+test("transactions browse and filter paginated local observations by hash and reset", async () => {
+  const hash = "ab".repeat(32), other = "cd".repeat(32);
+  const fixture = (reset, hashes) => ({name:reset + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
+      artifact_sha256:"ef".repeat(32), source_uri:"s3://example/" + reset,
+      ledgers:[{sequence:2, transaction_hashes:hashes}]}))});
+  await withPage(async page => {
+    await open(page, "transactions.html");
+    const input = page.locator("#indexes");
+    const submit = page.locator("#search button[type=submit]");
+    const rows = page.locator("#search-rows tr");
+    const next = page.getByRole("button", {name:"Next page"});
+    const previous = page.getByRole("button", {name:"Previous page"});
+    await input.setInputFiles([fixture("2025-06-18", [hash]),
+      fixture("2025-12-18", [...Array(50).fill(other), hash])]);
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 50);
+    assert.match(await rows.first().textContent(), /2025-12-18/);
+    await next.click();
+    assert.equal(await rows.count(), 2);
+    assert.equal(await next.isDisabled(), true);
+    await previous.click();
+    assert.equal(await rows.count(), 50);
+    await page.locator("#query").fill(hash.toUpperCase());
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 2);
+    await page.locator("#search-reset").fill("2025-06-18");
+    await submit.click();
+    await page.locator("#search-output").waitFor({state:"visible"});
+    assert.equal(await rows.count(), 1);
+    await rows.first().getByRole("button", {name:hash + " in reset 2025-06-18, ledger 2"}).click();
+    assert.match(await page.locator("#related-record-heading").textContent(), /2025-06-18/);
+    await page.locator("#query").fill(other);
+    await submit.click();
+    await page.waitForFunction(() => document.querySelector("#search-status").textContent.includes("No transaction observations"));
+    assert.equal(await page.locator("#search-output").isVisible(), false);
+  }, {width:375,height:800});
+});
+
+test("asset detail pages distinguish native and issued XLM, resets, and related identities offline", async () => {
+  const reset = "2025-06-18", issuer = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  await withPage(async page => {
+    await open(page,"assets.html");
+    await page.getByRole("link",{name:"Open reset-qualified asset details"}).click();
+    await page.waitForFunction(() => document.querySelector("#asset-status").textContent.includes("Select an asset type"));
+    await page.locator("#asset-reset").fill(reset);
+    const submit = page.getByRole("button",{name:"Open asset details"});
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    assert.equal(new URL(page.url()).hash,"#reset="+reset+"&type=native");
+    assert.match(await page.locator("#asset-title").textContent(),/Native XLM/);
+    await page.locator("#asset-type").selectOption("credit");
+    await page.locator("#asset-code").fill("XLM");
+    await page.locator("#asset-issuer").fill(issuer);
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    const issued = "#reset="+reset+"&type=credit&code=XLM&issuer="+issuer;
+    assert.equal(new URL(page.url()).hash,issued);
+    assert.equal(await page.locator("#asset-fields").getByRole("link",{name:issuer}).getAttribute("href"),
+      "account.html#reset="+reset+"&account="+issuer);
+    await page.reload();
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    assert.equal(await page.locator("#asset-code").inputValue(),"XLM");
+    assert.match(await page.locator("#asset-status").textContent(),/not proof of existence/);
+    await page.locator("#asset-reset").fill("2025-08-14");
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    assert.equal(new URL(page.url()).hash,issued.replace(reset,"2025-08-14"));
+    await page.goBack();
+    await page.waitForFunction(date => document.querySelector("#asset-reset").value === date,reset);
+    await page.locator("#asset-type").selectOption("contract");
+    await page.locator("#asset-id").fill(contract);
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    assert.equal(await page.locator("#asset-fields").getByRole("link",{name:contract}).getAttribute("href"),
+      "contract.html#reset="+reset+"&contract="+contract);
+    // Fragment-only navigation has no HTTP response.
+    const malformed = issued+"&code=XLM";
+    await page.goto(new URL("asset.html"+malformed,base).href);
+    assert.equal(new URL(page.url()).hash,malformed);
+    await page.waitForFunction(() => document.querySelector("#asset-status").textContent.includes("Invalid asset detail reference"));
+    assert.equal(await page.locator("#asset-detail").isHidden(),true);
+    assert.match(await page.locator("#asset-status").textContent(),/Invalid asset detail reference/);
+  });
 });
 
 test("account market view displays contextual claims, exact sellers, and pool bounds locally", async () => {
