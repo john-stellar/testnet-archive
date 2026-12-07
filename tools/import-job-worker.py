@@ -12,7 +12,8 @@ import time
 
 import testnet_archive as archive
 from collection_ingestion import collect_object
-from import_jobs import DEFAULT_LEASE_SECONDS, JobStore, MAX_WORKERS, run_next, run_parallel
+from import_jobs import (DEFAULT_LEASE_SECONDS, JobStore, MAX_WORKERS,
+                         configure_processing_logs, run_next, run_parallel)
 from job_resource_limits import ResourceLimits, run_bounded_object
 from worker_health import run_with_health
 from worker_registry import WorkerSession
@@ -167,4 +168,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    configure_processing_logs()
     raise SystemExit(main())

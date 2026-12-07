@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {headerFieldRows} from "../web/ledger-header-fields.mjs";
 import {validateIndex} from "../web/search.mjs";
-import {relatedRecord} from "../web/record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails} from "../web/record-navigation.mjs";
 
 const fields = {
   bucket_list_hash: "AB".repeat(32), skip_list: Array.from({length:4}, (_, i) => String(i).repeat(64)),
@@ -41,4 +41,11 @@ test("malformed header observations fail closed", () => {
     ["max_tx_set_size", "1"]
   ]) assert.throws(() => validateIndex(index({header_fields:{...fields, [key]:value}})), /Invalid additional/);
   for (const value of [null, [], {}]) assert.throws(() => validateIndex(index({header_fields:value})), /Invalid additional/);
+});
+
+test("shared header display reconciles legacy nested fees with top-level commitments", () => {
+  const row = relatedRecord([validateIndex(index({header_fields:fields}))], "2025-06-18", 2).observations[0];
+  const details = ledgerCommitmentDetails(row);
+  assert.deepEqual(details.filter(([label]) => label === "Base fee (stroops)"), [["Base fee (stroops)", 100]]);
+  assert.throws(() => validateIndex(index({header_fields:fields,base_fee:101})), /Invalid additional/);
 });

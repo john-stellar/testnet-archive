@@ -1,6 +1,7 @@
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -86,4 +87,199 @@ test("result controls open ledger, transaction, containing and adjacent ledgers 
   navigator.clear();
   assert.equal(panel.hidden, true);
   assert.deepEqual(panel.children, []);
+});
+
+test("header commitments remain source-specific and legacy indexes remain readable", () => {
+  const set = "ab".repeat(32), result = "34".repeat(32), zero = "00".repeat(32);
+  const index = batch(reset, "header", [[3, []]]);
+  Object.assign(index.ledgers[0], {tx_set_hash: set.toUpperCase(), tx_set_result_hash: result});
+  validateIndex(index);
+  const conflicting = batch(reset, "different", [[3, []]]);
+  Object.assign(conflicting.ledgers[0], {tx_set_hash: zero, tx_set_result_hash: zero});
+  validateIndex(conflicting);
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "elsewhere", [[3, []]]);
+  const selected = [index, conflicting, legacy, elsewhere];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.source, o.txSetHash, o.txSetResultHash]), [
+    ["header", set, result], ["different", zero, zero], ["legacy", null, null]
+  ]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.equal(details.length, 3);
+  for (const [i, expectedSet, expectedResult] of [
+    [0, set, result], [1, zero, zero],
+    [2, "Unavailable in this index — regenerate from XDR", "Unavailable in this index — regenerate from XDR"]
+  ]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.equal(pairs["Transaction-set hash"], expectedSet);
+    assert.equal(pairs["Transaction-result set hash"], expectedResult);
+  }
+  for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
+    for (const value of [null, 0, [], "a".repeat(63), "g".repeat(64), "a".repeat(65)]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger header hash/);
+    }
+  }
+});
+
+test("header parameters preserve zeros, uint32 limits, and source-specific omissions", () => {
+  const current = batch(reset, "current", [[3, []]]);
+  Object.assign(current.ledgers[0], {base_fee:100, base_reserve:5000000, max_tx_set_size:4294967295});
+  const partial = batch(reset, "partial", [[3, []]]);
+  Object.assign(partial.ledgers[0], {base_fee:0, max_tx_set_size:0});
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "other-reset", [[3, []]]);
+  const selected = [current, partial, legacy, elsewhere].map(validateIndex);
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.baseFee, o.baseReserve, o.maxTxSetSize]), [
+    [100, 5000000, 4294967295], [0, null, 0], [null, null, null]
+  ]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  const labels = ["Base fee (stroops)", "Base reserve (stroops)", "Maximum transaction-set size (header limit)"];
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.equal(details.length, 3);
+  for (const [i, expected] of [
+    [0, [100, 5000000, 4294967295]], [1, [0, unavailable, 0]],
+    [2, [unavailable, unavailable, unavailable]]
+  ]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.deepEqual(labels.map(label => pairs[label]), expected);
+  }
+  for (const field of ["base_fee", "base_reserve", "max_tx_set_size"]) {
+    for (const value of [null, "100", true, [], {}, -1, 1.5, 4294967296]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger header parameter/);
+    }
+  }
+});
+
+test("missing neighbors are explicitly labeled without links or cross-reset inference", () => {
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const selected = [
+    batch(reset, "isolated", [[4, []]]),
+    batch(reset, "later", [[6, []]]),
+    batch(other, "other-reset", [[3, []], [4, []], [5, []]]),
+    batch(reset, "start", [[2, []]]),
+    batch(reset, "end", [[4294967295, []]])
+  ];
+  const navigator = createRecordNavigator(output, () => selected);
+  const spans = () => descendants(output).filter(node => node.tag === "span").map(node => node.textContent);
+  navigator.recordButton(reset, 4).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger 3: missing from the selected indexes for this reset.",
+    "Next ledger 5: missing from the selected indexes for this reset."
+  ]);
+  assert.ok(!descendants(output).some(node => node.tag === "button" && /^(Previous|Next) ledger/.test(node.textContent)));
+  navigator.recordButton(reset, 2).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger: outside the supported ledger sequence range.",
+    "Next ledger 3: missing from the selected indexes for this reset."
+  ]);
+  navigator.recordButton(reset, 4294967295).click();
+  assert.deepEqual(spans(), [
+    "Previous ledger 4294967294: missing from the selected indexes for this reset.",
+    "Next ledger: outside the supported ledger sequence range."
+  ]);
+  navigator.recordButton(other, 4).click();
+  assert.deepEqual(spans(), []);
+  assert.ok(descendants(output).some(node => node.tag === "button" && node.textContent === "Next ledger 5"));
+  navigator.recordButton(reset, 8).click();
+  assert.deepEqual(spans(), []);
+});
+
+test("transaction fee observations retain exact amounts, zeros, and unknown values", () => {
+  const current = batch(reset, "current", [[3, [sibling, tx.toUpperCase()]]]);
+  current.ledgers[0].transaction_fees = [
+    {fee_bid_stroops:"100", fee_charged_stroops:"50"},
+    {fee_bid_stroops:"9223372036854775807", fee_charged_stroops:"9007199254740993"}
+  ];
+  const partial = batch(reset, "partial", [[3, [tx]]]);
+  partial.ledgers[0].transaction_fees = [{fee_bid_stroops:null, fee_charged_stroops:"0"}];
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const ambiguous = batch(reset, "ambiguous", [[3, [tx, tx.toUpperCase()]]]);
+  ambiguous.ledgers[0].transaction_fees = [current.ledgers[0].transaction_fees[0],
+    current.ledgers[0].transaction_fees[1]];
+  const elsewhere = batch(other, "elsewhere", [[3, [tx]]]);
+  const selected = [current, partial, legacy, ambiguous, elsewhere].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3, tx).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  const unavailable = "Unavailable in this index";
+  assert.equal(details.length, 4);
+  const amounts = details.map(node => {
+    const pairs = Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((child, j) => [child.textContent, node.children[j * 2 + 1].textContent]));
+    return [pairs["Fee bid (stroops)"], pairs["Actual fee charged (stroops)"]];
+  });
+  assert.deepEqual(amounts, [
+    ["9223372036854775807", "9007199254740993"], [unavailable, "0"],
+    [unavailable, unavailable], [unavailable, unavailable]
+  ]);
+  for (const field of ["fee_bid_stroops", "fee_charged_stroops"]) {
+    for (const value of [0, 1.5, true, "", "01", "-0", "1e2", "1\n", "9223372036854775808", "-9223372036854775809"]) {
+      const invalid = batch(reset, "invalid", [[3, [tx]]]);
+      invalid.ledgers[0].transaction_fees = [{fee_bid_stroops:"1", fee_charged_stroops:"0", [field]:value}];
+      assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
+    }
+  }
+  for (const values of [null, [], [null], [{fee_bid_stroops:"0"}]]) {
+    const invalid = batch(reset, "invalid", [[3, [tx]]]);
+    invalid.ledgers[0].transaction_fees = values;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction fee/);
+  }
+});
+
+test("original source object identifiers retain exact keys and reset scope", () => {
+  const prefix = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/";
+  const key = "FFFFFFFD--2-3.xdr.zst";
+  const partitioned = "FFFFFFFF--0-63/fffffffd--2-3.xdr.zstd";
+  const source = prefix + reset + "/" + key;
+  const second = prefix + reset + "/" + partitioned;
+  const rows = [[2,[]],[3,[tx]]];
+  const selected = [
+    batch(reset,source,rows),
+    batch(reset,second,rows),
+    batch(reset,prefix + other + "/" + key,rows),
+    batch(reset,prefix + reset + "/FFFFFFFC--3.xdr.zst",rows),
+    batch(reset,source + "?versionId=123",rows),
+    batch(reset,"https://example.invalid/" + key,rows),
+    batch(other,prefix + other + "/" + key,rows)
+  ];
+  for (const hash of [null,tx]) {
+    const record = relatedRecord(selected,reset,3,hash);
+    assert.deepEqual(record.observations.map(o => o.sourceObject),
+      [reset+"/"+key,reset+"/"+partitioned,null,null,null,null]);
+    assert.deepEqual(sourceObjectDetails(record.observations[0]),[
+      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key]
+    ]);
+    assert.match(sourceObjectDetails(record.observations[2])[1][1],/^Unavailable/);
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output,() => selected);
+  navigator.recordButton(reset,3,tx).click();
+  const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(values.includes(reset+"/"+key));
+  assert.ok(values.includes(reset+"/"+partitioned));
+  assert.ok(values.some(value => typeof value === "string" && value.startsWith("Unavailable — source URI")));
+  assert.equal(relatedRecord(selected,other,3).observations[0].sourceObject,other+"/"+key);
+});
+
+test("standalone ledger detail uses the same source identifier display", () => {
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs",import.meta.url),"utf8");
+  assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
 });

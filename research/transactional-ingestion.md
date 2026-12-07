@@ -121,3 +121,24 @@ does not rescan source rows for statistics. The table is maintained by the
 ingestion command, not arbitrary manual SQL writes. If an operator repairs or
 deletes source rows directly, stop writers, drop the statistics table, and
 re-run initialization before serving statistics.
+
+## Quarantine rejected historical records
+
+The ingestion command preserves a complete, bounded staged batch and its
+original manifest beside the input artifact in `.ledger-quarantine/` when
+manifest/identity validation, ledger decoding, header verification, or an
+immutable database identity check rejects the records. Each evidence directory
+is keyed by the SHA-256 of its rejection metadata and holds `artifact.bin`,
+`manifest.bin`, and `rejection.json` (classification, original artifact name,
+sizes, and SHA-256 digests). Repeated identical evidence is verified rather
+than replaced. The original error still fails ingestion; the database transaction
+is rolled back before quarantine, so neither coverage nor statistics advance.
+
+The artifact's parent must be writable by the ingestion operator. Keep the
+quarantine private and review its contents before any manual recovery; no
+rejected files are automatically promoted or named as canonical backups.
+Missing files, interrupted staging, configured decoding-limit exhaustion,
+database/SQL failures, and errors in optional external evidence configuration
+are not recorded as rejected historical records. Quarantine storage failures
+also fail ingestion. The existing separate upstream object-conflict quarantine
+continues to retain conflicting collector responses.
