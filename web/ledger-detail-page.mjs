@@ -1,8 +1,9 @@
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -74,16 +75,19 @@ function render() {
       ...ledgerChainDetails(indexes, reset, sequence, observation),
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
+      ...recordVerificationDetails(observation),
       ["Transaction count", observation.hashes.length],
+      ...ledgerActivityDetails(observation),
       ...ledgerTransactionOutcomeDetails(observation),
       ...ledgerCommitmentDetails(observation),
-      ["Cryptographic verification", "Not checked — index only"]
+      ["Other cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata);
+    appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
-    appendLedgerHeader(section, observation.ledgerHeader);
+    appendLedgerHeader(section, observation.ledgerHeader, observation.ledgerHash);
     section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));

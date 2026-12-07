@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Asset details · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="asset-detail-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html" aria-current="page">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <h1 id="asset-title">Asset details</h1>
+      <p><a href="assets.html">Back to historical assets</a></p>
+      <p>Identify one asset in one Testnet reset. The shareable URL records its identity, not live network state.</p>
+    </section>
+    <aside class="notice">Asset activity and balances are not yet available here. A valid identifier does not establish that an asset was issued, a pool existed, or a contract represents a token. No live Testnet data is substituted.</aside>
+    <section class="panel">
+      <form id="asset-detail-form">
+        <fieldset>
+          <label for="asset-reset">Testnet reset date</label>
+          <input id="asset-reset" type="date" min="0001-01-01" max="9999-12-31" required>
+          <label for="asset-type">Asset type</label>
+          <select id="asset-type">
+            <option value="native">Native XLM</option>
+            <option value="credit">Issued asset</option>
+            <option value="pool">Liquidity-pool shares</option>
+            <option value="contract">Contract-associated asset</option>
+          </select>
+          <div id="asset-credit-fields" hidden>
+            <label for="asset-code">Asset code (case-sensitive)</label>
+            <input id="asset-code" type="text" maxlength="12" pattern="[A-Za-z0-9]{1,12}" autocomplete="off" spellcheck="false" disabled>
+            <label for="asset-issuer">Stellar G issuer address</label>
+            <input id="asset-issuer" type="text" maxlength="56" autocomplete="off" spellcheck="false" disabled>
+          </div>
+          <div id="asset-id-fields" hidden>
+            <label for="asset-id" id="asset-id-label">Pool or contract identifier</label>
+            <input id="asset-id" type="text" maxlength="64" autocomplete="off" spellcheck="false" disabled>
+          </div>
+          <p class="hint">The reset and asset identity are stored in the URL fragment for sharing. No request is sent to a server.</p>
+          <button class="primary" type="submit" disabled>Open asset details</button>
+        </fieldset>
+      </form>
+      <p id="asset-status" class="status" role="status" aria-live="polite"></p>
+      <section id="asset-detail" class="result" hidden>
+        <h2>Historical asset identity</h2>
+        <dl id="asset-fields"></dl>
+        <p>To inspect recorded evidence offline, obtain the original reset-qualified export through <a href="downloads.html">historical downloads</a>.</p>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>
