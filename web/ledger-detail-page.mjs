@@ -74,12 +74,12 @@ function render() {
       ["Transaction count", observation.hashes.length],
       ...ledgerTransactionOutcomeDetails(observation),
       ...ledgerCommitmentDetails(observation),
-      ["Cryptographic verification", "Not checked — index only"]
+      ["Other cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata);
-    appendLedgerHeader(section, observation.ledgerHeader);
+    appendLedgerHeader(section, observation.ledgerHeader, observation.ledgerHash);
     section.append(element("h3", "Transaction hashes"));
     if (!observation.hashes.length) {
       section.append(element("p", "No transactions in this indexed ledger."));
