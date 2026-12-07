@@ -1324,10 +1324,15 @@ test("ledger details display both recorded header hashes and distinguish legacy 
       assert.equal(await details.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
     }
     await details.getByRole("button", {name:"Previous ledger 2"}).click();
-    await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await Promise.all([
+      page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=2"),
+      details.getByRole("link", {name:"Open ledger detail page"}).click()
+    ]);
+    await page.getByText("Select local search indexes to load this ledger.", {exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify(fixture))});
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     const dedicated = page.locator("#ledger-observations");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);

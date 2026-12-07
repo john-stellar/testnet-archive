@@ -83,7 +83,7 @@ class SearchIndexTest(unittest.TestCase):
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, event_count": 0, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "event_count": 0, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
