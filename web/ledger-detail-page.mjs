@@ -5,6 +5,7 @@ import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails,
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
+import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -69,6 +70,7 @@ function render() {
       ["Ledger close time (UTC)", observation.closeTime === undefined ? "Unavailable — regenerate index" : formatCloseTime(observation.closeTime)],
       ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
       ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+      ...ledgerChainDetails(indexes, reset, sequence, observation),
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ["Transaction count", observation.hashes.length],

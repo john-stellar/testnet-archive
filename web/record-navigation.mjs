@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
 import {originalSourceObject} from "./downloads.mjs";
@@ -212,6 +213,7 @@ export function createRecordNavigator(output, getIndexes) {
         ...(record.hash === null ? [
           ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
           ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+          ...ledgerChainDetails(getIndexes() ?? [], reset, sequence, observation)
         ] : []),
         ...sourceObjectDetails(observation),
         ...archiveDigestDetails(observation),

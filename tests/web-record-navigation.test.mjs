@@ -395,3 +395,31 @@ test("decoded header and original XDR remain per-observation and render as text"
     assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
   }
 });
+
+test("ledger navigation renders chain comparisons for each observation, not transactions", () => {
+  const left = batch(reset, "left", [[2, []]]);
+  left.ledgers[0].ledger_hash = "ab".repeat(32);
+  const middle = batch(reset, "middle", [[3, [tx]]]);
+  middle.ledgers[0].previous_ledger_hash = "ab".repeat(32);
+  middle.ledgers[0].ledger_hash = "cd".repeat(32);
+  const conflicting = batch(reset, "conflicting", [[3, []]]);
+  conflicting.ledgers[0].previous_ledger_hash = "ef".repeat(32);
+  const right = batch(reset, "right", [[4, []]]);
+  right.ledgers[0].previous_ledger_hash = "cd".repeat(32);
+  const selected = [left, middle, conflicting, right].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl").map(node =>
+    Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((child, j) => [child.textContent, node.children[j * 2 + 1].textContent])));
+  assert.match(details[0]["Previous-ledger chain link"], /^Match/);
+  assert.match(details[0]["Next-ledger chain link"], /^Match/);
+  assert.match(details[1]["Previous-ledger chain link"], /^Mismatch/);
+  assert.match(details[1]["Next-ledger chain link"], /hashes unavailable/);
+  assert.match(details[0]["Chain verification basis"], /not independently verified/);
+  navigator.recordButton(reset, 3, tx).click();
+  assert.ok(!descendants(output).some(node => node.tag === "dt" && node.textContent === "Previous-ledger chain link"));
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  assert.ok(page.includes("...ledgerChainDetails(indexes, reset, sequence, observation)"));
+});
