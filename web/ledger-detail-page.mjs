@@ -1,7 +1,7 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -78,6 +78,7 @@ function render() {
     ]) metadata.append(element("dt", label), element("dd", value));
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+    appendOriginalArtifact(document, metadata, observation);
     section.append(metadata);
     appendLedgerHeader(section, observation.ledgerHeader);
     section.append(element("h3", "Transaction hashes"));

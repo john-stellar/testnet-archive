@@ -271,6 +271,19 @@ test("original source object identifiers retain exact keys and reset scope", () 
   const doc = fakeDocument(), output = doc.createElement("section");
   output.append(doc.createElement("h2"));
   const navigator = createRecordNavigator(output,() => selected);
+  for (const hash of [null,tx]) {
+    navigator.recordButton(reset,3,hash).click();
+    const links = descendants(output).filter(node =>
+      node.tag === "a" && node.textContent === "Download original compressed artifact");
+    assert.deepEqual(links.map(node => node.href), [source,second]);
+    assert.ok(links.every(node => node.target === "_blank" && node.rel === "noopener noreferrer"));
+    assert.equal(descendants(output).filter(node => node.tag === "dd" &&
+      node.textContent === "Unavailable — no exact matching public artifact").length,4);
+  }
+  navigator.recordButton(other,3,tx).click();
+  assert.deepEqual(descendants(output).filter(node => node.tag === "a" &&
+    node.textContent === "Download original compressed artifact").map(node => node.href),
+    [prefix + other + "/" + key]);
   navigator.recordButton(reset,3,tx).click();
   const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
   assert.ok(values.includes(reset+"/"+key));
@@ -279,9 +292,12 @@ test("original source object identifiers retain exact keys and reset scope", () 
   assert.equal(relatedRecord(selected,other,3).observations[0].sourceObject,other+"/"+key);
 });
 
-test("standalone ledger detail uses the same source identifier display", () => {
-  const page = readFileSync(new URL("../web/ledger-detail-page.mjs",import.meta.url),"utf8");
-  assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
+test("standalone ledger and transaction details share the artifact link display", () => {
+  for (const name of ["ledger-detail-page.mjs","transaction-detail-page.mjs"]) {
+    const page = readFileSync(new URL("../web/" + name,import.meta.url),"utf8");
+    assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
+    assert.match(page,/appendOriginalArtifact\(document, metadata, observation\)/);
+  }
 });
 
 test("header hashes remain observation-specific and legacy fields are explicitly unavailable", () => {
