@@ -4,12 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import fcntl
 import json
+import logging
 import re
 import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 if __package__:
@@ -300,6 +302,64 @@ class JobStore:
 
 
 MAX_WORKERS = 32
+PROCESSING_LOG = logging.getLogger("testnet_archive.processing")
+PROCESSING_LOG.addHandler(logging.NullHandler())
+
+
+def configure_processing_logs(stream=None):
+    """Route worker JSON events to stderr, independently of stdout reports."""
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    PROCESSING_LOG.addHandler(handler)
+    PROCESSING_LOG.setLevel(logging.INFO)
+    PROCESSING_LOG.propagate = False
+
+
+def processing_event(event, job, attempt_id, *, level=logging.INFO, **details):
+    """Allowlist job fields; never serialize a claim, raw object, or exception."""
+    PROCESSING_LOG.log(level, json.dumps({
+        "schema": "testnet-archive.processing.v1",
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "level": logging.getLevelName(level).lower(),
+        "event": event,
+        "attempt_id": attempt_id,
+        "job_id": job["id"],
+        "scan_id": job["scan_id"],
+        "state": job["state"],
+        "next_object": job["next_object"],
+        "total_objects": job["total_objects"],
+        **details,
+    }, separators=(",", ":")))
+
+
+def object_log_fields(obj, index):
+    """Use the scan and ordinal as identity; include only bounded public metadata."""
+    fields = {"object_index": index}
+    if isinstance(obj, dict):
+        reset = obj.get("reset_date")
+        if isinstance(reset, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", reset):
+            fields["reset_date"] = reset
+        for key, maximum in (("first_ledger", 2**32 - 1), ("last_ledger", 2**32 - 1),
+                             ("size_bytes", 2**63 - 1)):
+            value = obj.get(key)
+            if type(value) is int and 0 < value <= maximum:
+                fields[key] = value
+    return fields
+
+
+def processing_error(exc):
+    """Fixed diagnostic categories, not exception text or arbitrary class names."""
+    for kind, label in ((LeaseLost, "lease_lost"), (sqlite3.Error, "database"),
+                        (TimeoutError, "timeout"), (OSError, "os_error"),
+                        (ValueError, "invalid_value"), (KeyboardInterrupt, "interrupted"),
+                        (SystemExit, "interrupted")):
+        if isinstance(exc, kind):
+            return label
+    return "unexpected"
+
+
+def elapsed_ms(start):
+    return max(0, (time.monotonic_ns() - start) // 1_000_000)
 
 
 @contextmanager
@@ -331,27 +391,54 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
             raise LeaseLost("Job lease renewal failed")
         return store.boundary(job_id, token=token, **kwargs)
 
+    attempt_id = uuid.uuid4().hex  # Independent of the private lease token.
+    started_at = time.monotonic_ns()
+
+    def log(event, **details):
+        processing_event(event, job, attempt_id, **details)
+
+    def finish():
+        log("job_finished", duration_ms=elapsed_ms(started_at),
+            level=logging.WARNING if job["state"] == "failed" else logging.INFO)
+        return job
+
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
     try:
-        for obj in objects[job["next_object"]:]:
+        log("job_claimed")
+        for index, obj in enumerate(objects[job["next_object"]:], job["next_object"]):
             job = boundary(requeue=stop_requested(), started=True)
             if job["state"] != "running":
-                return job
+                return finish()
+            fields = object_log_fields(obj, index)
+            retry = job["retry_object"]
+            object_started_at = time.monotonic_ns()
+            log("object_started", retry=retry, **fields)
             try:
-                processor = (resume_object if job["retry_object"] and resume_object is not None
+                processor = (resume_object if retry and resume_object is not None
                              else process_object)
                 if job_processor is None:
                     processor(obj)
                 else:
-                    job_processor(job_id, token, obj, job["retry_object"])
-            except Exception:
-                # Do not expose filesystem paths or remote error contents.
-                return boundary(failed=True)
+                    job_processor(job_id, token, obj, retry)
+            except Exception as exc:
+                log("object_failed", error_kind=processing_error(exc),
+                    duration_ms=elapsed_ms(object_started_at), level=logging.WARNING,
+                    retry=retry, **fields)
+                job = boundary(failed=True)
+                return finish()
             job = boundary(completed=True, requeue=stop_requested())
+            log("object_checkpointed", duration_ms=elapsed_ms(object_started_at),
+                retry=retry, **fields)
             if job["state"] != "running":
-                return job
-        return boundary()
+                return finish()
+        job = boundary()
+        return finish()
+    except BaseException as exc:
+        # This is the last observed state, not a claim that the queue was updated.
+        log("job_interrupted", error_kind=processing_error(exc),
+            duration_ms=elapsed_ms(started_at), level=logging.WARNING)
+        raise
     finally:
         stop.set()
         thread.join()
