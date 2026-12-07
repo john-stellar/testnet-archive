@@ -61,7 +61,7 @@ These are syntactically valid illustrations, not claims of archived records.
 - `account.html#reset=2025-06-18&account=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `account.html#reset=2025-06-18&account=MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG`
 - `contract.html#reset=2025-06-18&contract=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
-- `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFD--2-3.xdr.zst`
+- `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
 
 Changing only the reset date changes the historical scope, even when the
 ledger sequence, transaction hash, address, or relative object key is equal.
