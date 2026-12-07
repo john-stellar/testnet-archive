@@ -17,11 +17,11 @@ export function assetDetailHref({reset,type,code = "",issuer = "",id = ""}) {
   if (type === "native" && code === "" && issuer === "" && id === "") {
     // Native XLM has no issuer or identifier.
   } else if (type === "credit" && typeof code === "string" &&
-      /^[A-Za-z0-9]{1,12}$/.test(code) && address(issuer,"G") && id === "") {
+      code.length >= 1 && code.length <= 12 && !/[^A-Za-z0-9]/.test(code) && address(issuer,"G") && id === "") {
     params.set("code",code);
     params.set("issuer",issuer);
   } else if (type === "pool" && code === "" && issuer === "" &&
-      typeof id === "string" && /^[a-f0-9]{64}$/.test(id)) {
+      typeof id === "string" && id.length === 64 && !/[^a-f0-9]/.test(id)) {
     params.set("id",id);
   } else if (type === "contract" && code === "" && issuer === "" && address(id,"C")) {
     params.set("id",id);

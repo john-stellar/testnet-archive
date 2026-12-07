@@ -24,9 +24,9 @@ test("asset identity retains the reset, type, exact code, and issuer", () => {
 
 test("malformed, ambiguous, and noncanonical asset references are rejected", () => {
   for (const reference of [{...native,issuer},{...native,code:"XLM"},{...native,reset:"2025-02-30"},
-    {...issued,code:"A-B"},{...issued,code:"A".repeat(13)},{...issued,issuer:contract},
+    {...issued,code:"A-B"},{...issued,code:"ABC\n"},{...issued,code:"A".repeat(13)},{...issued,issuer:contract},
     {...issued,issuer:issuer.slice(0,-1)+"A"},{...issued,id:pool},
-    {...native,type:"pool",id:pool.toUpperCase()},{...native,type:"contract",id:issuer},
+    {...native,type:"pool",id:pool.toUpperCase()},{...native,type:"pool",id:pool+"\n"},{...native,type:"contract",id:issuer},
     {...native,type:"unknown"}]) assert.throws(() => assetDetailHref(reference));
   const fragment = assetDetailHref(issued).split("asset.html")[1];
   for (const bad of ["",fragment+"&code=XLM",fragment+"&extra=1",fragment.replace("XLM","%58LM"),

@@ -1108,3 +1108,42 @@ test("contract activity displays recorded event topics and data without live req
     assert.equal(exported.invocation_metadata_complete,false);
   });
 });
+
+test("asset detail pages distinguish native and issued XLM, resets, and related identities offline", async () => {
+  const reset = "2025-06-18", issuer = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  await withPage(async page => {
+    await open(page,"assets.html");
+    await page.getByRole("link",{name:"Open reset-qualified asset details"}).click();
+    await page.locator("#asset-reset").fill(reset);
+    const submit = page.getByRole("button",{name:"Open asset details"});
+    await submit.click();
+    await page.locator("#asset-detail").waitFor({state:"visible"});
+    assert.equal(new URL(page.url()).hash,"#reset="+reset+"&type=native");
+    assert.match(await page.locator("#asset-title").textContent(),/Native XLM/);
+    await page.locator("#asset-type").selectOption("credit");
+    await page.locator("#asset-code").fill("XLM");
+    await page.locator("#asset-issuer").fill(issuer);
+    await submit.click();
+    const issued = "#reset="+reset+"&type=credit&code=XLM&issuer="+issuer;
+    assert.equal(new URL(page.url()).hash,issued);
+    assert.equal(await page.locator("#asset-fields").getByRole("link",{name:issuer}).getAttribute("href"),
+      "account.html#reset="+reset+"&account="+issuer);
+    await page.reload();
+    assert.equal(await page.locator("#asset-code").inputValue(),"XLM");
+    assert.match(await page.locator("#asset-status").textContent(),/not proof of existence/);
+    await page.locator("#asset-reset").fill("2025-08-14");
+    await submit.click();
+    assert.equal(new URL(page.url()).hash,issued.replace(reset,"2025-08-14"));
+    await page.goBack();
+    await page.waitForFunction(date => document.querySelector("#asset-reset").value === date,reset);
+    await page.locator("#asset-type").selectOption("contract");
+    await page.locator("#asset-id").fill(contract);
+    await submit.click();
+    assert.equal(await page.locator("#asset-fields").getByRole("link",{name:contract}).getAttribute("href"),
+      "contract.html#reset="+reset+"&contract="+contract);
+    await open(page,"asset.html"+issued+"&code=XLM");
+    assert.equal(await page.locator("#asset-detail").isHidden(),true);
+    assert.match(await page.locator("#asset-status").textContent(),/Invalid asset detail reference/);
+  });
+});
