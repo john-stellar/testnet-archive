@@ -37,7 +37,8 @@ test("invalid filter values and malformed optional index metadata fail closed", 
     {from: "2025-06-18T24:00"}, {from: at, to: "2025-06-18T11:59:59"}]) {
     assert.throws(() => filterLedgers(indexes, filters));
   }
-  for (const fields of [{close_time: 123}, {close_time: "01"},
+  assert.equal(batch(reset, [{sequence: 2, close_time: 123}]).ledgers[0].close_time, 123);
+  for (const fields of [{close_time: Number.MAX_SAFE_INTEGER + 1}, {close_time: "01"},
     {close_time: "18446744073709551616"}, {protocol_version: "23"}, {protocol_version: -1}]) {
     assert.throws(() => batch(reset, [{sequence: 2, ...fields}]));
   }
