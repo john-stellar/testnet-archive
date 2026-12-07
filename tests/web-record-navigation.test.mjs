@@ -354,6 +354,27 @@ test("ledger outcomes distinguish mixed, empty, and legacy observations", () => 
   }
 });
 
+test("decoded header and original XDR remain per-observation and render as text", () => {
+  const index = batch(reset, "header", [[3, []]]);
+  const header = {decoded: JSON.stringify({ledger_seq:{uint32:"3"}, example:"<img src=x>"}),
+    xdr:"AAAAAw=="};
+  index.ledgers[0].ledger_header = header;
+  validateIndex(index);
+  const selected = [index, batch(reset, "legacy", [[3, []]]), batch(other, "other", [[3, []]])];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o => o.ledgerHeader), [header, null]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  assert.deepEqual(descendants(output).filter(node => node.tag === "pre").map(node => node.textContent),
+    [header.decoded, header.xdr]);
+  assert.equal(descendants(output).filter(node => node.tag === "img").length, 0);
+  for (const value of [null, {}, {...header, xdr:"not xdr"}, {...header, xdr:"AA=="},
+    {...header, xdr:"AAAAAw"}, {...header, decoded:"[]"}, {...header, decoded:'{"ledger_seq":{"uint32":"4"}}'}]) {
+    index.ledgers[0].ledger_header = value;
+    assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
+  }
+});
+
 test("transaction detail shows observation-specific application positions and ledger close timestamps", () => {
   const first = batch(reset, "first", [[3, [sibling, tx.toUpperCase(), tx]]]);
   first.ledgers[0].close_time = "1700000000";

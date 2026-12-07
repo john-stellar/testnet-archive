@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateLedgerHeader} from "./ledger-header-display.mjs";
 import {validateHeaderFields} from "./ledger-header-fields.mjs";
 import {validateAccountLifecycle} from "./account-lifecycle.mjs";
 import {validateContractEvents} from "./contract-events.mjs";
@@ -105,6 +106,7 @@ export function validateIndex(index) {
     if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
       throw new Error("Invalid ledger close time in search index.");
     }
+    if (Object.hasOwn(ledger, "ledger_header")) validateLedgerHeader(ledger.ledger_header, ledger.sequence);
     const countFields = ["successful_transaction_count", "failed_transaction_count"];
     // Both outcomes must be present together and account for every transaction.
     if (countFields.some(field => Object.hasOwn(ledger, field)) &&

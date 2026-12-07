@@ -2,8 +2,10 @@
 """Export a searchable index of one byte-checked, sequence-checked Galexie batch."""
 
 import argparse
+import base64
 import datetime as dt
 import json
+from enum import Enum
 from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
@@ -111,6 +113,21 @@ def additional_header_fields(header):
     }
 
 
+def decoded_header_value(value):
+    """Render every decoded SDK field without rounding XDR integers."""
+    if isinstance(value, Enum):
+        return value.name
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, bytes):
+        return value.hex()
+    if isinstance(value, (list, tuple)):
+        return [decoded_header_value(item) for item in value]
+    return {key: decoded_header_value(item) for key, item in vars(value).items()}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -136,6 +153,10 @@ def ledger_entry(record):
         (event["address"] for rows in diagnostics.values() for event in rows)))
     return {
         "sequence": header.ledger_seq.uint32,
+        "ledger_header": {
+            "decoded": json.dumps(decoded_header_value(header), indent=2),
+            "xdr": base64.b64encode(header.to_xdr_bytes()).decode("ascii"),
+        },
         "successful_transaction_count": successful,
         "failed_transaction_count": len(arm.tx_processing) - successful,
         "header_fields": additional_header_fields(header),

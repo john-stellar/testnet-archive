@@ -1,6 +1,8 @@
 """Exercise search index extraction against actual encoded ledger records."""
 
+import base64
 import importlib.util
+import json
 import struct
 import sys
 import tempfile
@@ -57,6 +59,11 @@ class SearchIndexTest(unittest.TestCase):
                            check=True, capture_output=True)
             result = search_index.build_index(artifact, manifest_path)
             self.assertEqual(result["reset_date"], "2026-08-14")
+            for item, expected in zip(result["ledgers"], [record(2), ledger.to_xdr_bytes()]):
+                original = xdr.LedgerCloseMeta.from_xdr_bytes(expected).v0.ledger_header.header
+                header = item.pop("ledger_header")
+                self.assertEqual(base64.b64decode(header["xdr"], validate=True), original.to_xdr_bytes())
+                self.assertEqual(json.loads(header["decoded"])["ledger_seq"]["uint32"], str(item["sequence"]))
             empty_fields, populated_fields = [row.pop("header_fields") for row in result["ledgers"]]
             self.assertEqual(empty_fields["bucket_list_hash"], "00" * 32)
             self.assertEqual(populated_fields, {
@@ -104,6 +111,12 @@ class SearchIndexTest(unittest.TestCase):
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
                 self.assertEqual(entry["close_time"], "1700000000")
+                original = getattr(ledger, f"v{version}").ledger_header.header
+                self.assertEqual(base64.b64decode(entry["ledger_header"]["xdr"], validate=True), original.to_xdr_bytes())
+                decoded = json.loads(entry["ledger_header"]["decoded"])
+                self.assertEqual(decoded["ledger_seq"]["uint32"], "42")
+                self.assertEqual(decoded["previous_ledger_hash"]["hash"], "11" * 32)
+                self.assertEqual(search_index.decoded_header_value(2**64 - 1), "18446744073709551615")
                 self.assertEqual(entry["protocol_version"], 18 + version)
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
