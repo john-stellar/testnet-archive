@@ -2,6 +2,7 @@ import {accountDetailHref, parseAccountDetail, accountRecord} from "./account-re
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
+import {createAccountMarketView} from "./account-market-activity.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("account-detail-form"), input = el("account-indexes");
@@ -11,8 +12,10 @@ const previous = el("previous-account-ledgers"), next = el("next-account-ledgers
 const heading = detail.querySelector("h2"), pageSize = 50;
 let indexes = null, record = null, page = 0, loading = false;
 prepareResultTables();
+const market = createAccountMarketView(el("account-market"));
 
 function clear() {
+  market.clear();
   record = null;
   page = 0;
   title.textContent = "Account details";
@@ -73,6 +76,7 @@ function renderReference() {
     }
     record = accountRecord(indexes,reference.reset,reference.account);
     renderPage();
+    market.load(indexes,reference.reset,reference.account);
   } catch (error) {
     reset.value = address.value = "";
     status.textContent = error.message;

@@ -57,7 +57,14 @@ export function validateOperationOffers(ledger, validAddress) {
   }
 }
 
-export function offerSummary(type, detail) {
+export function offerClaimSummary(claim) {
+  const party = claim.kind === 2 ? "Pool " + claim.pool_id :
+    "Seller " + claim.seller + " offer " + claim.offer_id;
+  return party + " sold " + claim.sold_units + " base units of " + claim.sold +
+    " and bought " + claim.bought_units + " base units of " + claim.bought;
+}
+
+export function offerSummary(type, detail, includeClaims = true) {
   if (!offerTypes.has(type)) return "Not applicable";
   if (detail === null || detail === undefined) return "Unavailable — regenerate from XDR";
   const intent = detail.offer_id === "0" ? "Create request" :
@@ -78,11 +85,8 @@ export function offerSummary(type, detail) {
       " base units of " + rest.selling + " for " + rest.buying + " · price " + ratioText(rest.price));
   }
   parts.push(result.claims.length + " recorded claim(s)");
-  for (const claim of result.claims) {
-    const party = claim.kind === 2 ? "Pool " + claim.pool_id :
-      "Seller " + claim.seller + " offer " + claim.offer_id;
-    parts.push(party + " sold " + claim.sold_units + " base units of " + claim.sold +
-      " and bought " + claim.bought_units + " base units of " + claim.bought);
+  if (includeClaims) {
+    for (const claim of result.claims) parts.push(offerClaimSummary(claim));
   }
   return parts.join(" · ");
 }

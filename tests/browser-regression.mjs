@@ -1108,3 +1108,38 @@ test("contract activity displays recorded event topics and data without live req
     assert.equal(exported.invocation_metadata_complete,false);
   });
 });
+
+test("account market view displays contextual claims, exact sellers, and pool bounds locally", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32), pool_id = "09".repeat(32);
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const claim = {kind:1,seller:account,offer_id:"1",sold:"XLM",sold_units:"9007199254740993",
+    bought:"USD:"+account,bought_units:"7"};
+  const types = ["MANAGE_SELL_OFFER","LIQUIDITY_POOL_WITHDRAW"];
+  const offer = {offer_id:"0",selling:"XLM",buying:claim.bought,amount_units:"1",price:[1,1],
+    result:{code:"MANAGE_SELL_OFFER_SUCCESS",effect:2,remaining:null,claims:[claim],committed:false}};
+  const transfer = {source:account,pool_id,shares:"7",min_amount_a:"0",min_amount_b:"0"};
+  const data = {schema:"stellar-testnet-search-v1",reset_date:reset,artifact_sha256:hash,
+    source_uri:"market-source",ledgers:[{sequence:2,transaction_hashes:[hash],
+      transaction_operations:{[hash]:types},transaction_operation_accounts:{[hash]:[[],[account]]},
+      transaction_operation_offers:{[hash]:[offer,null]},transaction_operation_transfers:{[hash]:[null,transfer]}}]};
+  await withPage(async page => {
+    await open(page,"account.html#reset="+reset+"&account="+account);
+    await page.locator("#account-indexes").setInputFiles({name:"market.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.getByRole("button",{name:"Load account details"}).click();
+    await page.locator("#account-market").waitFor({state:"visible"});
+    const rows = page.locator("#account-market-rows tr");
+    assert.equal(await rows.count(),2);
+    assert.match(await rows.first().textContent(),/Exact seller.*Rolled-back claim.*9007199254740993/);
+    assert.match(await rows.last().textContent(),/Pool operation reference.*Shares to redeem.*Unavailable/);
+    assert.ok((await rows.last().textContent()).includes(pool_id));
+    assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
+    assert.match(await page.locator("#account-market-status").textContent(),/incomplete market metadata/);
+    await page.locator("#account-reset").fill("2025-08-14");
+    assert.equal(await page.locator("#account-market").isHidden(),true);
+    await page.getByRole("button",{name:"Load account details"}).click();
+    await page.locator("#account-market").waitFor({state:"visible"});
+    assert.equal(await rows.count(),0);
+    assert.match(await page.locator("#account-market-status").textContent(),/No selected indexes/);
+  },{width:375,height:800});
+});
