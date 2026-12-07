@@ -85,7 +85,7 @@ class SearchIndexTest(unittest.TestCase):
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "account_lifecycle": [],
-                 "muxed_account_addresses": [], "contract_addresses": []},
+                 "muxed_account_addresses": [], "contract_addresses": [], "account_balance_changes": {}},
                 {"sequence": 3, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
@@ -101,7 +101,7 @@ class SearchIndexTest(unittest.TestCase):
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "account_lifecycle": [],
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
-                 "muxed_account_addresses": [], "contract_addresses": []},
+                 "muxed_account_addresses": [], "contract_addresses": [], "account_balance_changes": {}},
             ])
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
