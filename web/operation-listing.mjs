@@ -1,6 +1,7 @@
 // Validated indexes are contiguous by ledger sequence. Seek into each source
 // and merge the streams lazily; do not flatten the entire operation history.
 import {parseQuery} from "./search.mjs";
+import {assetActivityFilter, matchesAssetActivity} from "./asset-activity.mjs";
 
 export function operationFilters(type = "", account = "") {
   type = type.trim().toUpperCase();
@@ -42,18 +43,21 @@ function* sourceOperations(index, ordinal, cursor, filters) {
         if (filters.type && operations[operation] !== filters.type) continue;
         const accounts = ledger.transaction_operation_accounts?.[hash]?.[operation];
         if (filters.account && !accounts?.includes(filters.account)) continue;
+        const transfer = ledger.transaction_operation_transfers?.[hash]?.[operation] ?? null;
+        const offer = ledger.transaction_operation_offers?.[hash]?.[operation] ?? null;
+        if (!matchesAssetActivity(operations[operation], transfer, offer, filters.asset)) continue;
         yield {
           reset: index.reset_date, sequence: ledger.sequence, ordinal, position, operation,
           hash, type: operations[operation], protocolVersion: ledger.protocol_version ?? null,
           result: ledger.transaction_operation_results?.[hash]?.[operation] ?? null,
-          offer: ledger.transaction_operation_offers?.[hash]?.[operation] ?? null,
+          offer,
           trustline: ledger.transaction_operation_trustlines?.[hash]?.[operation] ?? null,
           hostFunction: ledger.transaction_operation_host_functions?.[hash]?.[operation] ?? null,
           claimableBalance: ledger.transaction_operation_claimable_balances?.[hash]?.[operation] ?? null,
           rawOperation: ledger.transaction_operation_raw?.[hash]?.[operation] ?? null,
           source: index.source_uri, digest: index.artifact_sha256,
           configuration: ledger.transaction_operation_configuration?.[hash]?.[operation] ?? null,
-          transfer: ledger.transaction_operation_transfers?.[hash]?.[operation] ?? null
+          transfer
         };
       }
     }
@@ -64,7 +68,7 @@ export function operationPage(indexes, cursor = null, limit = 50, filters = {}) 
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Invalid operation page size.");
   }
-  const selection = operationFilters(filters.type, filters.account);
+  const selection = {...operationFilters(filters.type, filters.account), asset:assetActivityFilter(filters.asset)};
   const streams = indexes.map((index, ordinal) => sourceOperations(index, ordinal, cursor, selection));
   const heads = streams.map(stream => stream.next().value);
   const rows = [];

@@ -35,3 +35,13 @@ test("empty and exact final pages have no continuation", () => {
   assert.deepEqual(ledgerPage(indexes), first);
   for (const limit of [0, 101, 1.5, "50"]) assert.throws(() => ledgerPage(indexes, null, limit));
 });
+
+test("filtered pages skip excluded observations without losing matching lookahead", () => {
+  const indexes = [fixture("2025-06-18", 2, 8, "a")];
+  const matches = ledger => ledger.sequence % 2 === 0;
+  const first = ledgerPage(indexes, null, 2, matches);
+  assert.deepEqual(first.rows.map(row => row.sequence), [8, 6]);
+  const second = ledgerPage(indexes, first.nextCursor, 2, matches);
+  assert.deepEqual(second.rows.map(row => row.sequence), [4, 2]);
+  assert.equal(second.nextCursor, null);
+});

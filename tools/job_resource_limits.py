@@ -8,6 +8,11 @@ import signal
 import subprocess
 import sys
 
+if __package__:
+    from .job_metrics import capture_child, record_child_report
+else:
+    from job_metrics import capture_child, record_child_report
+
 
 @dataclass(frozen=True)
 class ResourceLimits:
@@ -60,18 +65,21 @@ def run_bounded_object(store, job_id, token, root, obj, max_bytes,
                            max_bytes=max_bytes, max_decoded_bytes=max_decoded_bytes,
                            limits=asdict(limits), parallel=parallel, resume=resume))
     with subprocess.Popen([sys.executable, str(Path(__file__).resolve())],
-                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True) as child:
+        output = None
         try:
-            child.communicate(data, timeout=remaining)
+            output = child.communicate(data, timeout=remaining)
         except BaseException:
             child.terminate()
             try:
-                child.communicate(timeout=2)
+                output = child.communicate(timeout=2)
             except subprocess.TimeoutExpired:
                 child.kill()
-                child.communicate()
+                output = child.communicate()
             raise
+        finally:
+            record_child_report(output[0] if isinstance(output, tuple) else None)
         if child.returncode:
             raise ValueError("Bounded collector failed")
 
@@ -98,9 +106,10 @@ def child_main():
     store = JobStore(data["database"], lease_seconds=data["lease_seconds"])
     opener = bounded_opener(store, data["job_id"], data["token"], limits,
                             data["max_bytes"], request)
-    worker["collect_locked"](Path(data["root"]), data["obj"], data["max_bytes"],
-                             data["max_decoded_bytes"], parallel=data["parallel"],
-                             resume=data["resume"], opener=opener)
+    with capture_child(sys.stdout):
+        worker["collect_locked"](Path(data["root"]), data["obj"], data["max_bytes"],
+                                 data["max_decoded_bytes"], parallel=data["parallel"],
+                                 resume=data["resume"], opener=opener)
 
 
 if __name__ == "__main__":
