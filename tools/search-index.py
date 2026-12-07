@@ -24,6 +24,7 @@ from operation_trustlines import indexed_operation_trustlines
 from operation_claimable_balances import indexed_operation_claimable_balances
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
+from account_configuration_changes import indexed_account_configuration_changes
 from account_lifecycle import indexed_account_lifecycle
 from transaction_conditions import indexed_transaction_conditions
 from transaction_signatures import indexed_transaction_signatures
@@ -144,6 +145,7 @@ def ledger_entry(record):
         **indexed_contract_storage(record, arm),
         **indexed_contract_lifecycle(record, arm),
         **indexed_transaction_changes(record, arm),
+        **indexed_account_configuration_changes(record, arm),
         **indexed_account_lifecycle(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
