@@ -85,6 +85,10 @@ The exporter checks the artifact against its manifest and decodes all records in
 
 To reconstruct all portable search records after index loss, use the offline [pinned search rebuild](research/search-rebuild.md).
 
+### Permanent archive URLs
+
+See the [permanent URL specification](research/permanent-url-specification.md) for reset-qualified historical links, canonical identifiers, and compatibility requirements. A valid reference does not imply that the corresponding record is hosted or verified.
+
 ### Permanent historical download references
 
 Open [Historical data downloads](web/downloads.html) from the browser workspace. Enter the reset date and exact relative Galexie key from the inventory or a saved manifest. The page generates a shareable, reset-qualified `downloads.html?reset=...&key=...` reference and the direct anonymous HTTPS URL for the original compressed object. Keep the full key (including partition, case, and suffix); ledger numbers alone are ambiguous across resets.

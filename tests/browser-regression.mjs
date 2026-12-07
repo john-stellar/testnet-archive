@@ -1435,3 +1435,29 @@ test("ledger header XDR and decoded JSON are visible, wrapped, and source-specif
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
+
+test("account detail displays recorded balance changes and reset isolation", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const hash = "ab".repeat(32), reset = "2025-06-18";
+  const row = {asset:{kind:"native"},entry_type:0,change:1,before:{balance:"9007199254740993"},
+    after:{balance:"9007199254740893"},scope:"fee_processing",transaction_index:0,
+    operation_index:null,upgrade_index:null,stream_index:0,change_index:1};
+  const file = (date,source,changes) => ({
+    name:source+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1",reset_date:date,source_uri:source,artifact_sha256:hash,
+      ledgers:[{sequence:2,transaction_hashes:[hash],account_addresses:[account],
+        ...(changes ? {account_balance_changes:changes} : {})}]}))});
+  const detail = {[account]:{count:1,rows:[row]}};
+  await withPage(async page => {
+    await open(page,"account.html#reset="+reset+"&account="+account);
+    await page.locator("#account-indexes").setInputFiles([
+      file(reset,"recorded",detail),file(reset,"legacy"),file("2025-08-14","other",detail)]);
+    await page.getByRole("button",{name:"Load account details"}).click();
+    await page.locator("#account-balance-detail").waitFor({state:"visible"});
+    const rows = page.locator("#account-balance-rows tr");
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/Fee processing.*XLM.*900719925\.4740993.*900719925\.4740893.*recorded/);
+    assert.match(await page.locator("#account-balance-status").textContent(),/1 ledger observation.*lack balance-change metadata/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
