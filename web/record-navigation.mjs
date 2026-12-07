@@ -1,4 +1,5 @@
 import {validDate} from "./manifest.mjs";
+import {originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
@@ -41,6 +42,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
       transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -79,6 +81,14 @@ export function missingAdjacentLedgerMessage(sequence, direction) {
   }
   return label + " " + (sequence + (previous ? -1 : 1)) +
     ": missing from the selected indexes for this reset.";
+}
+
+export function sourceObjectDetails(observation) {
+  return [
+    ["Source", observation.source],
+    ["Original source object (reset-qualified key)", observation.sourceObject ??
+      "Unavailable — source URI does not identify an exact matching Galexie object"]
+  ];
 }
 
 export function ledgerCommitmentDetails(observation) {
@@ -163,7 +173,7 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
-        ["Source", observation.source],
+        ...sourceObjectDetails(observation),
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
