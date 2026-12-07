@@ -18,6 +18,7 @@
         <a href="index.html">Explore archive</a>
         <a href="ledgers.html" aria-current="page">Ledgers</a>
         <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
         <a href="accounts.html">Accounts</a>
         <a href="assets.html">Assets</a>
         <a href="contracts.html">Contracts</a>
@@ -42,7 +43,7 @@
     </form>
     <section class="intro">
       <h1>Ledgers</h1>
-      <p>Find a ledger sequence across reset-qualified archive indexes. A hosted search index is not yet available; the local index search below works offline.</p>
+      <p>Browse historical ledger records newest first or find a ledger sequence across reset-qualified archive indexes. A hosted search index is not yet available; both tools below work offline.</p>
     </section>
     <aside class="notice">Search results describe only the selected indexes. The browser checks index format, not the original XDR, independent pins, or consensus authenticity.</aside>
     <section class="panel">
@@ -54,15 +55,21 @@
           <label for="query">Ledger sequence</label>
           <input id="query" type="text" autocomplete="off" spellcheck="false" pattern="[0-9]{1,10}" required>
           <button class="primary" type="submit">Search</button>
+          <button id="browse-ledgers" type="button">Browse historical ledgers</button>
+          <p class="hint">Browsing needs only the selected indexes, not a ledger sequence. Each page shows up to 50 index observations; overlapping sources remain separate.</p>
         </fieldset>
       </form>
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <section id="search-output" class="result" hidden>
-        <h2>Matching ledger records</h2>
+        <h2 id="search-heading">Matching ledger records</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching hash</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
           <tbody id="search-rows"></tbody>
         </table></div>
+        <div id="ledger-pagination" class="record-actions" role="group" aria-label="Ledger pages" hidden>
+          <button id="previous-ledgers" type="button" disabled>Previous page</button>
+          <button id="next-ledgers" type="button" disabled>Next page</button>
+        </div>
       </section>
     </section>
   </main>

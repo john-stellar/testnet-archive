@@ -1,12 +1,16 @@
 """Claim metrics, persisted checkpoints, and isolation regressions."""
 
+import io
+import json
 from pathlib import Path
 import tempfile
 from threading import Barrier
 import unittest
+from unittest.mock import Mock, patch
 
 from tools.import_jobs import JobStore, run_next, run_parallel, LeaseLost
-from tools.job_metrics import JobMetrics, record_received
+from tools.job_metrics import JobMetrics, capture_child, record_received
+from tools.job_resource_limits import ResourceLimits, run_bounded_object
 
 
 class JobMetricsTest(unittest.TestCase):
@@ -80,6 +84,40 @@ class JobMetricsTest(unittest.TestCase):
                 self.assertEqual(row["received_payload_bytes"], size * 2)
                 self.assertEqual(row["checkpointed_listed_bytes"], size)
                 self.assertEqual(row["estimated_remaining_seconds"], 0)
+
+    def test_bounded_collector_reports_success_and_missing_measurements(self):
+        stream = io.StringIO()
+        with capture_child(stream):
+            record_received(17)
+        report = json.loads(stream.getvalue())
+        self.assertEqual(report["received_payload_bytes"], 17)
+        with tempfile.TemporaryDirectory() as folder:
+            store = JobStore(Path(folder) / "jobs.sqlite")
+            ids = [store.enqueue({"scan_id": 1, "objects": [{"size_bytes": 10}]})["id"]
+                   for _ in range(2)]
+
+            def bounded(job_id, token, obj, retry):
+                child = Mock()
+                child.returncode = 0 if job_id == ids[0] else 1
+                child.communicate.return_value = (stream.getvalue() if job_id == ids[0] else "", None)
+                process = Mock()
+                process.__enter__ = Mock(return_value=child)
+                process.__exit__ = Mock(return_value=False)
+                with patch("subprocess.Popen", return_value=process):
+                    run_bounded_object(store, job_id, token, Path(folder), obj, 10, 12,
+                                       ResourceLimits())
+
+            self.assertEqual(run_next(store, self.fail, job_processor=bounded)["state"], "completed")
+            measured = store.metrics(ids[0])
+            self.assertEqual(measured["received_payload_bytes"], 17)
+            self.assertEqual((measured["child_attempts"], measured["child_reports"]), (1, 1))
+            self.assertEqual(measured["child_cpu_seconds"], report["cpu_seconds"])
+            self.assertEqual(run_next(store, self.fail, job_processor=bounded)["state"], "failed")
+            missing = store.metrics(ids[1])
+            self.assertEqual((missing["child_attempts"], missing["child_reports"]), (1, 0))
+            self.assertIsNone(missing["received_payload_bytes"])
+            self.assertIsNone(missing["child_cpu_seconds"])
+            self.assertEqual(missing["checkpointed_objects"], 0)
 
     def test_expired_claim_cannot_overwrite_measurement(self):
         with tempfile.TemporaryDirectory() as folder:

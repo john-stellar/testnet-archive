@@ -145,6 +145,45 @@ It stops when the worker exits. This is a process liveness check, not
 proof of database readiness, recent progress, upstream availability,
 or successful imports; monitor queue progress and failures separately.
 
+## Per-job resource ceilings
+
+The worker enforces positive, operator-only limits in both continuous and
+one-shot mode. Override the defaults in the worker command or systemd
+ExecStart override:
+
+| Flag | Default |
+| --- | --- |
+| `--job-memory-bytes` | 1 GiB |
+| `--job-disk-bytes` | 128 GiB |
+| `--job-network-bytes` | 256 GiB |
+| `--job-runtime-seconds` | 86400 (24 hours) |
+
+Each collection attempt runs in a fresh POSIX subprocess with a hard
+address-space limit (not a shared process-wide RSS limit). The coordinator
+and other parallel jobs remain independent. Before reading any valid
+HTTP response body, the worker durably charges its declared compressed
+length against both network and disk budgets, plus a maximum-size manifest
+allowance against disk. This conservatively counts retries and rechecks,
+including discarded partial downloads, without charging already-published
+objects verified locally on recovery. Reservations are never refunded.
+Disk measures logical archive payload/metadata bytes written, not filesystem
+allocation, directory entries, queue overhead, or pre-existing archives;
+network measures HTTP object payload, not headers, TLS, or transport overhead.
+These are not host disk quotas or cloud billing limits. Keep separate
+host-level limits and free-space monitoring.
+
+Runtime is elapsed wall time from the first bounded object attempt, including
+pauses and recovery downtime, so restarting the coordinator cannot renew
+the allowance. The remaining duration bounds the entire child invocation,
+including lock acquisition, retries, and validation. On expiry the child
+is terminated and, if necessary, killed after a two-second cleanup grace.
+A hard kill may leave a reservation requiring the existing recovery procedure.
+Budget exhaustion or child failure fails the current job without advancing
+its checkpoint; other jobs can continue. Already-published immutable data
+is never deleted. Limits are persisted as consumption in the private queue,
+and the current operator ceilings apply on resume. Existing queues acquire
+zeroed counters on upgrade; earlier resource use is not reconstructed.
+
 ## Processing metrics
 
 Each worker claim records its latest measurement in the private SQLite queue,
@@ -164,9 +203,15 @@ not live activity or current queue state after a separate control request.
 
 Resource measurements include received object response payload bytes (including
 chunks returned during failed/retried downloads), checkpointed listed
-compressed bytes (including reused objects), job-thread CPU seconds and
-filesystem input/output block counts when supported, and process-wide peak RSS
-in bytes on Linux/macOS. The RSS is shared by parallel jobs, not attributable
-to one job. Block counts are not disk-space usage; payload bytes exclude
+compressed bytes (including reused objects), coordinator job-thread CPU seconds and
+filesystem input/output block counts when supported, and coordinator process-wide
+peak RSS in bytes on Linux/macOS. The coordinator RSS is shared by parallel
+jobs, not attributable to one job. Bounded collector children report their
+own CPU seconds, filesystem input/output blocks, peak RSS (maximum across this
+claim's children), and received payload bytes when they exit. Child CPU and
+block counters are summed separately from the coordinator. A child that exits
+without a complete report (for example, a hard kill) makes the claim's payload
+and child resource measurements unavailable, rather than falsely reporting
+zero. `child_attempts` and `child_reports` indicate report completeness. Block counts are not disk-space usage; payload bytes exclude
 HTTP headers, transport overhead, and bytes not returned by a read. No
 source URLs, file paths, errors, or lease credentials are recorded.

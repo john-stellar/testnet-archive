@@ -205,8 +205,16 @@ class ArchiveTest(unittest.TestCase):
         bad_header = zstandard.ZstdCompressor().compress(struct.pack(">IIIII", 2, 4, 3, 0, 0))
         for payload in (b"not zstd", PAYLOAD[:-1], PAYLOAD + b"junk", bad_header):
             with self.subTest(payload=payload), tempfile.TemporaryDirectory() as root:
+                calls, waits = [], []
+
+                def opener(url):
+                    calls.append(url)
+                    return Response(payload)
+
                 with self.assertRaises(ValueError):
-                    archive.collect(RESET, KEY, root, 1024, lambda url: Response(payload))
+                    archive.collect(RESET, KEY, root, 1024, opener, sleep=waits.append)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(waits, [])
                 self.assertEqual(list(Path(root).rglob("*.backup")), [])
                 self.assertEqual(list(Path(root).rglob("*.lock")), [])
                 self.assertEqual(list(Path(root).rglob("*.partial-*")), [])
@@ -229,9 +237,17 @@ class ArchiveTest(unittest.TestCase):
 
     def test_pin_mismatch_prevents_publication(self):
         with tempfile.TemporaryDirectory() as root:
+            calls, waits = [], []
+
+            def opener(url):
+                calls.append(url)
+                return Response(PAYLOAD)
+
             with self.assertRaisesRegex(ValueError, "independent SHA-256"):
-                archive.collect(RESET, KEY, root, 1024, lambda url: Response(PAYLOAD),
-                                expected_sha256="0" * 64)
+                archive.collect(RESET, KEY, root, 1024, opener,
+                                expected_sha256="0" * 64, sleep=waits.append)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(waits, [])
             self.assertEqual(list(Path(root).rglob("*.backup")), [])
 
     def test_http_partial_and_encoding_rejected(self):

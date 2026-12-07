@@ -9,7 +9,7 @@ import sqlite3
 
 if __package__:
     from .import_budget import ImportBudget
-    from .import_jobs import JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
+    from .import_jobs import FAILED_BATCH_ROUTE, JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
     from .import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, search_history
     from .admin_audit import AUDIT_ENV, AuditLog
     from .admin_imports import imports_dashboard
@@ -21,7 +21,7 @@ if __package__:
     from .csrf import ORIGIN_ENV, protect_csrf
 else:
     from import_budget import ImportBudget
-    from import_jobs import JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
+    from import_jobs import FAILED_BATCH_ROUTE, JOBS_ENV, JOBS_ROUTE, JobStore, jobs_request
     from import_history import HISTORY_ENV, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, search_history
     from admin_audit import AUDIT_ENV, AuditLog
     from admin_imports import imports_dashboard
@@ -74,7 +74,7 @@ def protect_admin(application, token_sha256, *, audit, trusted_origin=None, allo
             return deny("403 Forbidden", "https_required", {"error": "HTTPS required"})
         # Never accept credentials from cookies, query strings, or form bodies.
         if environ.get("QUERY_STRING") and not (
-            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE}
+            allow_time_query and environ.get("PATH_INFO") in {TIME_ROUTE, RESOLVE_ROUTE, HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, FAILED_BATCH_ROUTE}
             and environ.get("REQUEST_METHOD") == "GET"
         ):
             return deny("400 Bad Request", "query_not_supported", {"error": "Query not supported"})
@@ -174,17 +174,19 @@ def create_app(environ=None, *, import_application=None):
             return jobs_request(request,
                 lambda status, payload, extra=(): _json_response(start_response, status, payload, extra),
                 settings[JOBS_ENV], resolve_selection)
-        if path in {HISTORY_ROUTE, QUEUE_HISTORY_ROUTE}:
+        if path in {HISTORY_ROUTE, QUEUE_HISTORY_ROUTE, FAILED_BATCH_ROUTE}:
             if request.get("REQUEST_METHOD") != "GET":
                 return _json_response(start_response, "405 Method Not Allowed",
                                       {"error": "Method not allowed"}, [("Allow", "GET")])
             query = request.get("QUERY_STRING", "")
             try:
-                if path == QUEUE_HISTORY_ROUTE:
+                if path in {QUEUE_HISTORY_ROUTE, FAILED_BATCH_ROUTE}:
                     database = settings.get(JOBS_ENV)
                     if not database:
                         raise OSError("Job store not configured")
-                    result = JobStore(database).history(query)
+                    store = JobStore(database)
+                    result = (store.failed_batches(query) if path == FAILED_BATCH_ROUTE
+                              else store.history(query))
                 else:
                     result = search_history(settings.get(HISTORY_ENV), query)
             except (OSError, sqlite3.Error):

@@ -1,0 +1,54 @@
+# Administrator import alerts
+
+The independent import monitor reads the same persistent SQLite queue as the
+worker, in read-only mode. It detects terminal failed jobs, expired or missing
+active leases, and active or queued jobs with no whole-object cursor progress
+for an hour by default. It does not mistake a renewed lease for progress.
+Paused, canceled, and completed jobs are not alerts. A large legitimate object
+or backlog may exceed the configured threshold; investigate before intervening.
+The monitor never controls jobs, modifies the queue, or reads object payloads
+or lease tokens. The first scan starts the progress observation window; it
+cannot reconstruct stalls that ended between scans.
+
+Install the units as described in [the systemd runbook](../deploy/systemd/README.md).
+After initializing the worker queue, enable the independent timer:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now testnet-archive-import-alerts.timer
+systemctl --user start testnet-archive-import-alerts.service
+journalctl --user -u testnet-archive-import-alerts.service
+```
+
+The timer runs every five minutes, including a catch-up after missed runs.
+The service emits a JSON report and individual journal alerts, exiting 1
+when any alert is present and 2 when assessment or delivery fails. Configure
+host monitoring of failed units even if email is enabled.
+
+For direct administrator email, configure a working local sendmail-compatible
+mail relay and add an explicit recipient using
+`systemctl --user edit testnet-archive-import-alerts.service`:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/import-alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --recipient administrator@example.org --stall-seconds 3600
+```
+
+Replace the example mailbox with the authorized recipient and verify actual
+mail delivery through your relay. No remote mail credentials belong in the
+repository. Without a recipient, the journal and unit failure are the alert
+channel. Mail contains only job IDs, states, counts, and observed stall
+duration. One message batches newly observed conditions; the private monitor
+snapshot suppresses repeat email until the condition clears or the recipient
+changes. Failed mail submission is retried on subsequent scans. Delivery is
+at-least-once (a crash after relay acceptance but before saving state may
+duplicate mail); relay acceptance is not proof of inbox delivery.
+
+Keep the monitor snapshot in persistent private state, separate from the
+queue. It is atomically replaced after scans; deleting it resets observations
+and deduplication. Old failed jobs are reported on the first scan. Adjust the
+stall threshold to the archive's normal processing times. Stop monitoring with
+`systemctl --user disable --now testnet-archive-import-alerts.timer`.
+The existing Archive integrity Python matrix discovers the offline monitor
+tests; no mail relay or live administrator address is needed in CI.

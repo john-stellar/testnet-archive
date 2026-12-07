@@ -227,9 +227,11 @@ def quarantine_conflict(parent, stage, artifact, name, key, existing, digest, so
             raise ValueError("existing quarantine evidence does not match conflict")
     else:
         artifact.rename(stage / "artifact.bin")
-        with (stage / "conflict.json").open("x", encoding="utf-8") as destination:
-            json.dump(evidence, destination, indent=2, sort_keys=True)
-            destination.write("\n")
+        raw = (json.dumps(evidence, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if len(raw) > MAX_MANIFEST_BYTES:
+            raise ValueError("conflict metadata exceeds size limit")
+        with (stage / "conflict.json").open("xb") as destination:
+            destination.write(raw)
             sync_file(destination)
         sync_directory(stage)
         stage.rename(target)
@@ -328,6 +330,8 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
         manifest["ingestion"] = {"source_headers": source, "decoded_size_bytes": decoded_size,
                                  "validation": "complete Zstandard frame and XDR batch header only"}
         raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if len(raw) > MAX_MANIFEST_BYTES:
+            raise ValueError("manifest exceeds size limit")
         manifest_name = name + ".backref.json"
         with (stage / manifest_name).open("xb") as destination:
             destination.write(raw)
