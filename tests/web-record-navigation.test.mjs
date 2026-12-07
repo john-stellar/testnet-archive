@@ -264,7 +264,8 @@ test("original source object identifiers retain exact keys and reset scope", () 
     assert.deepEqual(record.observations.map(o => o.sourceObject),
       [reset+"/"+key,reset+"/"+partitioned,null,null,null,null]);
     assert.deepEqual(sourceObjectDetails(record.observations[0]),[
-      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key]
+      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key],
+      ["Original collection timestamp (UTC)","Unavailable in this index"]
     ]);
     assert.match(sourceObjectDetails(record.observations[2])[1][1],/^Unavailable/);
   }
@@ -282,4 +283,37 @@ test("original source object identifiers retain exact keys and reset scope", () 
 test("standalone ledger detail uses the same source identifier display", () => {
   const page = readFileSync(new URL("../web/ledger-detail-page.mjs",import.meta.url),"utf8");
   assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
+});
+
+test("original collection timestamps retain exact per-observation UTC provenance", () => {
+  const first = "2025-06-19T12:34:56.123456+00:00";
+  const second = "2025-06-20T00:00:00Z";
+  const rows = [[3,[tx]]];
+  const selected = [
+    validateIndex({...batch(reset,"first",rows), captured_at_utc:first}),
+    validateIndex({...batch(reset,"second",rows), captured_at_utc:second}),
+    batch(reset,"legacy",rows),
+    validateIndex({...batch(other,"other-reset",rows), captured_at_utc:"2025-08-15T00:00:00.000Z"})
+  ];
+  for (const hash of [null,tx]) {
+    const record = relatedRecord(selected,reset,3,hash);
+    assert.deepEqual(record.observations.map(o => o.capturedAt),[first,second,null]);
+    assert.deepEqual(record.observations.map(o => sourceObjectDetails(o).at(-1)),[
+      ["Original collection timestamp (UTC)",first],
+      ["Original collection timestamp (UTC)",second],
+      ["Original collection timestamp (UTC)","Unavailable in this index"]
+    ]);
+    const doc = fakeDocument(), output = doc.createElement("section");
+    output.append(doc.createElement("h2"));
+    createRecordNavigator(output,() => selected).recordButton(reset,3,hash).click();
+    const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+    assert.ok(values.includes(first));
+    assert.ok(values.includes(second));
+    assert.ok(values.includes("Unavailable in this index"));
+    assert.ok(!values.includes("2025-08-15T00:00:00.000Z"));
+  }
+  for (const stamp of [null, 0, "", "2025-02-30T12:00:00Z", "2025-06-19T12:00:00+01:00",
+    "2025-06-19T24:00:00Z", "2025-06-19", "<script>"]) {
+    assert.throws(() => validateIndex({...batch(reset,"bad",rows),captured_at_utc:stamp}), /Invalid UTC capture timestamp/);
+  }
 });

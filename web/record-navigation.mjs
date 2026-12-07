@@ -42,6 +42,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      capturedAt: index.captured_at_utc ?? null,
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
       transactionChanges: transaction === null || position !== hashes.lastIndexOf(transaction) ? null :
         ledger.transaction_state_changes?.[transaction] ?? null,
@@ -87,7 +88,8 @@ export function sourceObjectDetails(observation) {
   return [
     ["Source", observation.source],
     ["Original source object (reset-qualified key)", observation.sourceObject ??
-      "Unavailable — source URI does not identify an exact matching Galexie object"]
+      "Unavailable — source URI does not identify an exact matching Galexie object"],
+    ["Original collection timestamp (UTC)", observation.capturedAt ?? "Unavailable in this index"]
   ];
 }
 

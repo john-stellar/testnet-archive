@@ -1,4 +1,4 @@
-import {strictManifest, validDate} from "./manifest.mjs";
+import {strictManifest, validDate, validCaptureTimestamp} from "./manifest.mjs";
 import {validateContractEvents} from "./contract-events.mjs";
 import {validateContractActivity} from "./contract-activity.mjs";
 import {validateContractAuthorization} from "./contract-authorization.mjs";
@@ -79,6 +79,9 @@ export function validateIndex(index) {
       !hashPattern.test(index.artifact_sha256) || typeof index.source_uri !== "string" ||
       !index.source_uri.trim() || !Array.isArray(index.ledgers) || !index.ledgers.length) {
     throw new Error("Invalid search index metadata.");
+  }
+  if (Object.hasOwn(index, "captured_at_utc") && !validCaptureTimestamp(index.captured_at_utc)) {
+    throw new Error("Invalid UTC capture timestamp in search index.");
   }
   let previous = null;
   for (const ledger of index.ledgers) {
