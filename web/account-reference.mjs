@@ -1,3 +1,4 @@
+import {accountLifecycle} from "./account-lifecycle.mjs";
 import {validDate} from "./manifest.mjs";
 import {addressField, parseQuery, indexesForReset, searchIndexes} from "./search.mjs";
 
@@ -49,8 +50,16 @@ export function accountRecord(indexes, reset, account) {
     missingLedgers: indexed.size - searchable.size,
     gaps: indexed.size ? last - first + 1 - indexed.size : 0
   };
+  const observations = selected.flatMap(index => {
+    const ledgers = new Map(index.ledgers.map(ledger => [ledger.sequence,ledger]));
+    return searchIndexes([index],account).map(row => ({
+      ...row, lifecycle:accountLifecycle(ledgers.get(row.sequence),account)
+    }));
+  }).sort((a,b) => a.sequence - b.sequence);
+  const missingLifecycleMetadata = account.startsWith("G") ? selected.reduce((total,index) =>
+    total + index.ledgers.filter(ledger => !Object.hasOwn(ledger,"account_lifecycle")).length,0) : 0;
   return {reset,account,indexCount:selected.length,missingAddressMetadata,coverage,
-    observations:searchIndexes(selected,account)};
+    missingLifecycleMetadata,observations};
 }
 
 export function accountCoverageMessage(coverage) {

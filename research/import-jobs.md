@@ -183,3 +183,35 @@ its checkpoint; other jobs can continue. Already-published immutable data
 is never deleted. Limits are persisted as consumption in the private queue,
 and the current operator ceilings apply on resume. Existing queues acquire
 zeroed counters on upgrade; earlier resource use is not reconstructed.
+
+## Processing metrics
+
+Each worker claim records its latest measurement in the private SQLite queue,
+in `import_job_metrics` (one row per job). The measurement is written in
+the same transaction as each whole-object boundary, including failure,
+pause, cancellation, and graceful requeue. Read it without modifying the
+queue through `JobStore(database).metrics(job_id)`; old jobs without
+measurements return None. No public endpoint is added.
+
+Throughput is checkpointed objects per elapsed monotonic second during the
+current claim, including lock waits and retries. Estimated remaining seconds
+are available only after a positive rate is observed while running, or zero
+when completed. This is a projection, not a deadline. Resuming starts a new
+measurement at the existing cursor; previous completed objects are not
+credited to the new claim. Snapshots describe the last persisted boundary,
+not live activity or current queue state after a separate control request.
+
+Resource measurements include received object response payload bytes (including
+chunks returned during failed/retried downloads), checkpointed listed
+compressed bytes (including reused objects), coordinator job-thread CPU seconds and
+filesystem input/output block counts when supported, and coordinator process-wide
+peak RSS in bytes on Linux/macOS. The coordinator RSS is shared by parallel
+jobs, not attributable to one job. Bounded collector children report their
+own CPU seconds, filesystem input/output blocks, peak RSS (maximum across this
+claim's children), and received payload bytes when they exit. Child CPU and
+block counters are summed separately from the coordinator. A child that exits
+without a complete report (for example, a hard kill) makes the claim's payload
+and child resource measurements unavailable, rather than falsely reporting
+zero. `child_attempts` and `child_reports` indicate report completeness. Block counts are not disk-space usage; payload bytes exclude
+HTTP headers, transport overhead, and bytes not returned by a read. No
+source URLs, file paths, errors, or lease credentials are recorded.

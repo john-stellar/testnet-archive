@@ -1,4 +1,5 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
+import {transactionDetailHref} from "./transaction-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
@@ -79,7 +80,13 @@ function render() {
       section.append(element("p", "No transactions in this indexed ledger."));
     } else {
       const list = document.createElement("ol");
-      for (const hash of observation.hashes) list.append(element("li", hash));
+      for (const hash of observation.hashes) {
+        const item = document.createElement("li");
+        const transaction = element("a", hash);
+        transaction.href = transactionDetailHref(reset, sequence, hash);
+        item.append(transaction);
+        list.append(item);
+      }
       section.append(list);
     }
     observations.append(section);

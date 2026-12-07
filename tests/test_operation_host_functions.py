@@ -50,7 +50,7 @@ class OperationHostFunctionsTest(unittest.TestCase):
                 self.assertEqual(call, {"source": source, "kind": "HOST_FUNCTION_TYPE_INVOKE_CONTRACT",
                     "authorization_count": 0, "target": StrKey.encode_contract(CONTRACT),
                     "target_type": "SC_ADDRESS_TYPE_CONTRACT", "function_hex": "6d696e74",
-                    "argument_count": 1})
+                    "argument_count": 1, "arguments": [{"type": "SCV_U64", "value": str(2**64 - 1)}]})
                 self.assertIsNone(other)
                 self.assertEqual(upload["wasm_sha256"], sha256(b"abc").hexdigest())
                 self.assertEqual(upload["wasm_bytes"], 3)
