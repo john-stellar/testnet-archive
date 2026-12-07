@@ -1,6 +1,11 @@
 import {parseQuery} from "./search.mjs";
+import {contractStorage, validateContractStorage} from "./contract-storage.mjs";
+import {contractLifecycle, validateContractLifecycle} from "./contract-lifecycle.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationArgumentSummary} from "./invocation-arguments.mjs";
+import {invocationResultSummary} from "./invocation-results.mjs";
+import {contractDiagnostics, contractEvents, diagnosticAvailability} from "./contract-events.mjs";
+import {contractAuthorizationSummary} from "./contract-authorization.mjs";
 import {contractCreationActivity, validateContractDeployments} from "./contract-deployments.mjs";
 
 export function contractAddress(value) {
@@ -13,6 +18,8 @@ export function contractAddress(value) {
 
 export function validateContractActivity(ledger, validAddress) {
   validateContractDeployments(ledger, validAddress);
+  validateContractStorage(ledger, validAddress);
+  validateContractLifecycle(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_contract_addresses")) return;
   const map = ledger.transaction_contract_addresses;
   const invalid = () => { throw new Error("Invalid transaction contract references in search index."); };
@@ -81,21 +88,29 @@ function* sourceRows(index, ordinal, address, cursor) {
   for (let i = end; i >= 0; i--) {
     const ledger = index.ledgers[i];
     const ledgerReference = ledger.contract_addresses?.includes(address);
-    if (!ledgerReference && !ledger.transaction_operation_host_functions) continue;
+    if (!ledgerReference && !ledger.transaction_operation_host_functions && !ledger.transaction_contract_events && !ledger.transaction_contract_diagnostics) continue;
     const common = {reset:index.reset_date, sequence:ledger.sequence, ordinal,
       source:index.source_uri, digest:index.artifact_sha256};
     const resume = cursor && index.reset_date === cursor.reset &&
       ledger.sequence === cursor.sequence && ordinal === cursor.ordinal;
     const map = ledger.transaction_contract_addresses;
+    const lifecycle = contractLifecycle(ledger,address);
     if (!resume && ledgerReference) yield {...common, position:-1, hash:null, result:null,
+      lifecycle:lifecycle?.get(null) ?? (lifecycle ? [] : null),
       kind:"Ledger reference", complete:ledger.transaction_hashes.length === Object.keys(map ?? {}).length};
     for (let position = resume ? cursor.position + 1 : 0; position < ledger.transaction_hashes.length; position++) {
       const hash = ledger.transaction_hashes[position].toLowerCase();
       const invocationDetails = contractInvocations(ledger, hash, address);
       const creation = contractCreationActivity(ledger, hash, address);
-      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length) continue;
+      const events = contractEvents(ledger,hash,address);
+      const diagnostics = contractDiagnostics(ledger,hash,address);
+      const storage = contractStorage(ledger,hash,address);
+      const lifecycleChanges = lifecycle?.get(hash) ?? (lifecycle ? [] : null);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length && !storage?.length && !lifecycleChanges?.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        invocationDetails, result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
+        events, diagnostics, storage, lifecycle:lifecycleChanges, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        authorization:contractAuthorizationSummary(ledger,hash),
+        result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
   }
 }
@@ -131,5 +146,5 @@ export function contractReferenceStatus(row) {
       row.result.code < 0 ? "Failed transaction" : "Unknown transaction outcome") +
       " · " + row.result.name + " (" + row.result.code + ")";
   }
-  return [status, ...(row.creation ?? [])].join("; ");
+  return [status, ...(row.creation ?? []), ...(row.invocationReturns ?? []), ...(row.authorization ?? [])].join("; ");
 }

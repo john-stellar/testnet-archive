@@ -4,11 +4,13 @@ import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
+import {accountDetailHref} from "./account-reference.mjs";
 
 function matchAddress(match) {
-  if (!match.address?.startsWith("C")) return match.address || "—";
+  if (!match.address) return "—";
   const link = document.createElement("a");
-  link.href = contractDetailHref(match.reset,match.address);
+  link.href = match.address.startsWith("C") ? contractDetailHref(match.reset,match.address) :
+    accountDetailHref(match.reset,match.address);
   link.textContent = match.address;
   return link;
 }

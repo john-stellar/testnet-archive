@@ -31,6 +31,12 @@ test("dedicated archive destinations are linked and retain offline restrictions"
   assert.match(read("contracts"), /id="contract-rows"/);
   assert.match(read("contracts"), /Hosted contract activity is not yet available/);
   assert.match(read("contracts"), /href="contract\.html"/);
+  assert.match(read("accounts"), /href="account\.html"/);
+  const account = read("account");
+  assert.match(account, /src="account-detail-page\.mjs"/);
+  assert.match(account, /connect-src 'none'/);
+  assert.match(account, /id="account-rows"/);
+  for (const section of sections) assert.ok(account.includes('href="' + section + '.html"'), "account links to " + section);
   const contract = read("contract");
   assert.match(contract, /src="contract-detail-page\.mjs"/);
   assert.match(contract, /connect-src 'none'/);

@@ -317,6 +317,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
       page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
       detailLink.click()
     ]);
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     const title = page.getByRole("heading", {level:1});
     assert.equal(await title.textContent(), "Ledger 3 · Reset 2025-06-18");
     assert.match(await page.locator("#ledger-status").textContent(), /Select local/);
@@ -386,6 +387,7 @@ test("ledger details display complete header commitments and identify legacy omi
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
@@ -489,9 +491,11 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     }
     await checkResources(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles(files);
     // The offline form renders in place; wait for the result instead of a navigation.
-    await page.getByRole("button", {name:"Load ledger details"}).click({noWaitAfter:true});
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkResources(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
@@ -1006,4 +1010,111 @@ test("contract detail references are reset-qualified, shareable, and offline", a
     assert.equal(await rows.count(),50);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
+});
+
+test("account detail references are reset-qualified, shareable, and offline", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const reset = "2025-06-18", other = "2025-08-14", hash = "ab".repeat(32);
+  const data = (date,source,ledgers) => ({schema:"stellar-testnet-search-v1",reset_date:date,
+    source_uri:source,artifact_sha256:hash,ledgers});
+  const ledger = (sequence,addresses) => ({sequence,transaction_hashes:[hash],
+    ...(addresses === undefined ? {} : {account_addresses:addresses})});
+  const files = [data(reset,"first",Array.from({length:51},(_,i) => ledger(i+2,[account]))),
+    data(reset,"overlap",[ledger(2,[account])]),data(reset,"legacy",[ledger(3)]),
+    data(other,"other-reset",[ledger(2,[account])])].map((index,i) =>
+    ({name:i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))}));
+  await withPage(async page => {
+    await open(page,"search.html#q="+account);
+    await page.locator("#indexes").setInputFiles(files);
+    await page.locator("#search-reset").fill(reset);
+    await page.locator("#search button[type=submit]").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#search-output").waitFor({state:"visible"});
+    const link = page.locator("#search-rows").getByRole("link",{name:account,exact:true}).first();
+    const href = "account.html#reset="+reset+"&account="+account;
+    assert.equal(await link.getAttribute("href"),href);
+    await link.focus();
+    await Promise.all([page.waitForURL(new URL(href,base).href),page.keyboard.press("Enter")]);
+    assert.equal(await page.locator("#account-reset").inputValue(),reset);
+    assert.equal(await page.locator("#account-address").inputValue(),account);
+    await page.locator("#account-indexes").setInputFiles(files);
+    const submit = page.getByRole("button",{name:"Load account details"});
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#account-detail").waitFor({state:"visible"});
+    const rows = page.locator("#account-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
+    assert.match(await page.locator("#account-status").textContent(),/of 52.*lack account address metadata/);
+    assert.match(await page.locator("#account-coverage").textContent(),/^Partial history/);
+    assert.match(await page.locator("#account-coverage").textContent(),/complete reset history are not established/);
+    assert.match(await page.locator("main").textContent(),/Historical account state unavailable/);
+    await page.getByRole("button",{name:"Next page"}).click();
+    assert.equal(await rows.count(),2);
+    await page.locator("#account-reset").fill(other);
+    assert.equal(await page.locator("#account-detail").isHidden(),true);
+    assert.match(await page.locator("#account-coverage").textContent(),/^History unavailable/);
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#account-detail").waitFor({state:"visible"});
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/other-reset/);
+    assert.equal(new URL(page.url()).hash,"#reset="+other+"&account="+account);
+    await page.goBack();
+    await page.waitForFunction(date => document.querySelector("#account-reset").value === date,reset);
+    assert.equal(await rows.count(),50);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
+test("contract activity displays recorded event topics and data without live requests", async () => {
+  const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+  const hash = "ab".repeat(32);
+  const index = {schema:"stellar-testnet-search-v1",reset_date:"2025-06-18",
+    source_uri:"archive",artifact_sha256:hash,ledgers:[{sequence:2,transaction_hashes:[hash],
+      contract_addresses:[address],transaction_contract_events:{[hash]:[{
+        address,event_index:0,type:1,source:"soroban",source_index:0,
+        operation_index:null,stage:null,topics:[{xdr_hex:"0000000f000000046d696e74"},
+          {xdr_hex:"0000000d00000200"+"ab".repeat(512)}],
+        data:{xdr_hex:"000000030000002a"}
+      }]},transaction_contract_diagnostics:{[hash]:[]},
+      transaction_diagnostic_availability:{[hash]:{state:"available",count:2}},
+      transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
+      contract_lifecycle:[{address,durability:1,key_xdr:"0000000600000001"+"00".repeat(32)+"000000030000006300000001",
+         key_hash:"cd".repeat(32),kind:"ttl_updated",transaction_hash:hash,scope:"operation",
+         stream_index:1,operation_index:0,change_index:1,before:100,after:200}],
+       transaction_contract_storage:{[hash]:[{address,scope:"operation",operation_index:0,
+        stream_index:1,change_index:0,change_type:1,durability:1,
+        key_xdr:"0000000300000063",value_xdr:"000000030000002a"}]}}]};
+  await withPage(async page => {
+    await open(page,"contracts.html");
+    await page.locator("#contract-indexes").setInputFiles({
+      name:"events.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))});
+    await page.locator("#contract-address").fill(address);
+    await page.getByRole("button",{name:"Search contract activity"}).click();
+    await page.locator("#contract-output").waitFor({state:"visible"});
+    const rows = page.locator("#contract-rows tr");
+    assert.equal(await rows.count(),2);
+    assert.equal(await rows.first().locator("td").nth(10).textContent(),"—");
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
+    assert.match(await rows.first().locator("td").nth(11).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
+    assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
+    const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
+    await downloadButton.focus();
+    const [download] = await Promise.all([page.waitForEvent("download"),page.keyboard.press("Enter")]);
+    assert.equal(download.suggestedFilename(),"contract-record-2025-06-18-2-0-"+address+"-"+hash+".json");
+    const exported = JSON.parse(await readFile(await download.path(),"utf8"));
+    assert.equal(exported.schema,"stellar-testnet-contract-record-v1");
+    assert.equal(exported.contract_address,address);
+    assert.equal(exported.verification,"not_checked");
+    assert.equal(exported.source_uri,"archive");
+    assert.deepEqual(exported.events,index.ledgers[0].transaction_contract_events[hash]);
+    assert.deepEqual(exported.diagnostics,[]);
+    assert.deepEqual(exported.diagnostic_availability,{state:"available",count:2});
+    assert.deepEqual(exported.invocations,[]);
+    assert.equal(exported.invocation_metadata_complete,false);
+  });
 });
