@@ -111,6 +111,8 @@ def ledger_entry(record):
         (event["address"] for rows in diagnostics.values() for event in rows)))
     return {
         "sequence": header.ledger_seq.uint32,
+        "ledger_hash": arm.ledger_header.hash.hash.hex(),
+        "previous_ledger_hash": header.previous_ledger_hash.hash.hex(),
         "close_time": str(int.from_bytes(header.scp_value.close_time.to_xdr_bytes(), "big")),
         "protocol_version": header.ledger_version.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),

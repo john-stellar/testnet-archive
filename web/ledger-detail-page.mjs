@@ -65,6 +65,8 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
+      ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+      ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],

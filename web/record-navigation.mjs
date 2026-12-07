@@ -44,6 +44,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     observations.push({
       protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
         ? version : null,
+      ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
+      previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
@@ -180,6 +182,10 @@ export function createRecordNavigator(output, getIndexes) {
       group.append(element("h3", "Index observation"));
       const details = doc.createElement("dl");
       for (const [label, value] of [
+        ...(record.hash === null ? [
+          ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+          ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
+        ] : []),
         ...sourceObjectDetails(observation),
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
