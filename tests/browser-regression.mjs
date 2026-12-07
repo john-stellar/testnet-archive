@@ -317,6 +317,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
       page.waitForURL("**/ledger.html#reset=2025-06-18&ledger=3"),
       detailLink.click()
     ]);
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     const title = page.getByRole("heading", {level:1});
     assert.equal(await title.textContent(), "Ledger 3 · Reset 2025-06-18");
     assert.match(await page.locator("#ledger-status").textContent(), /Select local/);
@@ -386,6 +387,7 @@ test("ledger details display complete header commitments and identify legacy omi
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles([
       fixture("current.json", index), fixture("legacy.json", legacy)
     ]);
@@ -488,8 +490,10 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     }
     await checkResources(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles(files);
-    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     await checkResources(page.locator("#ledger-observations dl"));
   }, {width:375,height:800});
@@ -1015,7 +1019,10 @@ test("contract activity displays recorded event topics and data without live req
       }]},transaction_contract_diagnostics:{[hash]:[]},
       transaction_diagnostic_availability:{[hash]:{state:"available",count:2}},
       transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
-      transaction_contract_storage:{[hash]:[{address,scope:"operation",operation_index:0,
+      contract_lifecycle:[{address,durability:1,key_xdr:"0000000600000001"+"00".repeat(32)+"000000030000006300000001",
+         key_hash:"cd".repeat(32),kind:"ttl_updated",transaction_hash:hash,scope:"operation",
+         stream_index:1,operation_index:0,change_index:1,before:100,after:200}],
+       transaction_contract_storage:{[hash]:[{address,scope:"operation",operation_index:0,
         stream_index:1,change_index:0,change_type:1,durability:1,
         key_xdr:"0000000300000063",value_xdr:"000000030000002a"}]}}]};
   await withPage(async page => {
@@ -1027,9 +1034,11 @@ test("contract activity displays recorded event topics and data without live req
     await page.locator("#contract-output").waitFor({state:"visible"});
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
-    assert.equal(await rows.first().locator("td").last().textContent(),"—");
-    assert.match(await rows.last().locator("td").last().textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
+    assert.equal(await rows.first().locator("td").nth(10).textContent(),"—");
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
     assert.match(await rows.last().locator("td").nth(9).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.last().locator("td").last().textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
+    assert.match(await rows.first().locator("td").nth(11).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
   });
 });
