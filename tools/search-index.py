@@ -10,6 +10,7 @@ from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
 from contract_activity import indexed_contract_activity
+from account_activity import indexed_account_activity
 from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
                              indexed_diagnostic_availability)
 from contract_deployments import indexed_contract_deployments
@@ -23,6 +24,7 @@ from operation_trustlines import indexed_operation_trustlines
 from operation_claimable_balances import indexed_operation_claimable_balances
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
+from account_configuration_changes import indexed_account_configuration_changes
 from account_lifecycle import indexed_account_lifecycle
 from transaction_conditions import indexed_transaction_conditions
 from transaction_signatures import indexed_transaction_signatures
@@ -105,12 +107,18 @@ def ledger_entry(record):
     diagnostics = indexed_contract_diagnostics(arm)
     diagnostic_availability = indexed_diagnostic_availability(arm)
     addresses = ledger_addresses(record)
+    account_activity = indexed_account_activity(record, arm)
+    for field, rows in account_activity.items():
+        ledger_field = field.removeprefix("transaction_")
+        addresses[ledger_field] = sorted(set(addresses[ledger_field]).union(*rows.values()))
     addresses["contract_addresses"] = sorted(set(addresses["contract_addresses"]).union(
         *(refs for refs in contract_activity.values()),
         (event["address"] for rows in events.values() for event in rows),
         (event["address"] for rows in diagnostics.values() for event in rows)))
     return {
         "sequence": header.ledger_seq.uint32,
+        "ledger_hash": arm.ledger_header.hash.hash.hex(),
+        "previous_ledger_hash": header.previous_ledger_hash.hash.hex(),
         "close_time": str(int.from_bytes(header.scp_value.close_time.to_xdr_bytes(), "big")),
         "protocol_version": header.ledger_version.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
@@ -128,6 +136,7 @@ def ledger_entry(record):
             }
         ),
         **addresses,
+        **account_activity,
         **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
         **({"transaction_contract_events": events} if events else {}),
         **({"transaction_contract_diagnostics": diagnostics} if diagnostics else {}),
@@ -136,6 +145,7 @@ def ledger_entry(record):
         **indexed_contract_storage(record, arm),
         **indexed_contract_lifecycle(record, arm),
         **indexed_transaction_changes(record, arm),
+        **indexed_account_configuration_changes(record, arm),
         **indexed_account_lifecycle(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
