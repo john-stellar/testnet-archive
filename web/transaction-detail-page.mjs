@@ -4,7 +4,7 @@ import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails} from "./record-navigation.mjs";
+import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 
 const title = document.getElementById("transaction-title");
@@ -65,6 +65,7 @@ function render() {
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
+    appendOriginalArtifact(document, metadata, observation);
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);

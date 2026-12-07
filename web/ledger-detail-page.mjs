@@ -3,7 +3,7 @@ import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -84,6 +84,7 @@ function render() {
     ]) metadata.append(element("dt", label), element("dd", value));
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+    appendOriginalArtifact(document, metadata, observation);
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);

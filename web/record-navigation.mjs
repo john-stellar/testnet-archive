@@ -5,7 +5,7 @@ import {validDate} from "./manifest.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
-import {originalSourceObject} from "./downloads.mjs";
+import {historicalDownload, originalSourceObject} from "./downloads.mjs";
 import {downloadTransactionRecord} from "./transaction-download.mjs";
 import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
@@ -129,6 +129,37 @@ export function recordVerificationDetails(observation) {
   ];
 }
 
+// Only the exact source object validated against the index batch is linkable.
+// Reconstruct its URL using the public download validator, not arbitrary URI text.
+export function appendOriginalArtifact(doc, metadata, observation) {
+  const term = doc.createElement("dt");
+  term.textContent = "Original compressed artifact";
+  const value = doc.createElement("dd");
+  value.textContent = "Unavailable — no exact matching public artifact";
+  if (observation.sourceObject) {
+    const split = observation.sourceObject.indexOf("/");
+    try {
+      const object = historicalDownload(observation.sourceObject.slice(0, split),
+        observation.sourceObject.slice(split + 1));
+      if (object.url === observation.source) {
+        const anchor = doc.createElement("a");
+        anchor.textContent = "Download original compressed artifact";
+        anchor.href = object.url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        value.textContent = "";
+        value.append(anchor);
+        const notice = doc.createElement("span");
+        notice.textContent = " (opens in a new tab; availability and bytes not checked)";
+        value.append(notice);
+      }
+    } catch {
+      // Malformed or legacy provenance remains non-linkable.
+    }
+  }
+  metadata.append(term, value);
+}
+
 export function archiveDigestDetails(observation) {
   return [
     ["Recorded artifact SHA-256", observation.digest],
@@ -174,7 +205,8 @@ export function ledgerCommitmentDetails(observation) {
 }
 
 // Navigation stays in the current page so selected files do not need to be
-// reopened. All display values are text; no index-provided URI becomes a link.
+// reopened. Index-provided text is never interpreted as markup; only validated
+// public artifact URLs become external links.
 export function createRecordNavigator(output, getIndexes) {
   const doc = output.ownerDocument;
   const panel = doc.createElement("section");
@@ -272,6 +304,7 @@ export function createRecordNavigator(output, getIndexes) {
           ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
+      appendOriginalArtifact(doc, details, observation);
       if (record.hash === null) {
         details.append(element("dt", "Protocol version"),
           element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
