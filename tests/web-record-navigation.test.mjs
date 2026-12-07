@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails, ledgerActivityDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -437,6 +437,38 @@ test("decoded header and original XDR remain per-observation and render as text"
     index.ledgers[0].ledger_header = value;
     assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
   }
+});
+
+test("ledger activity counts distinguish zero, missing, and source-specific observations", () => {
+  const current = batch(reset, "current", [[3, [tx]]]);
+  Object.assign(current.ledgers[0], {operation_count: 3, event_count: 0});
+  const partial = batch(reset, "partial", [[3, [tx]]]);
+  partial.ledgers[0].event_count = 2;
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "elsewhere", [[3, []]]);
+  elsewhere.ledgers[0].operation_count = 99;
+  const selected = [current, partial, legacy, elsewhere].map(validateIndex);
+  const observations = relatedRecord(selected, reset, 3).observations;
+  const unavailable = "Unavailable in this index — regenerate from XDR if available";
+  assert.deepEqual(observations.map(o => ledgerActivityDetails(o).map(pair => pair[1])),
+    [[3, 0], [unavailable, 2], [unavailable, unavailable]]);
+  for (const field of ["operation_count", "event_count"]) {
+    for (const value of [null, -1, 1.5, "2", true, [], Number.MAX_SAFE_INTEGER + 1]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger activity count/);
+    }
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.deepEqual(details.map(dl => {
+    const fields = Object.fromEntries(dl.children.filter((_, i) => i % 2 === 0)
+      .map((node, i) => [node.textContent, dl.children[i * 2 + 1].textContent]));
+    return [fields["Operation count"], fields["Recorded event count (excluding diagnostics)"]];
+  }), [[3, 0], [unavailable, 2], [unavailable, unavailable]]);
 });
 
 test("ledger navigation renders chain comparisons for each observation, not transactions", () => {
