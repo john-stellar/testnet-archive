@@ -30,6 +30,8 @@ class SearchIndexTest(unittest.TestCase):
         tx = xdr.TransactionResultMeta.from_xdr_bytes(digest + struct.pack(">qiIIII", 0, -2, 0, 0, 0, 0))
         ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
         ledger.v0.tx_processing.append(tx)
+        ledger.v0.ledger_header.header.scp_value.close_time = xdr.TimePoint.from_xdr_bytes(
+            struct.pack(">Q", 1786665600))
         ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
         ledger.v0.ledger_header.header.tx_set_result_hash = xdr.Hash(bytes.fromhex("34" * 32))
         ledger.v0.ledger_header.header.ledger_version = xdr.Uint32(18)
@@ -55,12 +57,13 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(base64.b64decode(header["xdr"], validate=True), original.to_xdr_bytes())
                 self.assertEqual(json.loads(header["decoded"])["ledger_seq"]["uint32"], str(item["sequence"]))
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "close_time": "0", "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
+                 "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "close_time": "1786665600", "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
@@ -72,6 +75,7 @@ class SearchIndexTest(unittest.TestCase):
                      "result_xdr": tx.result.result.to_xdr(),
                      "metadata_xdr": tx.tx_apply_processing.to_xdr()}},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
+                 "account_lifecycle": [],
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
