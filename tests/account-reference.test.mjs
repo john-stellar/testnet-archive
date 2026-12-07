@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {accountDetailHref,parseAccountDetail,accountRecord} from "../web/account-reference.mjs";
+import {accountDetailHref,parseAccountDetail,accountRecord,accountTransactions} from "../web/account-reference.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -58,4 +58,31 @@ test("muxed detail links and records preserve the exact indexed address kind", (
   assert.equal(accountRecord(indexes,other,muxed).observations.length,0);
   assert.equal(accountRecord(indexes,reset,different).observations.length,0);
   assert.equal(accountRecord(indexes,reset,account).observations.length,2);
+});
+
+test("transaction account index matches exact identities and preserves reset and source", () => {
+  const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";
+  const second = "cd".repeat(32), third = "ef".repeat(32);
+  const batch = (date,source,extra) => validateIndex({schema:"stellar-testnet-search-v1",
+    reset_date:date,source_uri:source,artifact_sha256:digest,ledgers:[{sequence:2,
+      transaction_hashes:[digest,second,third],account_addresses:[account],
+      muxed_account_addresses:[muxed],...extra}]});
+  const maps = {transaction_account_addresses:{[digest]:[account],[second]:[]},
+    transaction_muxed_account_addresses:{[digest]:[muxed],[second]:[]}};
+  const indexes = [batch(reset,"first",maps),batch(other,"elsewhere",maps),
+    batch(reset,"overlap",maps),batch(reset,"legacy",{})];
+  for (const address of [account,muxed]) {
+    const result = accountTransactions(indexes,reset,address);
+    assert.deepEqual(result.observations.map(row => [row.reset,row.source,row.position,row.hash]),
+      [[reset,"first",0,digest],[reset,"overlap",0,digest]]);
+    assert.equal(result.missingTransactionMetadata,5);
+  }
+  for (const bad of [null,[],{[digest]:[account,account]},{[digest]:[muxed]},
+    {[digest.toUpperCase()]:[account]},{["12".repeat(32)]:[account]}]) {
+    assert.throws(() => batch(reset,"bad",{transaction_account_addresses:bad}),/Invalid transaction account/);
+  }
+  assert.throws(() => batch(reset,"bad",{transaction_hashes:[digest,digest],
+    transaction_account_addresses:{[digest]:[account]}}),/Invalid transaction account/);
+  assert.throws(() => batch(reset,"bad",{account_addresses:[],
+    transaction_account_addresses:{[digest]:[account]}}),/Invalid transaction account/);
 });

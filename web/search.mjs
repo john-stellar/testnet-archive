@@ -120,6 +120,25 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    for (const prefix of ["G", "M"]) {
+      const field = addressFields[prefix];
+      const map = ledger["transaction_" + field];
+      if (!Object.hasOwn(ledger, "transaction_" + field)) continue;
+      const invalid = () => { throw new Error("Invalid transaction account references in search index."); };
+      if (!map || typeof map !== "object" || Array.isArray(map) ||
+          !Array.isArray(ledger[field])) invalid();
+      const addresses = new Set(ledger[field]), counts = new Map();
+      for (const hash of ledger.transaction_hashes) {
+        const key = hash.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [hash, refs] of Object.entries(map)) {
+        if (counts.get(hash) !== 1 || !Array.isArray(refs) ||
+            new Set(refs).size !== refs.length || refs.some(ref =>
+              typeof ref !== "string" || !ref.startsWith(prefix) ||
+              !validAddress(ref) || !addresses.has(ref))) invalid();
+      }
+    }
     validateContractActivity(ledger, validAddress);
     validateContractEvents(ledger, validAddress);
     validateTransactionXdr(ledger);
