@@ -115,6 +115,7 @@ class SearchIndexTest(unittest.TestCase):
                 ledger = xdr.LedgerCloseMeta.from_xdr_bytes(ledger.to_xdr_bytes())
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
+                self.assertEqual(entry["close_time"], "1700000000")
                 original = getattr(ledger, f"v{version}").ledger_header.header
                 self.assertEqual(base64.b64decode(entry["ledger_header"]["xdr"], validate=True), original.to_xdr_bytes())
                 decoded = json.loads(entry["ledger_header"]["decoded"])
