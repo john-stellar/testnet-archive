@@ -10,6 +10,7 @@ from stellar_sdk import StrKey, xdr
 
 from ledger_order import transaction_fee_rows
 from contract_activity import indexed_contract_activity
+from account_activity import indexed_account_activity
 from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
                              indexed_diagnostic_availability)
 from contract_deployments import indexed_contract_deployments
@@ -105,6 +106,10 @@ def ledger_entry(record):
     diagnostics = indexed_contract_diagnostics(arm)
     diagnostic_availability = indexed_diagnostic_availability(arm)
     addresses = ledger_addresses(record)
+    account_activity = indexed_account_activity(record, arm)
+    for field, rows in account_activity.items():
+        ledger_field = field.removeprefix("transaction_")
+        addresses[ledger_field] = sorted(set(addresses[ledger_field]).union(*rows.values()))
     addresses["contract_addresses"] = sorted(set(addresses["contract_addresses"]).union(
         *(refs for refs in contract_activity.values()),
         (event["address"] for rows in events.values() for event in rows),
@@ -130,6 +135,7 @@ def ledger_entry(record):
             }
         ),
         **addresses,
+        **account_activity,
         **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
         **({"transaction_contract_events": events} if events else {}),
         **({"transaction_contract_diagnostics": diagnostics} if diagnostics else {}),
