@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -41,6 +41,27 @@ test("transaction navigation does not leak into another ledger, reset, or observ
   }
   const max = batch(reset, "end", [[4294967295, []]]);
   assert.equal(relatedRecord([max], reset, 4294967295).next, null);
+});
+
+test("record digest display preserves separate manifest observations and legacy indexes", () => {
+  const first = batch(reset, "first", [[3, [tx]]]);
+  const second = batch(reset, "second", [[3, [tx]]]);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const foreign = batch(other, "foreign", [[3, [tx]]]);
+  first.manifest_sha256 = "11".repeat(32);
+  second.manifest_sha256 = "22".repeat(32);
+  foreign.manifest_sha256 = "33".repeat(32);
+  for (const index of [first, second, legacy, foreign]) validateIndex(index);
+  for (const hash of [null, tx]) {
+    const record = relatedRecord([first, second, legacy, foreign], reset, 3, hash);
+    assert.deepEqual(record.observations.map(archiveDigestDetails),
+      [first.manifest_sha256, second.manifest_sha256, "Unavailable — regenerate this index"].map(value => [
+        ["Recorded artifact SHA-256", first.artifact_sha256], ["Recorded manifest SHA-256", value]
+      ]));
+  }
+  for (const invalid of [null, 42, "ab", "zz".repeat(32)]) {
+    assert.throws(() => validateIndex({...first, manifest_sha256:invalid}), /Invalid manifest SHA-256/);
+  }
 });
 
 // Minimal DOM double exercises the actual controls without a browser or
@@ -282,4 +303,123 @@ test("original source object identifiers retain exact keys and reset scope", () 
 test("standalone ledger detail uses the same source identifier display", () => {
   const page = readFileSync(new URL("../web/ledger-detail-page.mjs",import.meta.url),"utf8");
   assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
+});
+
+test("header hashes remain observation-specific and legacy fields are explicitly unavailable", () => {
+  const first = batch(reset, "first", [[3, []]]);
+  first.ledgers[0].ledger_hash = "AB".repeat(32);
+  first.ledgers[0].previous_ledger_hash = "00".repeat(32);
+  const otherVersion = batch(reset, "second", [[3, []]]);
+  otherVersion.ledgers[0].ledger_hash = "cd".repeat(32);
+  otherVersion.ledgers[0].previous_ledger_hash = "ef".repeat(32);
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const differentReset = batch(other, "other", [[3, []]]);
+  differentReset.ledgers[0].ledger_hash = "98".repeat(32);
+  const selected = [first, otherVersion, legacy, differentReset].map(validateIndex);
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o => [o.ledgerHash, o.previousLedgerHash]),
+    [["ab".repeat(32), "00".repeat(32)], ["cd".repeat(32), "ef".repeat(32)], [null, null]]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const definitions = descendants(output).filter(n => n.tag === "dd").map(n => n.textContent);
+  assert.ok(definitions.includes("ab".repeat(32)));
+  assert.ok(definitions.includes("00".repeat(32)));
+  assert.ok(definitions.includes("cd".repeat(32)));
+  assert.ok(!definitions.includes("98".repeat(32)));
+  const legacyDetails = descendants(output).filter(node => node.tag === "dl").at(-1);
+  for (const label of ["Ledger hash", "Previous ledger hash"]) {
+    const position = legacyDetails.children.findIndex(node => node.tag === "dt" && node.textContent === label);
+    assert.ok(position >= 0);
+    assert.equal(legacyDetails.children[position + 1].textContent, "Unavailable — regenerate this index");
+  }
+  for (const field of ["ledger_hash", "previous_ledger_hash"]) {
+    for (const value of [null, 0, "", "a".repeat(63), "a".repeat(64) + "\n", "g".repeat(64)]) {
+      const malformed = batch(reset, "bad", [[3, []]]);
+      malformed.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(malformed), /Invalid ledger header hash/);
+    }
+  }
+});
+
+test("ledger outcomes distinguish mixed, empty, and legacy observations", () => {
+  const mixed = batch(reset, "mixed", [[3, [tx, sibling]]]);
+  Object.assign(mixed.ledgers[0], {successful_transaction_count: 1, failed_transaction_count: 1});
+  const empty = batch(reset, "empty", [[3, []]]);
+  Object.assign(empty.ledgers[0], {successful_transaction_count: 0, failed_transaction_count: 0});
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const selected = [validateIndex(mixed), validateIndex(empty), legacy];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.successfulTransactionCount, o.failedTransactionCount]), [[1, 1], [0, 0], [null, null]]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  for (const [i, expected] of [[0, 1], [1, 0], [2, "Unavailable in this index — regenerate from XDR"]]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.equal(pairs["Successful transaction count"], expected);
+    assert.equal(pairs["Failed transaction count"], expected);
+  }
+  for (const counts of [
+    {successful_transaction_count: 0}, {failed_transaction_count: 0},
+    {successful_transaction_count: 1, failed_transaction_count: 0},
+    {successful_transaction_count: -1, failed_transaction_count: 1},
+    {successful_transaction_count: 0.5, failed_transaction_count: 0.5},
+    {successful_transaction_count: "0", failed_transaction_count: 0},
+    {successful_transaction_count: null, failed_transaction_count: 0},
+    {successful_transaction_count: Number.MAX_SAFE_INTEGER + 1, failed_transaction_count: 0}
+  ]) {
+    const invalid = batch(reset, "invalid", [[3, []]]);
+    Object.assign(invalid.ledgers[0], counts);
+    assert.throws(() => validateIndex(invalid), /Invalid transaction outcome counts/);
+  }
+});
+
+test("decoded header and original XDR remain per-observation and render as text", () => {
+  const index = batch(reset, "header", [[3, []]]);
+  const header = {decoded: JSON.stringify({ledger_seq:{uint32:"3"}, example:"<img src=x>"}),
+    xdr:"AAAAAw=="};
+  index.ledgers[0].ledger_header = header;
+  validateIndex(index);
+  const selected = [index, batch(reset, "legacy", [[3, []]]), batch(other, "other", [[3, []]])];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o => o.ledgerHeader), [header, null]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  assert.deepEqual(descendants(output).filter(node => node.tag === "pre").map(node => node.textContent),
+    [header.decoded, header.xdr]);
+  assert.equal(descendants(output).filter(node => node.tag === "img").length, 0);
+  for (const value of [null, {}, {...header, xdr:"not xdr"}, {...header, xdr:"AA=="},
+    {...header, xdr:"AAAAAw"}, {...header, decoded:"[]"}, {...header, decoded:'{"ledger_seq":{"uint32":"4"}}'}]) {
+    index.ledgers[0].ledger_header = value;
+    assert.throws(() => validateIndex(index), /Invalid decoded ledger header or XDR/);
+  }
+});
+
+test("ledger navigation renders chain comparisons for each observation, not transactions", () => {
+  const left = batch(reset, "left", [[2, []]]);
+  left.ledgers[0].ledger_hash = "ab".repeat(32);
+  const middle = batch(reset, "middle", [[3, [tx]]]);
+  middle.ledgers[0].previous_ledger_hash = "ab".repeat(32);
+  middle.ledgers[0].ledger_hash = "cd".repeat(32);
+  const conflicting = batch(reset, "conflicting", [[3, []]]);
+  conflicting.ledgers[0].previous_ledger_hash = "ef".repeat(32);
+  const right = batch(reset, "right", [[4, []]]);
+  right.ledgers[0].previous_ledger_hash = "cd".repeat(32);
+  const selected = [left, middle, conflicting, right].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl").map(node =>
+    Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((child, j) => [child.textContent, node.children[j * 2 + 1].textContent])));
+  assert.match(details[0]["Previous-ledger chain link"], /^Match/);
+  assert.match(details[0]["Next-ledger chain link"], /^Match/);
+  assert.match(details[1]["Previous-ledger chain link"], /^Mismatch/);
+  assert.match(details[1]["Next-ledger chain link"], /hashes unavailable/);
+  assert.match(details[0]["Chain verification basis"], /not independently verified/);
+  navigator.recordButton(reset, 3, tx).click();
+  assert.ok(!descendants(output).some(node => node.tag === "dt" && node.textContent === "Previous-ledger chain link"));
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  assert.ok(page.includes("...ledgerChainDetails(indexes, reset, sequence, observation)"));
 });
