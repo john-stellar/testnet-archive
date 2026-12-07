@@ -49,6 +49,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       sorobanResources: ledger.soroban_resources ?? null,
+      successfulTransactionCount: ledger.successful_transaction_count ?? null,
+      failedTransactionCount: ledger.failed_transaction_count ?? null,
       headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
@@ -98,6 +100,14 @@ export function sourceObjectDetails(observation) {
     ["Source", observation.source],
     ["Original source object (reset-qualified key)", observation.sourceObject ??
       "Unavailable — source URI does not identify an exact matching Galexie object"]
+  ];
+}
+
+export function ledgerTransactionOutcomeDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Successful transaction count", observation.successfulTransactionCount ?? unavailable],
+    ["Failed transaction count", observation.failedTransactionCount ?? unavailable]
   ];
 }
 
@@ -197,7 +207,7 @@ export function createRecordNavigator(output, getIndexes) {
         ["Recorded artifact SHA-256", observation.digest],
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
-        ...(record.hash === null ? ledgerCommitmentDetails(observation) : [
+        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],

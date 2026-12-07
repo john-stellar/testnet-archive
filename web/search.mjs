@@ -105,6 +105,14 @@ export function validateIndex(index) {
     if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
       throw new Error("Invalid ledger close time in search index.");
     }
+    const countFields = ["successful_transaction_count", "failed_transaction_count"];
+    // Both outcomes must be present together and account for every transaction.
+    if (countFields.some(field => Object.hasOwn(ledger, field)) &&
+        (!countFields.every(field => Object.hasOwn(ledger, field) &&
+          Number.isSafeInteger(ledger[field]) && ledger[field] >= 0) ||
+          ledger.successful_transaction_count + ledger.failed_transaction_count !== ledger.transaction_hashes.length)) {
+      throw new Error("Invalid transaction outcome counts in search index.");
+    }
     // Older indexes omit header hashes; never substitute artifact or transaction hashes.
     for (const field of ["ledger_hash", "previous_ledger_hash"]) {
       if (Object.hasOwn(ledger, field) && (typeof ledger[field] !== "string" ||

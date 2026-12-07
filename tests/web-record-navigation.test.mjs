@@ -319,3 +319,37 @@ test("header hashes remain observation-specific and legacy fields are explicitly
     }
   }
 });
+
+test("ledger outcomes distinguish mixed, empty, and legacy observations", () => {
+  const mixed = batch(reset, "mixed", [[3, [tx, sibling]]]);
+  Object.assign(mixed.ledgers[0], {successful_transaction_count: 1, failed_transaction_count: 1});
+  const empty = batch(reset, "empty", [[3, []]]);
+  Object.assign(empty.ledgers[0], {successful_transaction_count: 0, failed_transaction_count: 0});
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const selected = [validateIndex(mixed), validateIndex(empty), legacy];
+  assert.deepEqual(relatedRecord(selected, reset, 3).observations.map(o =>
+    [o.successfulTransactionCount, o.failedTransactionCount]), [[1, 1], [0, 0], [null, null]]);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  for (const [i, expected] of [[0, 1], [1, 0], [2, "Unavailable in this index — regenerate from XDR"]]) {
+    const pairs = Object.fromEntries(details[i].children.filter((_, j) => j % 2 === 0)
+      .map((node, j) => [node.textContent, details[i].children[j * 2 + 1].textContent]));
+    assert.equal(pairs["Successful transaction count"], expected);
+    assert.equal(pairs["Failed transaction count"], expected);
+  }
+  for (const counts of [
+    {successful_transaction_count: 0}, {failed_transaction_count: 0},
+    {successful_transaction_count: 1, failed_transaction_count: 0},
+    {successful_transaction_count: -1, failed_transaction_count: 1},
+    {successful_transaction_count: 0.5, failed_transaction_count: 0.5},
+    {successful_transaction_count: "0", failed_transaction_count: 0},
+    {successful_transaction_count: null, failed_transaction_count: 0},
+    {successful_transaction_count: Number.MAX_SAFE_INTEGER + 1, failed_transaction_count: 0}
+  ]) {
+    const invalid = batch(reset, "invalid", [[3, []]]);
+    Object.assign(invalid.ledgers[0], counts);
+    assert.throws(() => validateIndex(invalid), /Invalid transaction outcome counts/);
+  }
+});

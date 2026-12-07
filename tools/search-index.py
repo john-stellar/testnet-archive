@@ -116,6 +116,10 @@ def ledger_entry(record):
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
     header = arm.ledger_header.header
+    success_codes = (xdr.TransactionResultCode.txSUCCESS,
+                     xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS)
+    successful = sum(tx.result.result.result.code in success_codes
+                     for tx in arm.tx_processing)
     results = transaction_results(arm)
     contract_activity = indexed_contract_activity(record, arm)
     events = indexed_contract_events(arm)
@@ -132,6 +136,8 @@ def ledger_entry(record):
         (event["address"] for rows in diagnostics.values() for event in rows)))
     return {
         "sequence": header.ledger_seq.uint32,
+        "successful_transaction_count": successful,
+        "failed_transaction_count": len(arm.tx_processing) - successful,
         "header_fields": additional_header_fields(header),
         "ledger_hash": arm.ledger_header.hash.hash.hex(),
         "previous_ledger_hash": header.previous_ledger_hash.hash.hex(),

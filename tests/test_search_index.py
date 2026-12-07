@@ -67,14 +67,14 @@ class SearchIndexTest(unittest.TestCase):
                 "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
             })
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "close_time": "0", "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "successful_transaction_count": 0, "failed_transaction_count": 0, "close_time": "0", "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "successful_transaction_count": 0, "failed_transaction_count": 1, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "account_configuration_changes": [],
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
@@ -110,6 +110,32 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(entry["base_reserve"], 5000000)
                 self.assertEqual(entry["max_tx_set_size"], 1000)
                 self.assertEqual(entry["transaction_hashes"], [])
+                self.assertEqual(entry["successful_transaction_count"], 0)
+                self.assertEqual(entry["failed_transaction_count"], 0)
+
+    def test_transaction_outcomes_include_fee_bump_results(self):
+        ledger = xdr.LedgerCloseMeta.from_xdr_bytes(record(3))
+        # Encode the result pair, fee changes, and v0 transaction metadata.
+        def transaction(code, inner_code=None):
+            raw = bytes(32) + struct.pack(">qi", 0, code)
+            if inner_code is not None:
+                raw += bytes(32) + struct.pack(">qi", 0, inner_code)
+                if inner_code in (0, -1):
+                    raw += struct.pack(">I", 0)
+                raw += struct.pack(">I", 0)
+            elif code in (0, -1):
+                raw += struct.pack(">I", 0)
+            raw += struct.pack(">IIII", 0, 0, 0, 0)
+            return xdr.TransactionResultMeta.from_xdr_bytes(raw)
+
+        ledger.v0.tx_processing.extend([
+            transaction(0), transaction(-2), transaction(1, 0),
+            transaction(-13, -1),
+        ])
+        entry = search_index.ledger_entry(ledger)
+        self.assertEqual(entry["successful_transaction_count"], 2)
+        self.assertEqual(entry["failed_transaction_count"], 2)
+        self.assertEqual(len(entry["transaction_hashes"]), 4)
 
     def test_transaction_fees_follow_processing_hashes_across_metadata_arms(self):
         from ledger_order import envelope_hash
