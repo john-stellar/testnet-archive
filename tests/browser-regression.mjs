@@ -488,6 +488,7 @@ test("ledger explorer displays recorded Soroban resource observations", async ()
     }
     await checkResources(page.locator('section[aria-labelledby="related-record-heading"] dl'));
     await page.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.getByText("Select local search indexes to load this ledger.",{exact:true}).waitFor({state:"visible"});
     await page.locator("#ledger-indexes").setInputFiles(files);
     await page.getByRole("button", {name:"Load ledger details"}).focus();
     await page.keyboard.press("Enter");
