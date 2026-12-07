@@ -18,9 +18,11 @@ def indexed_account_lifecycle(record, arm):
             key = change.ledger_key_xdr
             if change.change_type not in (0, 2) or key[:4] != bytes(4):
                 continue
-            account = xdr.LedgerKey.from_xdr_bytes(key).account.account_id
+            # Canonical account LedgerKey: entry type, public-key type, Ed25519 bytes.
+            if len(key) != 40 or key[:8] != bytes(8):
+                raise ValueError("Unsupported account ledger key")
             rows.append({
-                "address": StrKey.encode_ed25519_public_key(account.ed25519.uint256),
+                "address": StrKey.encode_ed25519_public_key(key[8:]),
                 "kind": "created" if change.change_type == 0 else "removed",
                 "scope": stream.scope,
                 "transaction_index": pos,
