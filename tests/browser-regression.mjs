@@ -1040,10 +1040,14 @@ test("account detail references are reset-qualified, shareable, and offline", as
     assert.equal(await rows.count(),50);
     assert.equal(await rows.first().getByRole("link").getAttribute("href"),"ledger.html#reset="+reset+"&ledger=2");
     assert.match(await page.locator("#account-status").textContent(),/of 52.*lack account address metadata/);
+    assert.match(await page.locator("#account-coverage").textContent(),/^Partial history/);
+    assert.match(await page.locator("#account-coverage").textContent(),/complete reset history are not established/);
+    assert.match(await page.locator("main").textContent(),/Historical account state unavailable/);
     await page.getByRole("button",{name:"Next page"}).click();
     assert.equal(await rows.count(),2);
     await page.locator("#account-reset").fill(other);
     assert.equal(await page.locator("#account-detail").isHidden(),true);
+    assert.match(await page.locator("#account-coverage").textContent(),/^History unavailable/);
     await submit.focus();
     await page.keyboard.press("Enter");
     await page.locator("#account-detail").waitFor({state:"visible"});
@@ -1106,6 +1110,32 @@ test("contract activity displays recorded event topics and data without live req
     assert.deepEqual(exported.diagnostic_availability,{state:"available",count:2});
     assert.deepEqual(exported.invocations,[]);
     assert.equal(exported.invocation_metadata_complete,false);
+  });
+});
+
+test("ledger details display the protocol version of each reset-qualified index observation", async () => {
+  const reset = "2025-06-18";
+  const fixture = (date, source, version) => ({
+    name:source + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({
+      schema:"stellar-testnet-search-v1", reset_date:date,
+      source_uri:"s3://example/" + source, artifact_sha256:"ab".repeat(32),
+      ledgers:[{sequence:2, transaction_hashes:[],
+        ...(version === undefined ? {} : {protocol_version:version})}]
+    }))
+  });
+  await withPage(async page => {
+    await open(page, "ledger.html#reset=" + reset + "&ledger=2");
+    await page.locator("#ledger-indexes").setInputFiles([
+      fixture(reset, "old-protocol", 0), fixture(reset, "new-protocol", 23),
+      fixture(reset, "legacy"), fixture("2025-12-18", "different-reset", 29)
+    ]);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    const versions = await page.locator("#ledger-observations dt").evaluateAll(
+      nodes => nodes.filter(node => node.textContent === "Protocol version")
+        .map(node => node.nextElementSibling.textContent));
+    assert.deepEqual(versions, ["0", "23", "Unavailable — regenerate this index"]);
   });
 });
 

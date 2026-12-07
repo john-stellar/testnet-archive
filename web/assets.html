@@ -7,6 +7,7 @@
   <title>Assets · Stellar Testnet Archive</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="global-search.mjs"></script>
+  <script type="module" src="asset-contract-page.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -47,8 +48,28 @@
     </section>
     <section class="panel">
       <h2>Historical assets index unavailable</h2>
-      <p>Asset codes, issuers, trustlines, and transfers are not included in the current search index. This is an unavailable data source, not a zero-result search. No live Testnet data is substituted for historical records.</p>
+      <p>An asset-wide historical index and reconstructed asset state (including supply, balances, and trustlines) are unavailable. Individual indexed operations may provide partial history, not a complete asset history. This is an unavailable data source, not a zero-result search. No live Testnet data is substituted for historical records.</p>
       <p>Find the originating <a href="ledgers.html">ledger</a> or <a href="transactions.html">transaction</a> if its identifier is known, and use <a href="downloads.html">historical downloads</a> to obtain the original reset-qualified export for offline analysis.</p>
+    </section>
+    <section class="panel">
+      <h2>Associated Stellar Asset Contract (SAC)</h2>
+      <p>Derive the reserved Testnet contract address for XLM or an issued asset without a network request. Select a reset to inspect recorded contract references. Derivation does not establish deployment, balance, or activity; liquidity-pool shares and arbitrary contract tokens are not inferred from asset names.</p>
+      <form id="asset-contract-form">
+        <label for="asset-contract-reset">Reset date</label>
+        <input id="asset-contract-reset" type="date" required>
+        <label for="asset-contract-kind">Asset type</label>
+        <select id="asset-contract-kind">
+          <option value="native">XLM (native)</option>
+          <option value="credit">Issued asset</option>
+        </select>
+        <label for="asset-contract-code">Asset code (case-sensitive)</label>
+        <input id="asset-contract-code" type="text" maxlength="12" pattern="[A-Za-z0-9]{1,12}" autocomplete="off" spellcheck="false" disabled>
+        <label for="asset-contract-issuer">Issuer G address</label>
+        <input id="asset-contract-issuer" type="text" maxlength="56" autocomplete="off" spellcheck="false" disabled>
+        <button class="primary" type="submit">Find associated contract</button>
+      </form>
+      <p id="asset-contract-status" class="status" role="status" aria-live="polite"></p>
+      <p><a id="asset-contract-link" hidden></a></p>
     </section>
   </main>
   <footer class="site-footer">
