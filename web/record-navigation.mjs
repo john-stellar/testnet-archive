@@ -6,6 +6,7 @@ import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {headerFieldRows} from "./ledger-header-fields.mjs";
+import {transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
 import {transactionSignatureDetails} from "./transaction-signatures.mjs";
@@ -159,6 +160,9 @@ export function createRecordNavigator(output, getIndexes) {
     if (record.observations.length) {
       if (record.hash !== null) {
         actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+        const detail = element("a", "Open transaction detail page");
+        detail.href = transactionDetailHref(reset, sequence, record.hash);
+        actions.append(detail);
         actions.append(button("Download transaction record (JSON)", () => downloadTransactionRecord(doc, record)));
       } else {
         const detail = element("a", "Open ledger detail page");

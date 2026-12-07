@@ -23,6 +23,7 @@ from operation_trustlines import indexed_operation_trustlines
 from operation_claimable_balances import indexed_operation_claimable_balances
 from transaction_operations import indexed_transaction_operations
 from transaction_changes import indexed_transaction_changes
+from account_lifecycle import indexed_account_lifecycle
 from transaction_conditions import indexed_transaction_conditions
 from transaction_signatures import indexed_transaction_signatures
 from transaction_envelopes import indexed_transaction_envelopes
@@ -126,6 +127,7 @@ def ledger_entry(record):
     return {
         "sequence": header.ledger_seq.uint32,
         "header_fields": additional_header_fields(header),
+        "close_time": str(int.from_bytes(header.scp_value.close_time.to_xdr_bytes(), "big")),
         "protocol_version": header.ledger_version.uint32,
         "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
         "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
@@ -150,6 +152,7 @@ def ledger_entry(record):
         **indexed_contract_storage(record, arm),
         **indexed_contract_lifecycle(record, arm),
         **indexed_transaction_changes(record, arm),
+        **indexed_account_lifecycle(record, arm),
         **indexed_transaction_conditions(record, arm),
         **indexed_transaction_operations(record, arm),
         **indexed_operation_offers(record, arm),
