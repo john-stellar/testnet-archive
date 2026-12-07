@@ -283,6 +283,10 @@ def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
         "artifact_sha256": metadata["artifact_sha256"],
         "manifest_sha256": manifest_digest,
         "source_uri": metadata["source_uri"],
+        # Only record a pass after the full canonical XDR and range check returns.
+        "record_verification": {"xdr": "canonical-round-trip",
+                                "sequence": "exact-inclusive-range",
+                                "first": bounds["first"], "last": bounds["last"]},
         "ledgers": ledgers,
     }
 

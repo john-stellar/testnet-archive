@@ -1376,6 +1376,7 @@ test("ledger details display both recorded header hashes and distinguish legacy 
   const ledgerHash = "12".repeat(32), previousHash = "34".repeat(32);
   const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"56".repeat(32), source_uri:"s3://example/batch",
+    record_verification:{xdr:"canonical-round-trip", sequence:"exact-inclusive-range", first:2, last:3},
     ledgers:[{sequence:2, transaction_hashes:[], ledger_hash:ledgerHash,
       previous_ledger_hash:previousHash}, {sequence:3, transaction_hashes:[]}]};
   await withPage(async page => {
@@ -1406,6 +1407,10 @@ test("ledger details display both recorded header hashes and distinguish legacy 
     await page.locator("#ledger-detail").waitFor({state:"visible"});
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
     assert.equal(await dedicated.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^XDR decoding$/}).locator("xpath=following-sibling::dd[1]").textContent(),
+      "Passed at index export (recorded only; canonical round-trip)");
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger sequence verification$/}).locator("xpath=following-sibling::dd[1]").textContent(),
+      "Passed at index export (recorded only; exact range 2–3)");
     await page.getByRole("link", {name:"Next ledger 3"}).click();
     await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 3"));
     for (const label of ["Ledger hash", "Previous ledger hash"]) {

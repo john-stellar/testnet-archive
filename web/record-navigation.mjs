@@ -61,6 +61,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       failedTransactionCount: ledger.failed_transaction_count ?? null,
       headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
+      recordVerification: index.record_verification ?? null,
       manifestDigest: index.manifest_sha256 ?? null,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       capturedAt: index.captured_at_utc ?? null,
@@ -113,6 +114,17 @@ export function sourceObjectDetails(observation) {
     ["Original source object (reset-qualified key)", observation.sourceObject ??
       "Unavailable — source URI does not identify an exact matching Galexie object"],
     ["Original collection timestamp (UTC)", observation.capturedAt ?? "Unavailable in this index"]
+  ];
+}
+
+// The selected JSON is a claim by the index exporter, not a fresh byte check.
+export function recordVerificationDetails(observation) {
+  const evidence = observation.recordVerification;
+  const unavailable = "Not recorded — regenerate this index from XDR";
+  return [
+    ["XDR decoding", evidence ? "Passed at index export (recorded only; canonical round-trip)" : unavailable],
+    ["Ledger sequence verification", evidence ?
+      "Passed at index export (recorded only; exact range " + evidence.first + "–" + evidence.last + ")" : unavailable]
   ];
 }
 
@@ -242,6 +254,7 @@ export function createRecordNavigator(output, getIndexes) {
         ] : []),
         ...sourceObjectDetails(observation),
         ...archiveDigestDetails(observation),
+        ...recordVerificationDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
         ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerActivityDetails(observation), ...ledgerCommitmentDetails(observation)] : [

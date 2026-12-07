@@ -231,6 +231,14 @@ export function validateIndex(index) {
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
   }
+  if (Object.hasOwn(index, "record_verification")) {
+    const evidence = index.record_verification;
+    if (!evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
+        evidence.xdr !== "canonical-round-trip" || evidence.sequence !== "exact-inclusive-range" ||
+        evidence.first !== index.ledgers[0].sequence || evidence.last !== index.ledgers.at(-1).sequence) {
+      throw new Error("Invalid record verification evidence in search index.");
+    }
+  }
   return index;
 }
 

@@ -2,7 +2,7 @@ import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -74,6 +74,7 @@ function render() {
       ...ledgerChainDetails(indexes, reset, sequence, observation),
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ...archiveDigestDetails(observation),
+      ...recordVerificationDetails(observation),
       ["Transaction count", observation.hashes.length],
       ...ledgerActivityDetails(observation),
       ...ledgerTransactionOutcomeDetails(observation),
