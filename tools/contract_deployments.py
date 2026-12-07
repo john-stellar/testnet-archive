@@ -31,9 +31,23 @@ def indexed_contract_deployments(record, arm):
                     data.key.type != xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE or
                     data.durability != xdr.ContractDataDurability.PERSISTENT):
                 continue
+            original = xdr.LedgerEntryChange.from_xdr_bytes(change.change_xdr)
+            entry = original.created
+            value = entry.data.contract_data.val
+            # The instance executable is recorded evidence, including nested
+            # deployments whose submitted host function is not a create arm.
+            executable = value.instance.executable
+            metadata = {
+                "executable_type": executable.type.name,
+                "wasm_sha256": (executable.wasm_hash.to_xdr_bytes().hex()
+                                if executable.type.name == "CONTRACT_EXECUTABLE_WASM"
+                                else None),
+                "last_modified_ledger": entry.last_modified_ledger_seq.uint32,
+            }
             rows[hashes[pos].hex()].append({
                 "address": StrKey.encode_contract(data.contract.to_xdr_bytes()[-32:]),
                 "operation_index": stream.operation_index,
                 "change_index": change.change_index,
+                "metadata": metadata,
             })
     return {"transaction_contract_deployments": rows} if rows else {}
