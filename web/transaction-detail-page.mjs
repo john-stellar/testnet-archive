@@ -1,3 +1,4 @@
+import {transactionDetails} from "./transaction-details.mjs";
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -57,6 +58,7 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Transaction hash", hash], ["Reset date", reset], ["Ledger sequence", sequence],
+      ...transactionDetails(observation, hash),
       ["Source", observation.source], ...archiveDigestDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
