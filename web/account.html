@@ -34,9 +34,9 @@
     <section class="intro">
       <h1 id="account-title">Account details</h1>
       <p><a href="accounts.html">Back to historical accounts</a></p>
-      <p>View historical ledger references for one account in one Testnet reset.</p>
+      <p>View historical ledger references and recorded account creation and deletion activity for one account in one Testnet reset.</p>
     </section>
-    <aside class="notice">A reference in a selected index does not prove account creation, existence at ledger close, balance, or complete history. Muxed addresses identify exact indexed references, not separate balance accounts. Original XDR, independent pins, and consensus authenticity are not checked by the browser. No live data is substituted.</aside>
+    <aside class="notice">An ordinary reference in a selected index does not prove account creation, existence at ledger close, balance, or complete history. Lifecycle activity reports recorded account-entry mutations, not submitted operation intent or a current account status. Muxed addresses identify exact indexed references, not separate balance accounts. Original XDR, independent pins, and consensus authenticity are not checked by the browser. No live data is substituted.</aside>
     <section class="panel">
       <p class="notice"><strong>Historical account state unavailable.</strong> Account existence, balances, trustlines, and other state at a specific ledger cannot be reconstructed from these references. An empty reference list is not evidence of absence or zero balance.</p>
       <form id="account-detail-form">
@@ -57,7 +57,7 @@
         <h2 tabindex="-1">Historical account ledger references</h2>
         <p class="hint">Overlapping index observations remain separate. Transaction counts describe the entire ledger, not transactions involving the account.</p>
         <div class="table-wrap"><table aria-label="Historical account ledger references">
-          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Ledger transaction count</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Verification</th></tr></thead>
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Ledger transaction count</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Verification</th><th scope="col">Recorded account lifecycle</th></tr></thead>
           <tbody id="account-rows"></tbody>
         </table></div>
         <div class="record-actions" role="group" aria-label="Account ledger reference pages">
