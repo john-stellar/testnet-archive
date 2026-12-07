@@ -1,4 +1,5 @@
 import {verify, MAX_ARTIFACT, MAX_MANIFEST} from "./manifest.mjs";
+import {verificationProvenance} from "./verification-provenance.mjs";
 
 const encoder = new TextEncoder();
 const crcTable = Uint32Array.from({length:256}, (_, value) => {
@@ -75,6 +76,7 @@ export async function createVerificationEvidence(artifactFile, manifestFile, art
     schema:"stellar-testnet-verification-report-v1",
     verified_at_utc:new Date().toISOString(),
     scope:"Byte integrity only; no XDR decoding, ledger sequence, source, or consensus verification.",
+    verification_provenance:verificationProvenance(),
     ...result
   };
   const reportBytes = encoder.encode(JSON.stringify(report, null, 2) + "\n");
