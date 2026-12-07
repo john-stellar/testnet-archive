@@ -1,10 +1,11 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {capture, verify, inspectRecord} from "./manifest.mjs";
+import {capture, inspectRecord} from "./manifest.mjs";
+import {createVerificationEvidence} from "./verification-evidence.mjs";
 import {resetCoverage, formatRanges} from "./coverage.mjs";
 const el = id => document.getElementById(id);
 prepareResultTables();
 let downloadRecord = null;
-let verifyRecord = null;
+let verificationEvidence = null;
 let catalogRecord = null;
 let busy = false;
 function status(id, message, kind = "") {
@@ -16,7 +17,7 @@ function clear(id) {
   el(id + "-output").hidden = true;
   status(id, "");
   if (id === "capture") downloadRecord = null;
-  if (id === "verify") verifyRecord = null;
+  if (id === "verify") verificationEvidence = null;
   if (id === "catalog") catalogRecord = null;
 }
 for (const id of ["capture", "verify", "catalog"]) el(id).addEventListener("input", () => clear(id));
@@ -51,9 +52,9 @@ el("capture").addEventListener("submit", event => {
 el("verify").addEventListener("submit", event => {
   event.preventDefault();
   run("verify", async () => {
-    const result = await verify(el("verify-file").files[0], el("manifest-file").files[0],
+    verificationEvidence = await createVerificationEvidence(el("verify-file").files[0], el("manifest-file").files[0],
       el("artifact-pin").value.trim(), el("manifest-pin").value.trim());
-    verifyRecord = {schema:"stellar-testnet-verification-report-v1", verified_at_utc:new Date().toISOString(), scope:"Byte integrity only; no consensus verification.", ...result};
+    const result = verificationEvidence.report;
     const m = result.manifest;
     el("verify-heading").textContent = result.metadataPinned ? "Integrity and manifest pin match" : "Byte integrity matches";
     const values = [
@@ -89,14 +90,25 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   });
 }
 
-function saveJson(record, name) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function saveJson(record, name) {
+  saveBlob(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}), name);
+}
 el("verify-download").addEventListener("click", () => {
-  if (verifyRecord) saveJson(verifyRecord, "verification-report.json");
+  if (verificationEvidence) saveJson(verificationEvidence.report, "verification-report.json");
+});
+el("evidence-download").addEventListener("click", () => {
+  if (!verificationEvidence) return;
+  try {
+    saveBlob(verificationEvidence.packageBlob(), "byte-verification-evidence.zip");
+  } catch (error) {
+    status("verify", error.message || "Unable to package evidence.", "error");
+  }
 });
 el("catalog").addEventListener("submit", event => {
   event.preventDefault();

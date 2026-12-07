@@ -217,7 +217,27 @@ test("local manifest capture, download, and verification work with labeled contr
     await page.locator("#verify-output").waitFor({state:"visible"});
     assert.match(await page.locator("#verify-status").textContent(), /matches its manifest/);
     assert.equal(await page.locator("#verify-status").getAttribute("role"), "status");
+    const reportEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download verification report", exact:true}).click();
+    const report = await readFile(await (await reportEvent).path());
+    assert.match(JSON.parse(report.toString()).scope, /no XDR decoding/);
+    const evidenceEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).click();
+    const evidence = await evidenceEvent;
+    assert.equal(evidence.suggestedFilename(), "byte-verification-evidence.zip");
+    const zip = await readFile(await evidence.path());
+    let offset = 0;
+    for (const [name, expected] of [["artifact.bin", fixture.buffer],
+      ["manifest.backref.json", bytes], ["verification.json", report]]) {
+      assert.equal(zip.readUInt32LE(offset), 0x04034b50);
+      const size = zip.readUInt32LE(offset + 18), length = zip.readUInt16LE(offset + 26);
+      assert.equal(zip.subarray(offset + 30, offset + 30 + length).toString(), name);
+      offset += 30 + length;
+      assert.deepEqual(zip.subarray(offset, offset + size), expected);
+      offset += size;
+    }
     await verify.getByLabel("Ledger export", {exact:true}).setInputFiles({...fixture,buffer:Buffer.from("changed")});
+    assert.equal(await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).isVisible(), false);
     await verify.getByRole("button", {name:"Verify backup"}).click();
     await page.waitForFunction(() => document.querySelector("#verify-status").classList.contains("error"));
     assert.equal(await page.locator("#verify-output").isVisible(), false);
