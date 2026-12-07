@@ -63,6 +63,19 @@
           <button id="next-account-ledgers" type="button" disabled>Next page</button>
         </div>
       </section>
+      <section id="account-configuration-history" class="result" hidden>
+        <h2 tabindex="-1">Recorded signer and account configuration changes</h2>
+        <p class="hint">Only recorded account-entry updates are shown, not submitted options or current state. An unavailable prior image does not establish that configuration changed. Account creation, deletion, balance, and sequence changes are not included.</p>
+        <p id="account-configuration-status" class="status" role="status" aria-live="polite"></p>
+        <div class="table-wrap"><table aria-label="Recorded account configuration changes">
+          <thead><tr><th scope="col">Ledger</th><th scope="col">Transaction hash</th><th scope="col">Recorded position</th><th scope="col">Configuration evidence</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th></tr></thead>
+          <tbody id="account-configuration-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Account configuration history pages">
+          <button id="previous-account-configuration" type="button" disabled>Previous page</button>
+          <button id="next-account-configuration" type="button" disabled>Next page</button>
+        </div>
+      </section>
     </section>
   </main>
   <footer class="site-footer">
