@@ -80,7 +80,8 @@ form.addEventListener("submit",event => {
     const href = assetDetailHref({reset:reset.value,type:type.value,
       code:code.disabled ? "" : code.value.trim(),issuer:issuer.disabled ? "" : issuer.value.trim(),
       id:id.disabled ? "" : id.value.trim()});
-    if (location.hash !== href.slice(href.indexOf("#"))) history.pushState(null,"",href);
+    const fragment = href.slice(href.indexOf("#"));
+    if (location.hash !== fragment) history.pushState(null,"",fragment);
     renderReference();
   } catch (error) { status.textContent = error.message; }
 });
@@ -95,3 +96,4 @@ window.addEventListener("hashchange",() => {
   title.focus();
 });
 renderReference();
+form.querySelector('button[type="submit"]').disabled = false;

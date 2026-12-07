@@ -1115,34 +1115,41 @@ test("asset detail pages distinguish native and issued XLM, resets, and related 
   await withPage(async page => {
     await open(page,"assets.html");
     await page.getByRole("link",{name:"Open reset-qualified asset details"}).click();
+    await page.waitForFunction(() => document.querySelector("#asset-status").textContent.includes("Select an asset type"));
     await page.locator("#asset-reset").fill(reset);
     const submit = page.getByRole("button",{name:"Open asset details"});
-    await submit.click();
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
     await page.locator("#asset-detail").waitFor({state:"visible"});
     assert.equal(new URL(page.url()).hash,"#reset="+reset+"&type=native");
     assert.match(await page.locator("#asset-title").textContent(),/Native XLM/);
     await page.locator("#asset-type").selectOption("credit");
     await page.locator("#asset-code").fill("XLM");
     await page.locator("#asset-issuer").fill(issuer);
-    await submit.click();
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
     const issued = "#reset="+reset+"&type=credit&code=XLM&issuer="+issuer;
     assert.equal(new URL(page.url()).hash,issued);
     assert.equal(await page.locator("#asset-fields").getByRole("link",{name:issuer}).getAttribute("href"),
       "account.html#reset="+reset+"&account="+issuer);
     await page.reload();
+    await page.locator("#asset-detail").waitFor({state:"visible"});
     assert.equal(await page.locator("#asset-code").inputValue(),"XLM");
     assert.match(await page.locator("#asset-status").textContent(),/not proof of existence/);
     await page.locator("#asset-reset").fill("2025-08-14");
-    await submit.click();
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
     assert.equal(new URL(page.url()).hash,issued.replace(reset,"2025-08-14"));
     await page.goBack();
     await page.waitForFunction(date => document.querySelector("#asset-reset").value === date,reset);
     await page.locator("#asset-type").selectOption("contract");
     await page.locator("#asset-id").fill(contract);
-    await submit.click();
+    await submit.click({noWaitAfter:true});
+    await page.locator("#asset-detail").waitFor({state:"visible"});
     assert.equal(await page.locator("#asset-fields").getByRole("link",{name:contract}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+contract);
     await open(page,"asset.html"+issued+"&code=XLM");
+    await page.waitForFunction(() => document.querySelector("#asset-status").textContent.includes("Invalid asset detail reference"));
     assert.equal(await page.locator("#asset-detail").isHidden(),true);
     assert.match(await page.locator("#asset-status").textContent(),/Invalid asset detail reference/);
   });
