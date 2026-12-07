@@ -23,6 +23,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import testnet_backref as backref
+from job_metrics import record_received
 from datalake_discovery import (
     BUCKET, PREFIX, NS, MAX_LIST_BYTES, RETRY_CODES, REQUEST_TIMEOUT,
     MAX_RETRY_DELAY, KEY_PATTERN, LISTED_METADATA, NoRedirect, InterruptedDownload,
@@ -296,6 +297,7 @@ def collect(reset, relative, root, max_bytes, opener=request, *, attempts=3,
                             raise ValueError("source metadata mismatch: " + field + ": " + repr(actual))
                 total = 0
                 for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                    record_received(len(chunk))
                     total += len(chunk)
                     if total > length or total > max_bytes:
                         raise ValueError("object exceeds declared length or download limit")
