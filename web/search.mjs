@@ -201,6 +201,7 @@ export function searchIndexes(indexes, query, reset = "") {
           (parsed.address && addresses?.includes(parsed.address))) {
         matches.push({
           reset: index.reset_date, sequence: ledger.sequence,
+          ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
           hash: parsed.hash || "", ...(parsed.address ? {address: parsed.address} : {}),
           transactions: ledger.transaction_hashes.length,
           source: index.source_uri, digest: index.artifact_sha256,
