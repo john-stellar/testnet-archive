@@ -1,5 +1,6 @@
 import {parseQuery} from "./search.mjs";
 import {contractStorage, validateContractStorage} from "./contract-storage.mjs";
+import {contractLifecycle, validateContractLifecycle} from "./contract-lifecycle.mjs";
 import {hostFunctionName} from "./operation-host-functions.mjs";
 import {invocationResultSummary} from "./invocation-results.mjs";
 import {contractDiagnostics, contractEvents, diagnosticAvailability} from "./contract-events.mjs";
@@ -17,6 +18,7 @@ export function contractAddress(value) {
 export function validateContractActivity(ledger, validAddress) {
   validateContractDeployments(ledger, validAddress);
   validateContractStorage(ledger, validAddress);
+  validateContractLifecycle(ledger, validAddress);
   if (!Object.hasOwn(ledger, "transaction_contract_addresses")) return;
   const map = ledger.transaction_contract_addresses;
   const invalid = () => { throw new Error("Invalid transaction contract references in search index."); };
@@ -81,7 +83,9 @@ function* sourceRows(index, ordinal, address, cursor) {
     const resume = cursor && index.reset_date === cursor.reset &&
       ledger.sequence === cursor.sequence && ordinal === cursor.ordinal;
     const map = ledger.transaction_contract_addresses;
+    const lifecycle = contractLifecycle(ledger,address);
     if (!resume && ledgerReference) yield {...common, position:-1, hash:null, result:null,
+      lifecycle:lifecycle?.get(null) ?? (lifecycle ? [] : null),
       kind:"Ledger reference", complete:ledger.transaction_hashes.length === Object.keys(map ?? {}).length};
     for (let position = resume ? cursor.position + 1 : 0; position < ledger.transaction_hashes.length; position++) {
       const hash = ledger.transaction_hashes[position].toLowerCase();
@@ -90,9 +94,10 @@ function* sourceRows(index, ordinal, address, cursor) {
       const events = contractEvents(ledger,hash,address);
       const diagnostics = contractDiagnostics(ledger,hash,address);
       const storage = contractStorage(ledger,hash,address);
-      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length && !storage?.length) continue;
+      const lifecycleChanges = lifecycle?.get(hash) ?? (lifecycle ? [] : null);
+      if (!map?.[hash]?.includes(address) && !invocationDetails.invocations.length && !creation.length && !events?.length && !diagnostics?.length && !storage?.length && !lifecycleChanges?.length) continue;
       yield {...common, position, hash, kind:creation.length ? "Creation / deployment activity" : "Transaction reference",
-        events, diagnostics, storage, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
+        events, diagnostics, storage, lifecycle:lifecycleChanges, diagnosticAvailability:diagnosticAvailability(ledger,hash), invocationDetails, invocationReturns:invocationResultSummary(ledger,hash,invocationDetails.invocations),
         authorization:contractAuthorizationSummary(ledger,hash),
         result:ledger.transaction_results?.[hash] ?? null, ...(creation.length ? {creation} : {})};
     }
