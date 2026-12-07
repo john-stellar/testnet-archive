@@ -1,6 +1,7 @@
 """Exercise search index extraction against actual encoded ledger records."""
 
 import base64
+import hashlib
 import importlib.util
 import json
 import struct
@@ -59,7 +60,11 @@ class SearchIndexTest(unittest.TestCase):
                             "--reset-date", "2026-08-14", "--source-uri", "s3://example/batch",
                             "--first-ledger", "2", "--last-ledger", "3", "--out", str(manifest_path)],
                            check=True, capture_output=True)
+            # Whitespace is part of the original manifest fingerprint.
+            manifest_path.write_bytes(manifest_path.read_bytes() + b" \n")
             result = search_index.build_index(artifact, manifest_path)
+            self.assertEqual(result["manifest_sha256"], hashlib.sha256(manifest_path.read_bytes()).hexdigest())
+            self.assertEqual(result["artifact_sha256"], hashlib.sha256(artifact.read_bytes()).hexdigest())
             self.assertEqual(result["reset_date"], "2026-08-14")
             for item, expected in zip(result["ledgers"], [record(2), ledger.to_xdr_bytes()]):
                 original = xdr.LedgerCloseMeta.from_xdr_bytes(expected).v0.ledger_header.header

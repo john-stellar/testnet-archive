@@ -85,6 +85,10 @@ export function validateIndex(index) {
       !index.source_uri.trim() || !Array.isArray(index.ledgers) || !index.ledgers.length) {
     throw new Error("Invalid search index metadata.");
   }
+  if (Object.hasOwn(index, "manifest_sha256") &&
+      (typeof index.manifest_sha256 !== "string" || !hashPattern.test(index.manifest_sha256))) {
+    throw new Error("Invalid manifest SHA-256 in search index.");
+  }
   let previous = null;
   for (const ledger of index.ledgers) {
     if (!ledger || !Number.isInteger(ledger.sequence) || ledger.sequence < 2 ||

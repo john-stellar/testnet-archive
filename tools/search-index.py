@@ -230,7 +230,7 @@ def ledger_entry(record):
 
 
 def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
-    metadata = backref.verify(artifact, manifest)
+    metadata, manifest_digest = backref.verify_with_manifest_digest(artifact, manifest)
     bounds = metadata["ledger_range"]
     ledgers = []
     verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes,
@@ -240,6 +240,7 @@ def build_index(artifact, manifest, max_decoded_bytes=DEFAULT_DECODED_LIMIT):
         "reset_date": metadata["reset_date"],
         "captured_at_utc": metadata["captured_at_utc"],
         "artifact_sha256": metadata["artifact_sha256"],
+        "manifest_sha256": manifest_digest,
         "source_uri": metadata["source_uri"],
         "ledgers": ledgers,
     }

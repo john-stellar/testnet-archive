@@ -35,4 +35,13 @@ as proof of the authenticity of every byte of a LedgerCloseMeta export.
 The unit tests construct synthetic header chains; they are not historical
 checkpoint evidence.
 
+To inspect a saved result, redirect the verifier's JSON output to a file and
+select it under **Inspect checkpoint verification** on the Local tools page.
+The viewer also accepts the independent checkpoint result in an ingestion
+response. It displays only the reported reset, anchored interval, header count,
+and checkpoint hash, or an explicit unavailable status. This is a report
+viewer, not a verifier: the browser does not authenticate the report, repeat
+the header checks, establish trust in the pin, or extend the claim to other
+ledgers. Nothing is uploaded or published as hosted coverage.
+
 Reference: [Stellar Core catchup options](https://developers.stellar.org/docs/validators/admin-guide/commands#catchup-options).
