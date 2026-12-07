@@ -1,4 +1,5 @@
 import {transactionDetails} from "./transaction-details.mjs";
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {parseTransactionDetail} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -64,6 +65,7 @@ function render() {
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     section.append(metadata);
+    appendCompressedArtifactCheck(section, observation.digest);
     observations.append(section);
   }
   detail.hidden = false;
