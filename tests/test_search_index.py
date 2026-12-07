@@ -52,7 +52,7 @@ class SearchIndexTest(unittest.TestCase):
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
-                 "muxed_account_addresses": [], "contract_addresses": []},
+                 "muxed_account_addresses": [], "contract_addresses": [], "account_balance_changes": {}},
                 {"sequence": 3, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
@@ -66,7 +66,7 @@ class SearchIndexTest(unittest.TestCase):
                      "metadata_xdr": tx.tx_apply_processing.to_xdr()}},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
                  "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
-                 "muxed_account_addresses": [], "contract_addresses": []},
+                 "muxed_account_addresses": [], "contract_addresses": [], "account_balance_changes": {}},
             ])
             artifact.write_bytes(b"changed")
             with self.assertRaises(ValueError):
