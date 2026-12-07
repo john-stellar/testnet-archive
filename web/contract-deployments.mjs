@@ -2,6 +2,19 @@ const create = "HOST_FUNCTION_TYPE_CREATE_CONTRACT";
 const createV2 = "HOST_FUNCTION_TYPE_CREATE_CONTRACT_V2";
 const uint = value => Number.isSafeInteger(value) && value >= 0;
 const success = result => result?.code === 0 || result?.code === 1;
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const hex = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+const wasm = "CONTRACT_EXECUTABLE_WASM";
+const sac = "CONTRACT_EXECUTABLE_STELLAR_ASSET";
+
+function validMetadata(row) {
+  if (!Object.hasOwn(row,"metadata")) return Object.keys(row).length === 3;
+  const m = row.metadata;
+  return Object.keys(row).length === 4 && object(m) && Object.keys(m).length === 3 &&
+    uint(m.last_modified_ledger) && m.last_modified_ledger <= 0xffffffff &&
+    ((m.executable_type === wasm && hex(m.wasm_sha256)) ||
+     (m.executable_type === sac && m.wasm_sha256 === null));
+}
 
 export function validateContractDeployments(ledger, validAddress) {
   if (!Object.hasOwn(ledger, "transaction_contract_deployments")) return;
@@ -18,7 +31,7 @@ export function validateContractDeployments(ledger, validAddress) {
         (rows.length && !success(ledger.transaction_results?.[hash]))) fail();
     let operation = -1, change = -1;
     for (const row of rows) {
-      if (!row || typeof row !== "object" || Object.keys(row).length !== 3 ||
+      if (!object(row) || !validMetadata(row) ||
           typeof row.address !== "string" || !row.address.startsWith("C") ||
           !validAddress(row.address) || !ledger.contract_addresses?.includes(row.address) ||
           !uint(row.operation_index) || !uint(row.change_index) ||
@@ -46,12 +59,24 @@ export function contractCreationActivity(ledger, hash, address) {
         ? "Applied" : "Application outcome unavailable";
     const executable = host.wasm_sha256 ? "Wasm SHA-256: " + host.wasm_sha256 :
       "Stellar Asset Contract";
+    const preimage = host.asset
+      ? "Asset: " + (host.asset.kind === "native" ? "XLM" :
+        "code 0x" + host.asset.code_hex + ":" + host.asset.issuer)
+      : "Deployer address XDR: " + host.deployer_xdr + " · Salt: " + host.salt;
     activity.push("Submitted " + (host.kind === createV2 ? "create-contract-v2" : "create-contract") +
-      " (operation " + i + ") · " + outcome + " · " + executable);
+      " (operation " + i + ") · " + outcome + " · " + executable +
+      " · Submitted source: " + host.source + " · " + preimage +
+      " · Constructor arguments: " + host.constructor_argument_count);
   }
   for (const row of ledger.transaction_contract_deployments?.[hash] ?? []) {
-    if (row.address === address) activity.push("Recorded contract instance creation (operation " +
-      row.operation_index + ", change " + row.change_index + ")");
+    if (row.address !== address) continue;
+    const m = row.metadata;
+    const details = !m ? "Deployment executable metadata unavailable — regenerate from XDR"
+      : (m.executable_type === wasm ? "Recorded Wasm SHA-256: " + m.wasm_sha256
+        : "Recorded Stellar Asset Contract (no Wasm hash)") +
+        " · Instance last-modified ledger: " + m.last_modified_ledger;
+    activity.push("Recorded contract instance creation (operation " +
+      row.operation_index + ", change " + row.change_index + ") · " + details);
   }
   return activity;
 }

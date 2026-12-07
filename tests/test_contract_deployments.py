@@ -13,9 +13,10 @@ KEY = bytes([9]) * 32
 WASM = bytes([8]) * 32
 
 
-def instance_change(kind):
+def instance_change(kind, wasm=True):
+    executable = words(0) + WASM if wasm else words(1)
     return (words(kind, 2, 6, 0, 1) + KEY +
-            words(20, 1, 19, 0) + WASM + words(0, 0))
+            words(20, 1, 19) + executable + words(0, 0))
 
 
 class ContractDeploymentsTest(unittest.TestCase):
@@ -40,7 +41,23 @@ class ContractDeploymentsTest(unittest.TestCase):
                     address = StrKey.encode_contract(KEY)
                     self.assertIn(address, row["contract_addresses"])
                     self.assertEqual(row["transaction_contract_deployments"][digest], [
-                        {"address": address, "operation_index": 0, "change_index": 1}])
+                        {"address": address, "operation_index": 0, "change_index": 1,
+                         "metadata": {"executable_type": "CONTRACT_EXECUTABLE_WASM",
+                                      "wasm_sha256": WASM.hex(), "last_modified_ledger": 2}}])
                     arm.tx_processing.append(processing)
                     self.assertNotIn(digest, search_index.ledger_entry(meta)[
                         "transaction_contract_deployments"])
+
+    def test_stellar_asset_contract_has_no_wasm_hash(self):
+        meta = change_fixture(version=2, tx_version=4)
+        processing = meta.v2.tx_processing[0]
+        digest = processing.result.transaction_hash.hash.hex()
+        processing.result.result = xdr.TransactionResult.from_xdr_bytes(
+            struct.pack(">qiII", 100, 0, 0, 0))
+        processing.tx_apply_processing = transaction_meta(
+            4, [], [[instance_change(0, wasm=False)]], [])
+        decoded = xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes())
+        row = search_index.ledger_entry(decoded)["transaction_contract_deployments"][digest][0]
+        self.assertEqual(row["metadata"], {
+            "executable_type": "CONTRACT_EXECUTABLE_STELLAR_ASSET",
+            "wasm_sha256": None, "last_modified_ledger": 2})
