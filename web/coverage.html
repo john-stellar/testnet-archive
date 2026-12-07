@@ -47,6 +47,21 @@
       <p>Compare source-listed ledger ranges, retained archive data, and known gaps by Testnet reset.</p>
     </section>
     <aside class="notice">Coverage reflects the published snapshot of saved archive batches that passed byte and decoded-sequence checks. It does not establish consensus authenticity or live import status. Missing ranges are relative to ledger 2 through the last imported ledger of each reset; the final ledger and any trailing gaps are unknown. Other resets may exist. Missing archive ranges are not evidence of unavailable upstream data; upstream availability must be assessed separately.</aside>
+    <section class="panel" id="consensus-authenticity" aria-labelledby="consensus-heading">
+      <h2 id="consensus-heading">Consensus authenticity assessment</h2>
+      <p><strong>Consensus unverified.</strong> This interface does not establish an independently trusted anchor or verify historical Stellar Consensus Protocol (SCP) evidence for any displayed reset or ledger. This is an evidence limitation, not a failed consensus check or proof that independent evidence does not exist.</p>
+      <dl>
+        <dt>Basis of the displayed coverage</dt>
+        <dd>Saved batches passed byte and decoded-sequence checks. Even independently pinned artifact digests, recomputed ledger header hashes, and matching previous-ledger links establish integrity or internal consistency, not validator agreement.</dd>
+        <dt>Trusted checkpoint or ledger hash</dt>
+        <dd>An independently trusted, reset-specific hash can anchor the matching header and its contiguous predecessors, conditional on the source's provenance. It cannot authenticate later ledgers, bridge gaps, or establish the authenticity of all exported metadata. A hash from the same export is not an independent anchor.</dd>
+        <dt>Historical SCP evidence</dt>
+        <dd>A consensus assessment requires historical signed envelopes, trusted validator identities, contemporaneous quorum sets and assumptions, and verification that the externalized value binds to the ledger data under the applicable protocol. Signatures alone or current quorum configuration are insufficient.</dd>
+        <dt>Scope and unresolved evidence</dt>
+        <dd>Record the reset date, exact ledger or range, source, capture date, and basis for trust. Ledger sequences recur after resets; evidence must not be joined across resets. Unanchored ranges remain unverified. Transaction-set and result commitments, execution metadata, and state-transition validity require their own applicable checks.</dd>
+      </dl>
+      <p>See the <a href="https://github.com/john-stellar/testnet-archive/blob/main/research/older-reset-verification-limitations.md">historical consensus verification limitations</a> and <a href="https://github.com/john-stellar/testnet-archive/blob/main/research/checkpoint-verification.md">offline checkpoint verification procedure</a> for the evidence and trust requirements.</p>
+    </section>
     <section class="panel">
       <h2>Source and archive comparison</h2>
       <p id="source-coverage-status" class="status" role="status" aria-live="polite">Loading source coverage…</p>

@@ -101,9 +101,17 @@ def make_manifest(artifact, reset_date, source_uri, first_ledger, last_ledger):
 
 
 def verify(artifact, manifest_path, expected_sha256=None, expected_manifest_sha256=None):
+    return verify_with_manifest_digest(artifact, manifest_path, expected_sha256,
+                                       expected_manifest_sha256)[0]
+
+
+def verify_with_manifest_digest(artifact, manifest_path, expected_sha256=None,
+                                expected_manifest_sha256=None):
+    """Return verified metadata and the digest of the exact bytes parsed."""
     raw = Path(manifest_path).read_bytes()
+    manifest_digest = hashlib.sha256(raw).hexdigest()
     if expected_manifest_sha256 is not None:
-        if hashlib.sha256(raw).hexdigest() != validate_digest(expected_manifest_sha256):
+        if manifest_digest != validate_digest(expected_manifest_sha256):
             raise ValueError("manifest does not match independent manifest SHA-256")
     manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys)
     if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA:
@@ -140,7 +148,7 @@ def verify(artifact, manifest_path, expected_sha256=None, expected_manifest_sha2
         raise ValueError("artifact size differs from manifest")
     if digest != recorded:
         raise ValueError("artifact digest differs from manifest")
-    return manifest
+    return manifest, manifest_digest
 
 
 def main():
