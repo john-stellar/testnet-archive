@@ -4,7 +4,7 @@ import {validateIndex} from "../web/search.mjs";
 import {contractRecordExport} from "../web/contract-download.mjs";
 
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
-const other = "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526";
+const other = "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526";
 const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const hash = "ab".repeat(32);
 const host = target => ({source,kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target,
