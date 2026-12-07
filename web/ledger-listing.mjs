@@ -1,5 +1,7 @@
+import {formatCloseTime} from "./search.mjs";
+
 // Paginate validated local indexes; cursors belong to the current immutable file selection.
-export function ledgerPage(indexes, cursor = null, limit = 50) {
+export function ledgerPage(indexes, cursor = null, limit = 50, matches = () => true) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Invalid ledger page size.");
   }
@@ -30,14 +32,15 @@ export function ledgerPage(indexes, cursor = null, limit = 50) {
       }
     }
     if (best === -1) return {rows, nextCursor: null};
-    // The lookahead is not consumed by the continuation.
-    if (rows.length === limit) return {rows, nextCursor};
     const index = indexes[best];
     const ledger = index.ledgers[positions[best]--];
+    if (!matches(ledger)) continue;
+    // The lookahead is not consumed by the continuation.
+    if (rows.length === limit) return {rows, nextCursor};
     nextCursor = {reset: index.reset_date, sequence: ledger.sequence, ordinal: best};
     rows.push({
       reset: index.reset_date, sequence: ledger.sequence, transactions: ledger.transaction_hashes.length,
-      ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
+      closeTime: formatCloseTime(ledger.close_time), protocol: ledger.protocol_version ?? "Unknown",
       source: index.source_uri, digest: index.artifact_sha256, verification: "Not checked — index only"
     });
   }

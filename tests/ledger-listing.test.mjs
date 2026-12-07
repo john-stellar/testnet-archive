@@ -38,6 +38,16 @@ test("empty and exact final pages have no continuation", () => {
   for (const limit of [0, 101, 1.5, "50"]) assert.throws(() => ledgerPage(indexes, null, limit));
 });
 
+test("filtered pages skip excluded observations without losing matching lookahead", () => {
+  const indexes = [fixture("2025-06-18", 2, 8, "a")];
+  const matches = ledger => ledger.sequence % 2 === 0;
+  const first = ledgerPage(indexes, null, 2, matches);
+  assert.deepEqual(first.rows.map(row => row.sequence), [8, 6]);
+  const second = ledgerPage(indexes, first.nextCursor, 2, matches);
+  assert.deepEqual(second.rows.map(row => row.sequence), [4, 2]);
+  assert.equal(second.nextCursor, null);
+});
+
 
 test("ledger timestamps survive paging, search, and reset-qualified detail; old indexes remain readable", () => {
   const known = {schema:"stellar-testnet-search-v1", ...fixture("2025-12-18", 2, 3, "new")};
@@ -45,12 +55,12 @@ test("ledger timestamps survive paging, search, and reset-qualified detail; old 
   known.ledgers[1].close_time = 86401;
   const legacy = {schema:"stellar-testnet-search-v1", ...fixture("2025-06-18", 2, 2, "old")};
   const indexes = [validateIndex(known), validateIndex(legacy)];
-  assert.deepEqual(ledgerPage(indexes).rows.map(row => formatCloseTime(row.closeTime)),
-    ["1970-01-02T00:00:01Z", "1970-01-01T00:00:00Z", "Unavailable — regenerate index"]);
+  assert.deepEqual(ledgerPage(indexes).rows.map(row => row.closeTime),
+    ["1970-01-02T00:00:01.000Z", "1970-01-01T00:00:00.000Z", "Unknown"]);
   assert.deepEqual(searchIndexes(indexes, "2").map(row => row.closeTime), [undefined, 0]);
   assert.equal(relatedRecord(indexes, "2025-12-18", 2).observations[0].closeTime, 0);
-  assert.equal(formatCloseTime(253402300799), "9999-12-31T23:59:59Z");
-  for (const invalid of [null, -1, 1.5, "1", 253402300800]) {
+  assert.equal(formatCloseTime(253402300799), "9999-12-31T23:59:59.000Z");
+  for (const invalid of [null, -1, 1.5, "01", "18446744073709551616"]) {
     assert.throws(() => validateIndex({...known, ledgers: [{sequence:2, transaction_hashes:[], close_time:invalid}]}),
       /Invalid ledger close time/);
   }

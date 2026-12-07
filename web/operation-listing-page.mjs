@@ -5,6 +5,7 @@ import {offerSummary} from "./operation-offers.mjs";
 import {trustlineSummary} from "./operation-trustlines.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {operationPage, operationFilters} from "./operation-listing.mjs";
+import {assetActivityFilter} from "./asset-activity.mjs";
 import {transferSummary} from "./operation-transfers.mjs";
 import {configurationSummary} from "./operation-configuration.mjs";
 import {hostFunctionSummary} from "./operation-host-functions.mjs";
@@ -13,7 +14,7 @@ import {rawOperationDetails} from "./operation-raw.mjs";
 
 const el = id => document.getElementById(id);
 const form = el("operation-listing"), input = el("indexes"), reset = el("operation-reset");
-const type = el("operation-type"), account = el("operation-account");
+const type = el("operation-type"), account = el("operation-account"), asset = el("operation-asset");
 const status = el("operation-status"), output = el("operation-output"), rows = el("operation-rows");
 const previous = el("previous-operations"), next = el("next-operations");
 const heading = output.querySelector("h2");
@@ -31,7 +32,7 @@ function clear() {
   status.textContent = "";
 }
 input.addEventListener("change", () => { indexes = null; clear(); });
-for (const field of [reset, type, account]) field.addEventListener("input", clear);
+for (const field of [reset, type, account, asset]) field.addEventListener("input", clear);
 
 function renderPage() {
   const page = operationPage(selected, cursors[pageNumber], 50, filters);
@@ -90,7 +91,7 @@ function renderPage() {
   status.textContent = page.rows.length
     ? "Page " + (pageNumber + 1) + " · Observations " + start + "–" + (start + page.rows.length - 1) +
       " from " + selected.length + " selected index(es)." + (next.disabled ? " End of selected operation history." : "")
-    : "No indexed operation observations for this selection. Missing operation vectors or account references do not establish that no operations matched.";
+    : "No indexed operation observations for this selection. Missing operation vectors, account references, or asset activity details do not establish that no operations matched.";
 }
 
 function movePage(direction) {
@@ -124,7 +125,7 @@ form.addEventListener("submit", async event => {
       }
       indexes = loaded;
     }
-    filters = operationFilters(type.value, account.value);
+    filters = {...operationFilters(type.value, account.value), asset:assetActivityFilter(asset.value)};
     selected = indexesForReset(indexes, reset.value);
     cursors = [null];
     renderPage();
