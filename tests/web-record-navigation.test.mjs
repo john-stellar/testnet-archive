@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -41,6 +41,27 @@ test("transaction navigation does not leak into another ledger, reset, or observ
   }
   const max = batch(reset, "end", [[4294967295, []]]);
   assert.equal(relatedRecord([max], reset, 4294967295).next, null);
+});
+
+test("record digest display preserves separate manifest observations and legacy indexes", () => {
+  const first = batch(reset, "first", [[3, [tx]]]);
+  const second = batch(reset, "second", [[3, [tx]]]);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const foreign = batch(other, "foreign", [[3, [tx]]]);
+  first.manifest_sha256 = "11".repeat(32);
+  second.manifest_sha256 = "22".repeat(32);
+  foreign.manifest_sha256 = "33".repeat(32);
+  for (const index of [first, second, legacy, foreign]) validateIndex(index);
+  for (const hash of [null, tx]) {
+    const record = relatedRecord([first, second, legacy, foreign], reset, 3, hash);
+    assert.deepEqual(record.observations.map(archiveDigestDetails),
+      [first.manifest_sha256, second.manifest_sha256, "Unavailable — regenerate this index"].map(value => [
+        ["Recorded artifact SHA-256", first.artifact_sha256], ["Recorded manifest SHA-256", value]
+      ]));
+  }
+  for (const invalid of [null, 42, "ab", "zz".repeat(32)]) {
+    assert.throws(() => validateIndex({...first, manifest_sha256:invalid}), /Invalid manifest SHA-256/);
+  }
 });
 
 // Minimal DOM double exercises the actual controls without a browser or
