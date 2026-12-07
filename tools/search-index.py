@@ -8,6 +8,24 @@ from pathlib import Path
 
 from stellar_sdk import StrKey, xdr
 
+from ledger_order import transaction_fee_rows
+from contract_activity import indexed_contract_activity
+from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
+                             indexed_diagnostic_availability)
+from contract_deployments import indexed_contract_deployments
+from contract_storage import indexed_contract_storage
+from contract_lifecycle import indexed_contract_lifecycle
+from transaction_xdr import indexed_transaction_xdr
+from operation_offers import indexed_operation_offers
+from operation_results import indexed_operation_results
+from invocation_results import indexed_invocation_results
+from operation_trustlines import indexed_operation_trustlines
+from operation_claimable_balances import indexed_operation_claimable_balances
+from transaction_operations import indexed_transaction_operations
+from transaction_changes import indexed_transaction_changes
+from transaction_conditions import indexed_transaction_conditions
+from transaction_signatures import indexed_transaction_signatures
+from transaction_envelopes import indexed_transaction_envelopes
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
@@ -54,15 +72,82 @@ def ledger_addresses(record):
             "contract_addresses": sorted(contracts)}
 
 
+def transaction_results(arm):
+    """Project recorded result codes, without inferring success from envelopes."""
+    def code_fields(code):
+        return {"code": code.value, "name": code.name}
+
+    results, ambiguous = {}, set()
+    for processing in arm.tx_processing:
+        pair = processing.result
+        digest = pair.transaction_hash.hash.hex()
+        if digest in results:
+            ambiguous.add(digest)
+        result = pair.result.result
+        details = code_fields(result.code)
+        if result.code in (xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS,
+                           xdr.TransactionResultCode.txFEE_BUMP_INNER_FAILED):
+            details["inner"] = code_fields(result.inner_result_pair.result.result.code)
+        results[digest] = details
+    return {digest: details for digest, details in results.items()
+            if digest not in ambiguous}
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
         raise ValueError("unsupported LedgerCloseMeta version")
+    header = arm.ledger_header.header
+    results = transaction_results(arm)
+    contract_activity = indexed_contract_activity(record, arm)
+    events = indexed_contract_events(arm)
+    diagnostics = indexed_contract_diagnostics(arm)
+    diagnostic_availability = indexed_diagnostic_availability(arm)
+    addresses = ledger_addresses(record)
+    addresses["contract_addresses"] = sorted(set(addresses["contract_addresses"]).union(
+        *(refs for refs in contract_activity.values()),
+        (event["address"] for rows in events.values() for event in rows),
+        (event["address"] for rows in diagnostics.values() for event in rows)))
     return {
-        "sequence": arm.ledger_header.header.ledger_seq.uint32,
+        "sequence": header.ledger_seq.uint32,
         "ledger_hash": arm.ledger_header.hash.hash.hex(),
-        "previous_ledger_hash": arm.ledger_header.header.previous_ledger_hash.hash.hex(),
-        **ledger_addresses(record),
+        "previous_ledger_hash": header.previous_ledger_hash.hash.hex(),
+        "protocol_version": header.ledger_version.uint32,
+        "tx_set_hash": header.scp_value.tx_set_hash.hash.hex(),
+        "tx_set_result_hash": header.tx_set_result_hash.hash.hex(),
+        "base_fee": header.base_fee.uint32,
+        "base_reserve": header.base_reserve.uint32,
+        "max_tx_set_size": header.max_tx_set_size.uint32,
+        "soroban_resources": (
+            {"state": "unsupported"} if record.v == 0 else {
+                "state": "available",
+                # Preserve the full unsigned 64-bit value in JSON.
+                "live_state_bytes": str(int.from_bytes(
+                    arm.total_byte_size_of_live_soroban_state.to_xdr_bytes(), "big")),
+                "evicted_key_count": len(arm.evicted_keys),
+            }
+        ),
+        **addresses,
+        **({"transaction_contract_addresses": contract_activity} if contract_activity else {}),
+        **({"transaction_contract_events": events} if events else {}),
+        **({"transaction_contract_diagnostics": diagnostics} if diagnostics else {}),
+        **({"transaction_diagnostic_availability": diagnostic_availability} if diagnostic_availability else {}),
+        **indexed_contract_deployments(record, arm),
+        **indexed_contract_storage(record, arm),
+        **indexed_contract_lifecycle(record, arm),
+        **indexed_transaction_changes(record, arm),
+        **indexed_transaction_conditions(record, arm),
+        **indexed_transaction_operations(record, arm),
+        **indexed_operation_offers(record, arm),
+        **indexed_operation_results(record, arm),
+        **indexed_invocation_results(record, arm),
+        **indexed_operation_trustlines(record, arm),
+        **indexed_operation_claimable_balances(record, arm),
+        **indexed_transaction_signatures(record, arm),
+        **indexed_transaction_envelopes(record, arm),
+        **({"transaction_results": results} if results else {}),
+        **indexed_transaction_xdr(record, arm),
+        "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing
         ],
