@@ -1,3 +1,4 @@
+import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {validDate} from "./manifest.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {formatCloseTime} from "./search.mjs";
@@ -226,6 +227,7 @@ export function createRecordNavigator(output, getIndexes) {
           element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
       }
       group.append(details);
+      appendCompressedArtifactCheck(group, observation.digest);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
         appendLedgerHeader(group, observation.ledgerHeader);
