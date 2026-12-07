@@ -4,18 +4,22 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import fcntl
 import json
+import logging
 import re
 import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 if __package__:
+    from .job_metrics import JobMetrics
     from .import_history import history_parameters
     from .import_object_resolution import unique_fields
 else:
+    from job_metrics import JobMetrics
     from import_history import history_parameters
     from import_object_resolution import unique_fields
 
@@ -174,6 +178,18 @@ class JobStore:
             row = db.execute("SELECT * FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
             return self.public(row) if row else None
 
+    def metrics(self, job_id):
+        """Read the latest checkpoint measurement without upgrading the queue."""
+        if not self.database.exists():
+            return None
+        with self.connection() as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                              "AND name = 'import_job_metrics'").fetchone():
+                return None
+            row = db.execute("SELECT snapshot FROM import_job_metrics WHERE job_id = ?",
+                             (job_id,)).fetchone()
+            return json.loads(row["snapshot"]) if row else None
+
     def control(self, job_id, action):
         if not self.database.exists():
             return None
@@ -267,7 +283,8 @@ class JobStore:
                           resource_disk_bytes = ? WHERE id = ?""",
                        (network, disk, job_id))
 
-    def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False, started=False):
+    def boundary(self, job_id, *, token, completed=False, failed=False, requeue=False, started=False,
+                 metrics=None):
         """Advance only after successful publication or verification of one batch."""
         with self.connection(write=True) as db:
             now = self.clock()
@@ -294,12 +311,77 @@ class JobStore:
                        (state, cursor, token if active else None,
                         now + self.lease_seconds if active else None, object_started, job_id))
             result = {**self.public(row), "state": state, "next_object": cursor}
+            if metrics is not None:
+                db.execute("""CREATE TABLE IF NOT EXISTS import_job_metrics (
+                    job_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL
+                )""")
+                db.execute("""INSERT INTO import_job_metrics(job_id, snapshot) VALUES (?, ?)
+                    ON CONFLICT(job_id) DO UPDATE SET snapshot = excluded.snapshot""",
+                           (job_id, json.dumps(metrics.snapshot(result), allow_nan=False)))
             if started and state == "running":
                 result["retry_object"] = bool(row["object_started"])
             return result
 
 
 MAX_WORKERS = 32
+PROCESSING_LOG = logging.getLogger("testnet_archive.processing")
+PROCESSING_LOG.addHandler(logging.NullHandler())
+
+
+def configure_processing_logs(stream=None):
+    """Route worker JSON events to stderr, independently of stdout reports."""
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    PROCESSING_LOG.addHandler(handler)
+    PROCESSING_LOG.setLevel(logging.INFO)
+    PROCESSING_LOG.propagate = False
+
+
+def processing_event(event, job, attempt_id, *, level=logging.INFO, **details):
+    """Allowlist job fields; never serialize a claim, raw object, or exception."""
+    PROCESSING_LOG.log(level, json.dumps({
+        "schema": "testnet-archive.processing.v1",
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "level": logging.getLevelName(level).lower(),
+        "event": event,
+        "attempt_id": attempt_id,
+        "job_id": job["id"],
+        "scan_id": job["scan_id"],
+        "state": job["state"],
+        "next_object": job["next_object"],
+        "total_objects": job["total_objects"],
+        **details,
+    }, separators=(",", ":")))
+
+
+def object_log_fields(obj, index):
+    """Use the scan and ordinal as identity; include only bounded public metadata."""
+    fields = {"object_index": index}
+    if isinstance(obj, dict):
+        reset = obj.get("reset_date")
+        if isinstance(reset, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", reset):
+            fields["reset_date"] = reset
+        for key, maximum in (("first_ledger", 2**32 - 1), ("last_ledger", 2**32 - 1),
+                             ("size_bytes", 2**63 - 1)):
+            value = obj.get(key)
+            if type(value) is int and 0 < value <= maximum:
+                fields[key] = value
+    return fields
+
+
+def processing_error(exc):
+    """Fixed diagnostic categories, not exception text or arbitrary class names."""
+    for kind, label in ((LeaseLost, "lease_lost"), (sqlite3.Error, "database"),
+                        (TimeoutError, "timeout"), (OSError, "os_error"),
+                        (ValueError, "invalid_value"), (KeyboardInterrupt, "interrupted"),
+                        (SystemExit, "interrupted")):
+        if isinstance(exc, kind):
+            return label
+    return "unexpected"
+
+
+def elapsed_ms(start):
+    return max(0, (time.monotonic_ns() - start) // 1_000_000)
 
 
 @contextmanager
@@ -315,6 +397,7 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     """Renew this job's lease during whole-object work, including parallel jobs."""
     job, objects = claimed
     job_id, token = job["id"], job["lease_token"]
+    metrics = JobMetrics(job)
     stop = threading.Event()
     lost = threading.Event()
 
@@ -329,29 +412,58 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     def boundary(**kwargs):
         if lost.is_set():
             raise LeaseLost("Job lease renewal failed")
-        return store.boundary(job_id, token=token, **kwargs)
+        return store.boundary(job_id, token=token, metrics=metrics, **kwargs)
+
+    attempt_id = uuid.uuid4().hex  # Independent of the private lease token.
+    started_at = time.monotonic_ns()
+
+    def log(event, **details):
+        processing_event(event, job, attempt_id, **details)
+
+    def finish():
+        log("job_finished", duration_ms=elapsed_ms(started_at),
+            level=logging.WARNING if job["state"] == "failed" else logging.INFO)
+        return job
 
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
     try:
-        for obj in objects[job["next_object"]:]:
+        log("job_claimed")
+        for index, obj in enumerate(objects[job["next_object"]:], job["next_object"]):
             job = boundary(requeue=stop_requested(), started=True)
             if job["state"] != "running":
-                return job
+                return finish()
+            fields = object_log_fields(obj, index)
+            retry = job["retry_object"]
+            object_started_at = time.monotonic_ns()
+            log("object_started", retry=retry, **fields)
             try:
-                processor = (resume_object if job["retry_object"] and resume_object is not None
+                processor = (resume_object if retry and resume_object is not None
                              else process_object)
-                if job_processor is None:
-                    processor(obj)
-                else:
-                    job_processor(job_id, token, obj, job["retry_object"])
-            except Exception:
-                # Do not expose filesystem paths or remote error contents.
-                return boundary(failed=True)
+                with metrics:
+                    if job_processor is None:
+                        processor(obj)
+                    else:
+                        job_processor(job_id, token, obj, retry)
+                metrics.checkpoint(obj)
+            except Exception as exc:
+                log("object_failed", error_kind=processing_error(exc),
+                    duration_ms=elapsed_ms(object_started_at), level=logging.WARNING,
+                    retry=retry, **fields)
+                job = boundary(failed=True)
+                return finish()
             job = boundary(completed=True, requeue=stop_requested())
+            log("object_checkpointed", duration_ms=elapsed_ms(object_started_at),
+                retry=retry, **fields)
             if job["state"] != "running":
-                return job
-        return boundary()
+                return finish()
+        job = boundary()
+        return finish()
+    except BaseException as exc:
+        # This is the last observed state, not a claim that the queue was updated.
+        log("job_interrupted", error_kind=processing_error(exc),
+            duration_ms=elapsed_ms(started_at), level=logging.WARNING)
+        raise
     finally:
         stop.set()
         thread.join()

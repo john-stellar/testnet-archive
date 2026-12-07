@@ -59,6 +59,9 @@
           <label for="operation-account">Account address (optional)</label>
           <input id="operation-account" type="text" maxlength="69" autocomplete="off" spellcheck="false" placeholder="G… or M…">
           <p class="hint">Filters combine with the reset date. Account matches include the effective operation source and typed account references in that submitted operation, not accounts from unrelated operations or fee sponsors. G addresses also match their muxed base account; M addresses match the exact muxed ID. Older indexes without per-operation account references are excluded when filtering by account; regenerate from XDR.</p>
+          <label for="operation-asset">Asset transfer or trading activity (optional)</label>
+          <input id="operation-asset" type="text" maxlength="69" autocomplete="off" spellcheck="false" placeholder="XLM, USD:G…, or pool:…">
+          <p class="hint">Matches exact recorded transfer assets (including path assets), submitted and residual offers, and recorded offer claims, combined with the other filters. Issued codes are case-sensitive and require the G issuer address; issued XLM is distinct from native XLM. Pool IDs match participation, not reserve asset identities or proof of a share transfer. Missing details, unindexed path-payment trade claims, and contract-token events are not inferred. Results can include failed or rolled-back submissions.</p>
           <button class="primary" type="submit">Browse operations</button>
         </fieldset>
       </form>
