@@ -53,3 +53,11 @@ the historical authenticity of the original bytes. As explained in
 [Galexie data integrity](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#data-integrity),
 independent consensus evidence is necessary for a stronger authenticity claim.
 This tool makes no such claim and does not decode XDR.
+
+The local ledger and transaction detail views (including related records in search)
+can independently hash a selected original compressed artifact against a separately
+retained SHA-256 for the displayed reset and source. The result distinguishes a
+pin mismatch from a recorded index digest mismatch, and starts unchecked for each
+observation. Files stay in the browser; artifacts exceeding 128 MiB require the
+CLI. This checks only the supplied bytes, not the provenance of the supplied pin,
+manifest metadata, index contents, or consensus authenticity.

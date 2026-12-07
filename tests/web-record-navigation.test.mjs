@@ -1,7 +1,7 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails} from "../web/record-navigation.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails, ledgerActivityDetails, recordVerificationDetails} from "../web/record-navigation.mjs";
 import {validateIndex} from "../web/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
@@ -285,7 +285,8 @@ test("original source object identifiers retain exact keys and reset scope", () 
     assert.deepEqual(record.observations.map(o => o.sourceObject),
       [reset+"/"+key,reset+"/"+partitioned,null,null,null,null]);
     assert.deepEqual(sourceObjectDetails(record.observations[0]),[
-      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key]
+      ["Source",source],["Original source object (reset-qualified key)",reset+"/"+key],
+      ["Original collection timestamp (UTC)","Unavailable in this index"]
     ]);
     assert.match(sourceObjectDetails(record.observations[2])[1][1],/^Unavailable/);
   }
@@ -319,6 +320,49 @@ test("standalone ledger and transaction details share the artifact link display"
     assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
     assert.match(page,/appendOriginalArtifact\(document, metadata, observation\)/);
   }
+});
+
+test("transaction sources are exact, hash-specific, and reset-qualified", () => {
+  const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7777777777776NSK";
+  const first = batch(reset, "first", [[3, [tx.toUpperCase(), sibling]]]);
+  first.ledgers[0].transaction_sources = {
+    [tx]: {source_account:muxed, sequence_number:"9223372036854775807"},
+    [sibling]: {source_account:source, sequence_number:"-9223372036854775808"}
+  };
+  validateIndex(first);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const elsewhere = batch(other, "elsewhere", [[3, [tx]]]);
+  elsewhere.ledgers[0].transaction_sources = {
+    [tx]: {source_account:source, sequence_number:"5"}
+  };
+  validateIndex(elsewhere);
+  const selected = [first, legacy, elsewhere];
+  assert.deepEqual(relatedRecord(selected, reset, 3, tx).observations.map(o => o.transactionSource),
+    [first.ledgers[0].transaction_sources[tx], null]);
+  assert.equal(relatedRecord(selected, reset, 3, sibling).observations[0].transactionSource.sequence_number,
+    "-9223372036854775808");
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3, tx).click();
+  const details = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(details.includes(muxed));
+  assert.ok(details.includes("9223372036854775807"));
+  assert.ok(details.includes("Unavailable in this index — regenerate from XDR"));
+  assert.ok(!details.includes(source));
+  for (const value of [null, 1, "01", "-0", "1\n", "1e3", "9223372036854775808", "-9223372036854775809"]) {
+    const invalid = structuredClone(first);
+    invalid.ledgers[0].transaction_sources[tx].sequence_number = value;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
+  }
+  for (const value of [null, "G".repeat(56), "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"]) {
+    const invalid = structuredClone(first);
+    invalid.ledgers[0].transaction_sources[tx].source_account = value;
+    assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
+  }
+  const invalid = structuredClone(first);
+  invalid.ledgers[0].transaction_sources["ef".repeat(32)] = {source_account:source, sequence_number:"1"};
+  assert.throws(() => validateIndex(invalid), /Invalid transaction source metadata/);
 });
 
 test("header hashes remain observation-specific and legacy fields are explicitly unavailable", () => {
@@ -412,6 +456,38 @@ test("decoded header and original XDR remain per-observation and render as text"
   }
 });
 
+test("ledger activity counts distinguish zero, missing, and source-specific observations", () => {
+  const current = batch(reset, "current", [[3, [tx]]]);
+  Object.assign(current.ledgers[0], {operation_count: 3, event_count: 0});
+  const partial = batch(reset, "partial", [[3, [tx]]]);
+  partial.ledgers[0].event_count = 2;
+  const legacy = batch(reset, "legacy", [[3, []]]);
+  const elsewhere = batch(other, "elsewhere", [[3, []]]);
+  elsewhere.ledgers[0].operation_count = 99;
+  const selected = [current, partial, legacy, elsewhere].map(validateIndex);
+  const observations = relatedRecord(selected, reset, 3).observations;
+  const unavailable = "Unavailable in this index — regenerate from XDR if available";
+  assert.deepEqual(observations.map(o => ledgerActivityDetails(o).map(pair => pair[1])),
+    [[3, 0], [unavailable, 2], [unavailable, unavailable]]);
+  for (const field of ["operation_count", "event_count"]) {
+    for (const value of [null, -1, 1.5, "2", true, [], Number.MAX_SAFE_INTEGER + 1]) {
+      const invalid = batch(reset, "invalid", [[3, []]]);
+      invalid.ledgers[0][field] = value;
+      assert.throws(() => validateIndex(invalid), /Invalid ledger activity count/);
+    }
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  navigator.recordButton(reset, 3).click();
+  const details = descendants(output).filter(node => node.tag === "dl");
+  assert.deepEqual(details.map(dl => {
+    const fields = Object.fromEntries(dl.children.filter((_, i) => i % 2 === 0)
+      .map((node, i) => [node.textContent, dl.children[i * 2 + 1].textContent]));
+    return [fields["Operation count"], fields["Recorded event count (excluding diagnostics)"]];
+  }), [[3, 0], [unavailable, 2], [unavailable, unavailable]]);
+});
+
 test("ledger navigation renders chain comparisons for each observation, not transactions", () => {
   const left = batch(reset, "left", [[2, []]]);
   left.ledgers[0].ledger_hash = "ab".repeat(32);
@@ -438,6 +514,39 @@ test("ledger navigation renders chain comparisons for each observation, not tran
   assert.ok(!descendants(output).some(node => node.tag === "dt" && node.textContent === "Previous-ledger chain link"));
   const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
   assert.ok(page.includes("...ledgerChainDetails(indexes, reset, sequence, observation)"));
+});
+
+test("original collection timestamps retain exact per-observation UTC provenance", () => {
+  const first = "2025-06-19T12:34:56.123456+00:00";
+  const second = "2025-06-20T00:00:00Z";
+  const rows = [[3,[tx]]];
+  const selected = [
+    validateIndex({...batch(reset,"first",rows), captured_at_utc:first}),
+    validateIndex({...batch(reset,"second",rows), captured_at_utc:second}),
+    batch(reset,"legacy",rows),
+    validateIndex({...batch(other,"other-reset",rows), captured_at_utc:"2025-08-15T00:00:00.000Z"})
+  ];
+  for (const hash of [null,tx]) {
+    const record = relatedRecord(selected,reset,3,hash);
+    assert.deepEqual(record.observations.map(o => o.capturedAt),[first,second,null]);
+    assert.deepEqual(record.observations.map(o => sourceObjectDetails(o).at(-1)),[
+      ["Original collection timestamp (UTC)",first],
+      ["Original collection timestamp (UTC)",second],
+      ["Original collection timestamp (UTC)","Unavailable in this index"]
+    ]);
+    const doc = fakeDocument(), output = doc.createElement("section");
+    output.append(doc.createElement("h2"));
+    createRecordNavigator(output,() => selected).recordButton(reset,3,hash).click();
+    const values = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+    assert.ok(values.includes(first));
+    assert.ok(values.includes(second));
+    assert.ok(values.includes("Unavailable in this index"));
+    assert.ok(!values.includes("2025-08-15T00:00:00.000Z"));
+  }
+  for (const stamp of [null, 0, "", "2025-02-30T12:00:00Z", "2025-06-19T12:00:00+01:00",
+    "2025-06-19T24:00:00Z", "2025-06-19", "<script>"]) {
+    assert.throws(() => validateIndex({...batch(reset,"bad",rows),captured_at_utc:stamp}), /Invalid UTC capture timestamp/);
+  }
 });
 
 test("transaction detail shows observation-specific application positions and ledger close timestamps", () => {
@@ -472,4 +581,34 @@ test("transaction detail shows observation-specific application positions and le
     invalid.ledgers[0].close_time = value;
     assert.throws(() => validateIndex(invalid), /Invalid ledger close time/);
   }
+});
+
+test("record verification is an exporter claim scoped to each observation", () => {
+  const current = batch(reset, "current", [[2, []], [3, [tx]]]);
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const otherReset = batch(other, "other", [[3, [tx]]]);
+  const evidence = {xdr:"canonical-round-trip", sequence:"exact-inclusive-range", first:2, last:3};
+  current.record_verification = evidence;
+  validateIndex(current);
+  const selected = [current, legacy, otherReset];
+  const record = relatedRecord(selected, reset, 3);
+  assert.equal(record.observations.length, 2);
+  assert.deepEqual(recordVerificationDetails(record.observations[0]), [
+    ["XDR decoding", "Passed at index export (recorded only; canonical round-trip)"],
+    ["Ledger sequence verification", "Passed at index export (recorded only; exact range 2–3)"]
+  ]);
+  assert.ok(recordVerificationDetails(record.observations[1]).every(([, value]) => value.startsWith("Not recorded")));
+  for (const invalid of [null, [], {}, {...evidence, first:3}, {...evidence, last:4},
+    {...evidence, xdr:true}, {...evidence, sequence:"passed"}]) {
+    assert.throws(() => validateIndex({...current, record_verification:invalid}), /Invalid record verification/);
+  }
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  createRecordNavigator(output, () => selected).recordButton(reset, 3).click();
+  const displayed = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
+  assert.ok(displayed.includes("Passed at index export (recorded only; exact range 2–3)"));
+  assert.ok(displayed.includes("Not recorded — regenerate this index from XDR"));
+  const page = readFileSync(new URL("../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  assert.match(page, /\.\.\.recordVerificationDetails\(observation\)/);
+  assert.match(page, /Not checked — index only/);
 });
