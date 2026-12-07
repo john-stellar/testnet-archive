@@ -11,8 +11,11 @@ from pathlib import Path
 
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
+from verification_provenance import (BYTE_SEQUENCE, verification_provenance,
+                                     validate_recorded_provenance)
 
-SCHEMA = "stellar-testnet-evidence-v1"
+LEGACY_SCHEMA = "stellar-testnet-evidence-v1"
+SCHEMA = "stellar-testnet-evidence-v2"
 ARTIFACT = "artifact.xdr.zst"
 MANIFEST = "manifest.backref.json"
 REPORT = "verification.json"
@@ -34,13 +37,13 @@ def copy_bounded(source, destination, limit):
             target.write(chunk)
 
 
-def report_bytes(folder, max_decoded_bytes):
+def report_bytes(folder, max_decoded_bytes, *, legacy=False, recorded_provenance=None):
     artifact, manifest = folder / ARTIFACT, folder / MANIFEST
     metadata = backref.verify(artifact, manifest)
     bounds = metadata["ledger_range"]
     verify_sequences(artifact, bounds["first"], bounds["last"], max_decoded_bytes)
     report = {
-        "schema": SCHEMA,
+        "schema": LEGACY_SCHEMA if legacy else SCHEMA,
         "network_id": metadata["network_id"],
         "reset_date": metadata["reset_date"],
         "ledger_range": bounds,
@@ -52,6 +55,10 @@ def report_bytes(folder, max_decoded_bytes):
         "status": "byte-and-sequence-match",
         "scope": "Local byte integrity and XDR ledger sequence only; not source or consensus authenticity.",
     }
+    if not legacy:
+        report["verification_provenance"] = (
+            verification_provenance(BYTE_SEQUENCE) if recorded_provenance is None
+            else validate_recorded_provenance(recorded_provenance, BYTE_SEQUENCE))
     return (json.dumps(report, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
 
 
@@ -114,13 +121,27 @@ def verify_package(path, *, expected_sha256=None, max_artifact_bytes=MAX_ARTIFAC
                 # Do not extract arbitrary paths; the exact names were checked above.
                 with package.open(member) as source:
                     copy_bounded(source, folder / member.filename, limit)
-        report = report_bytes(folder, max_decoded_bytes)
-        if (folder / REPORT).read_bytes() != report:
+        saved = (folder / REPORT).read_bytes()
+        try:
+            recorded = json.loads(saved, object_pairs_hook=backref.unique_keys)
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError("verification report differs from reproduced report") from exc
+        if not isinstance(recorded, dict) or recorded.get("schema") not in (LEGACY_SCHEMA, SCHEMA):
+            raise ValueError("verification report differs from reproduced report")
+        legacy = recorded["schema"] == LEGACY_SCHEMA
+        provenance = None if legacy else validate_recorded_provenance(
+            recorded.get("verification_provenance"), BYTE_SEQUENCE)
+        # Recompute all evidence claims. Historical version strings are recorded
+        # metadata, not independently reproducible facts about the creator.
+        report = report_bytes(folder, max_decoded_bytes, legacy=legacy,
+                              recorded_provenance=provenance)
+        if saved != report:
             raise ValueError("verification report differs from reproduced report")
     if backref.file_digest(path) != digest:
         raise ValueError("package changed during verification")
     return {"package_sha256": digest, "independent_package_pin_matched": expected_sha256 is not None,
-            "verification": json.loads(report)}
+            "verification": json.loads(report),
+            "replay_verification_provenance": verification_provenance(BYTE_SEQUENCE)}
 
 
 def main():

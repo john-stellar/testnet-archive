@@ -14,6 +14,7 @@ from xdrlib3 import Unpacker
 import testnet_archive as archive
 import testnet_backref as backref
 from ledger_header_hash import validate_header_hash
+from verification_provenance import CHECKPOINT, verification_provenance
 
 
 def batch_headers(artifact, first, last, limit):
@@ -101,6 +102,7 @@ def verify_checkpoint(manifests, reset, first, checkpoint, checkpoint_hash,
         "checkpoint_ledger": checkpoint,
         "checkpoint_hash": pin,
         "verified_header_count": checkpoint - first + 1,
+        "verification_provenance": verification_provenance(CHECKPOINT),
         "scope": "Ledger headers linked to supplied checkpoint; trust in the pin is external. "
                  "Transaction contents, execution metadata, and SCP signatures are not verified.",
     }

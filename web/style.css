@@ -132,3 +132,5 @@ main, .brand-name, .site-nav a { overflow-wrap:anywhere; }
 @media (forced-colors:active) {
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color:Highlight; }
 }
+
+.ledger-header-data { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-size:12px; }

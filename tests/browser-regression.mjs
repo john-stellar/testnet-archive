@@ -116,6 +116,19 @@ test("operation explorer pages through reset-qualified submitted operations offl
     assert.equal(await rows.count(),1);
     assert.equal(await rows.first().locator("td").nth(5).textContent(),"INFLATION");
     assert.match(await rows.first().locator("td").nth(8).textContent(), /Classic #9 · header protocol 12 · retired at 12/);
+    const operationLink = rows.first().locator("td").nth(4).getByRole("link");
+    assert.equal(await operationLink.getAttribute("href"),
+      "operation.html#reset=2025-08-14&ledger=2&hash=" + hash + "&position=0&operation=0");
+    await operationLink.click();
+    await page.waitForLoadState("load");
+    await page.locator("#operation-indexes").setInputFiles(files);
+    await page.getByRole("button",{name:"Load operation details"}).focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#operation-detail").waitFor({state:"visible"});
+    assert.match(await page.locator("#operation-observations").textContent(), /INFLATION/);
+    assert.equal(await page.locator("#operation-observations").getByRole("heading",{name:/Index observation/}).count(),1);
+    assert.equal(await page.locator("#operation-actions").getByRole("link",{name:/Containing transaction/}).getAttribute("href"),
+      "transaction.html#reset=2025-08-14&ledger=2&hash=" + hash);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }, {width:375,height:800});
 });
@@ -217,7 +230,32 @@ test("local manifest capture, download, and verification work with labeled contr
     await page.locator("#verify-output").waitFor({state:"visible"});
     assert.match(await page.locator("#verify-status").textContent(), /matches its manifest/);
     assert.equal(await page.locator("#verify-status").getAttribute("role"), "status");
+    const reportEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download verification report", exact:true}).click();
+    const report = await readFile(await (await reportEvent).path());
+    assert.match(JSON.parse(report.toString()).scope, /no XDR decoding/);
+    const provenance = JSON.parse(report.toString()).verification_provenance;
+    assert.equal(provenance.algorithm, "sha256-manifest-byte-integrity-v1");
+    assert.equal(provenance.verifier_version, "1");
+    assert.match(await page.locator("#details").textContent(), /Verification algorithm.*sha256-manifest-byte-integrity-v1/);
+    assert.match(await page.locator("#details").textContent(), /Verifier version.*1/);
+    const evidenceEvent = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).click();
+    const evidence = await evidenceEvent;
+    assert.equal(evidence.suggestedFilename(), "byte-verification-evidence.zip");
+    const zip = await readFile(await evidence.path());
+    let offset = 0;
+    for (const [name, expected] of [["artifact.bin", fixture.buffer],
+      ["manifest.backref.json", bytes], ["verification.json", report]]) {
+      assert.equal(zip.readUInt32LE(offset), 0x04034b50);
+      const size = zip.readUInt32LE(offset + 18), length = zip.readUInt16LE(offset + 26);
+      assert.equal(zip.subarray(offset + 30, offset + 30 + length).toString(), name);
+      offset += 30 + length;
+      assert.deepEqual(zip.subarray(offset, offset + size), expected);
+      offset += size;
+    }
     await verify.getByLabel("Ledger export", {exact:true}).setInputFiles({...fixture,buffer:Buffer.from("changed")});
+    assert.equal(await page.getByRole("button", {name:"Download byte-verification evidence ZIP"}).isVisible(), false);
     await verify.getByRole("button", {name:"Verify backup"}).click();
     await page.waitForFunction(() => document.querySelector("#verify-status").classList.contains("error"));
     assert.equal(await page.locator("#verify-output").isVisible(), false);
@@ -254,7 +292,8 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
   const fixture = (reset, first, last) => ({name:reset + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
       artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
-      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[]}))}))});
+      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[],
+        ...(reset === "2025-12-18" ? {close_time:86400 + i} : {})}))}))});
   await withPage(async page => {
     await open(page, "ledgers.html");
     const files = page.locator("#indexes");
@@ -268,10 +307,13 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     assert.equal(await rows.count(), 50);
     assert.match(await rows.first().textContent(), /2025-12-18/);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:50.000Z");
     assert.equal(await previous.isDisabled(), true);
     await next.click();
     assert.equal(await rows.count(), 5);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "2");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:00.000Z");
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "Unknown");
     assert.match(await rows.last().textContent(), /2025-06-18/);
     assert.equal(await next.isDisabled(), true);
     assert.match(await page.locator("#search-status").textContent(), /End of selected history/);
@@ -284,6 +326,9 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     await page.locator("#search button[type=submit]").click();
     await page.locator("#search-output").waitFor({state:"visible"});
     assert.equal(await rows.count(), 2);
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "1970-01-02T00:00:00.000Z");
+    await rows.last().getByRole("button").click();
+    assert.match(await page.locator("#search-output").textContent(), /Ledger close time \(UTC\)1970-01-02T00:00:00\.000Z/);
     assert.equal(await next.isVisible(), false);
     await files.setInputFiles(fixture("2025-06-18", 2, 2));
     assert.equal(await page.locator("#search-output").isVisible(), false);
@@ -299,7 +344,8 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
   const fixture = (reset, source, ledgers) => ({name:source + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
       artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
-      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes}))}))});
+      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes,
+        ...(source === "first" ? {close_time:86400 + sequence} : {})}))}))});
   const files = [fixture("2025-06-18", "first", [[2, []], [3, [hash]]]),
     fixture("2025-06-18", "overlap", [[3, []]]),
     fixture("2025-12-18", "other-reset", [[3, []], [4, []]])];
@@ -330,6 +376,8 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.equal(await observations.locator("section").count(), 2);
     assert.match(await observations.textContent(), new RegExp(hash));
     assert.doesNotMatch(await observations.textContent(), /other-reset/);
+    assert.match(await observations.textContent(), /1970-01-02T00:00:03.000Z/);
+    assert.match(await observations.textContent(), /Unavailable — regenerate index/);
     assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
     assert.equal(await page.locator("#ledger-adjacent").getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -357,7 +405,8 @@ test("ledger details display complete header commitments and identify legacy omi
   const set = "12".repeat(32), result = "34".repeat(32);
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"ab".repeat(32), source_uri:"s3://example/current",
-    ledgers:[{sequence:2, transaction_hashes:[], tx_set_hash:set, tx_set_result_hash:result,
+    ledgers:[{sequence:2, transaction_hashes:["ab".repeat(32), "cd".repeat(32), "ef".repeat(32)],
+      tx_set_hash:set, tx_set_result_hash:result, successful_transaction_count:2, failed_transaction_count:1,
       base_fee:100, base_reserve:5000000, max_tx_set_size:0}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[]}]};
@@ -383,6 +432,10 @@ test("ledger details display complete header commitments and identify legacy omi
         text.includes("Base fee (stroops)Unavailable in this index") &&
         text.includes("Base reserve (stroops)Unavailable in this index") &&
         text.includes("Maximum transaction-set size (header limit)Unavailable in this index")));
+      assert.ok(observations.some(text => text.includes("Successful transaction count2") &&
+        text.includes("Failed transaction count1")));
+      assert.ok(observations.some(text => text.includes("Successful transaction countUnavailable in this index") &&
+        text.includes("Failed transaction countUnavailable in this index")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
     await checkCommitments(page.locator('section[aria-labelledby="related-record-heading"] dl'));
@@ -1127,6 +1180,48 @@ test("account detail references are reset-qualified, shareable, and offline", as
   }, {width:375,height:800});
 });
 
+test("account configuration history displays recorded evidence and paginates independently", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  const before = {flags:0, master_weight:1, low_threshold:1, med_threshold:2, high_threshold:3,
+    home_domain_hex:"", inflation_destination:null, signers:[]};
+  const after = {...before, master_weight:0,
+    signers:[{key_xdr:"00000000"+"11".repeat(32),weight:2}]};
+  const index = {schema:"stellar-testnet-search-v1", reset_date:reset,
+    source_uri:"configuration-source", artifact_sha256:hash, ledgers:[{
+      sequence:2, transaction_hashes:[hash], account_addresses:[account],
+      transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
+      account_configuration_changes:Array.from({length:51},(_,change_index) => ({
+        address:account, transaction_hash:hash, scope:"operation", stream_index:1,
+        operation_index:0, change_index, before:change_index === 50 ? null : before, after
+      }))
+    }]};
+  await withPage(async page => {
+    await open(page,"account.html#reset="+reset+"&account="+account);
+    await page.locator("#account-indexes").setInputFiles({
+      name:"configuration.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))
+    });
+    await page.getByRole("button",{name:"Load account details"}).click();
+    const section = page.locator("#account-configuration-history");
+    await section.waitFor({state:"visible"});
+    const rows = page.locator("#account-configuration-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.match(await rows.first().textContent(),/Master weight: 1 → 0/);
+    assert.match(await rows.first().textContent(),/weight 2/);
+    assert.match(await rows.first().textContent(),/configuration-source/);
+    await section.getByRole("button",{name:"Next configuration page"}).click();
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/prior unavailable/);
+    await section.getByRole("button",{name:"Previous configuration page"}).click();
+    assert.equal(await rows.count(),50);
+    assert.equal(await page.locator("#account-rows tr").count(),1);
+    await page.locator("#account-reset").fill("2025-08-14");
+    assert.equal(await section.isHidden(),true);
+    assert.equal(await rows.count(),0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("contract activity displays recorded event topics and data without live requests", async () => {
   const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
   const hash = "ab".repeat(32);
@@ -1186,6 +1281,7 @@ test("ledger details display the protocol version of each reset-qualified index 
     buffer:Buffer.from(JSON.stringify({
       schema:"stellar-testnet-search-v1", reset_date:date,
       source_uri:"s3://example/" + source, artifact_sha256:"ab".repeat(32),
+      ...(version === undefined ? {} : {manifest_sha256:version.toString(16).padStart(64, "0")}),
       ledgers:[{sequence:2, transaction_hashes:[],
         ...(version === undefined ? {} : {protocol_version:version})}]
     }))
@@ -1202,6 +1298,12 @@ test("ledger details display the protocol version of each reset-qualified index 
       nodes => nodes.filter(node => node.textContent === "Protocol version")
         .map(node => node.nextElementSibling.textContent));
     assert.deepEqual(versions, ["0", "23", "Unavailable — regenerate this index"]);
+    const digests = label => page.locator("#ledger-observations dt").evaluateAll(
+      (nodes, label) => nodes.filter(node => node.textContent === label)
+        .map(node => node.nextElementSibling.textContent), label);
+    assert.deepEqual(await digests("Recorded artifact SHA-256"), Array(3).fill("ab".repeat(32)));
+    assert.deepEqual(await digests("Recorded manifest SHA-256"),
+      ["0".repeat(64), "17".padStart(64, "0"), "Unavailable — regenerate this index"]);
   });
 });
 
@@ -1263,5 +1365,90 @@ test("transaction explorer displays source account and exact sequence without gu
     assert.match(await details.first().textContent(), /Sequence number9223372036854775807/);
     assert.match(await details.last().textContent(), /Source accountUnavailable in this index/);
     assert.match(await details.last().textContent(), /Sequence numberUnavailable in this index/);
+  }, {width:375,height:800});
+});
+
+test("ledger details display both recorded header hashes and distinguish legacy indexes", async () => {
+  const ledgerHash = "12".repeat(32), previousHash = "34".repeat(32);
+  const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"56".repeat(32), source_uri:"s3://example/batch",
+    ledgers:[{sequence:2, transaction_hashes:[], ledger_hash:ledgerHash,
+      previous_ledger_hash:previousHash}, {sequence:3, transaction_hashes:[]}]};
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    const rows = page.locator("#search-rows tr");
+    await rows.last().getByRole("button").click();
+    const details = page.locator("section[aria-labelledby=related-record-heading]");
+    assert.equal(await details.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await details.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await details.getByRole("button", {name:"Next ledger 3"}).click();
+    for (const label of ["Ledger hash", "Previous ledger hash"]) {
+      assert.equal(await details.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
+    }
+    await details.getByRole("button", {name:"Previous ledger 2"}).click();
+    await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.waitForLoadState("load");
+    await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
+    const dedicated = page.locator("#ledger-observations");
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 3"));
+    for (const label of ["Ledger hash", "Previous ledger hash"]) {
+      assert.equal(await dedicated.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
+    }
+  }, {width:375,height:800});
+});
+
+test("ledger detail displays recorded bucket-list and additional header fields", async () => {
+  const bucket = "ab".repeat(32);
+  const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ef".repeat(32), source_uri:"local", ledgers:[
+      {sequence:2, transaction_hashes:[], header_fields:{
+        bucket_list_hash:bucket, skip_list:Array(4).fill("cd".repeat(32)),
+        total_coins:"9223372036854775807", fee_pool:"0", inflation_seq:0,
+        id_pool:"18446744073709551615", base_fee:100, base_reserve:5000000, max_tx_set_size:1000
+      }}, {sequence:3, transaction_hashes:[]}
+    ]};
+  await withPage(async page => {
+    await open(page, "ledger.html#reset=2025-06-18&ledger=2");
+    await page.locator("#ledger-indexes").setInputFiles({name:"headers.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
+    const observations = page.locator("#ledger-observations");
+    await observations.getByText(bucket, {exact:true}).waitFor();
+    assert.equal(await observations.getByText("18446744073709551615", {exact:true}).count(), 1);
+    assert.equal(await observations.getByText("cd".repeat(32), {exact:true}).count(), 4);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await observations.getByText("Not recorded in this index — regenerate the index", {exact:true}).waitFor();
+  }, {width:375,height:800});
+});
+
+test("ledger header XDR and decoded JSON are visible, wrapped, and source-specific", async () => {
+  const decoded = JSON.stringify({ledger_seq:{uint32:"3"}, hash:"a".repeat(64), text:"<img src=x>"}, null, 2);
+  const xdr = Buffer.alloc(320).toString("base64");
+  const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ab".repeat(32), source_uri:"s3://example/header",
+    ledgers:[{sequence:3, transaction_hashes:[], ledger_header:{decoded, xdr}}]};
+  const legacy = {...index, source_uri:"s3://example/legacy", ledgers:[{sequence:3, transaction_hashes:[]}]};
+  const files = [index, legacy].map((data, i) => ({name:i + ".json", mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(data))}));
+  await withPage(async page => {
+    await open(page, "ledger.html#reset=2025-06-18&ledger=3");
+    await page.locator("#ledger-indexes").setInputFiles(files);
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.deepEqual(await page.locator("#ledger-observations pre").allTextContents(), [decoded, xdr]);
+    assert.equal(await page.locator("#ledger-observations img").count(), 0);
+    assert.match(await page.locator("#ledger-observations section").nth(1).textContent(), /Unavailable in this index/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });

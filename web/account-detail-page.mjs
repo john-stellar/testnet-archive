@@ -1,6 +1,7 @@
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {accountConfigurationRecord, configurationChangeSummary} from "./account-configuration-changes.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 
@@ -12,11 +13,61 @@ const previous = el("previous-account-ledgers"), next = el("next-account-ledgers
 const heading = detail.querySelector("h2"), pageSize = 50;
 const coverage = el("account-coverage");
 let indexes = null, record = null, page = 0, loading = false;
+const config = el("account-configuration-history"), configRows = el("account-configuration-rows");
+const configStatus = el("account-configuration-status");
+const configPrevious = el("previous-account-configuration"), configNext = el("next-account-configuration");
+let configRecord = null, configPage = 0;
 prepareResultTables();
+function renderConfiguration() {
+  const start = configPage * pageSize, fragment = document.createDocumentFragment();
+  for (const row of configRecord.rows.slice(start, start + pageSize)) {
+    const tr = document.createElement("tr"), link = document.createElement("a");
+    link.href = ledgerDetailHref(record.reset, row.sequence);
+    link.textContent = String(row.sequence);
+    const position = row.scope + (row.operation_index === null ? "" : " " + row.operation_index) +
+      " · stream " + row.stream_index + ", change " + row.change_index;
+    for (const value of [link, row.transaction_hash ?? "—", position,
+      configurationChangeSummary(row), row.source, row.digest]) {
+      const td = document.createElement("td");
+      if (typeof value === "object") td.append(value);
+      else td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  configRows.replaceChildren(fragment);
+  config.hidden = false;
+  configPrevious.disabled = configPage === 0;
+  configNext.disabled = start + pageSize >= configRecord.rows.length;
+  configStatus.textContent = configRecord.muxed
+    ? "Muxed addresses do not have independent signer or account configuration. Select the underlying G address."
+    : configRecord.rows.length
+      ? "Observations " + (start + 1) + "–" + Math.min(start + pageSize, configRecord.rows.length) +
+        " of " + configRecord.rows.length + " in selected indexes."
+      : "No matching recorded configuration observations in selected indexes. Other batches may contain changes.";
+  if (configRecord.missing) configStatus.textContent += " " + configRecord.missing +
+    " ledger observation(s) lack configuration metadata; regenerate those indexes from XDR.";
+}
+
+for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
+  button.addEventListener("click", () => {
+    if (!configRecord || button.disabled) return;
+    configPage += direction;
+    renderConfiguration();
+    config.querySelector("h2").focus();
+  });
+}
+
 
 function clear() {
   record = null;
   page = 0;
+  configRecord = null;
+  configPage = 0;
+  config.hidden = true;
+  configRows.replaceChildren();
+  configStatus.textContent = "";
+  configPrevious.disabled = configNext.disabled = true;
   title.textContent = "Account details";
   detail.hidden = true;
   rows.replaceChildren();
@@ -82,7 +133,9 @@ function renderReference() {
       return;
     }
     record = accountRecord(indexes,reference.reset,reference.account);
+    configRecord = accountConfigurationRecord(indexes,reference.reset,reference.account);
     renderPage();
+    renderConfiguration();
   } catch (error) {
     reset.value = address.value = "";
     status.textContent = error.message;
