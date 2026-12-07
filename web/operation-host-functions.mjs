@@ -1,3 +1,5 @@
+import {validInvocationArguments, invocationArgumentSummary} from "./invocation-arguments.mjs";
+
 const invoke = "HOST_FUNCTION_TYPE_INVOKE_CONTRACT";
 const upload = "HOST_FUNCTION_TYPE_UPLOAD_CONTRACT_WASM";
 const create = "HOST_FUNCTION_TYPE_CREATE_CONTRACT";
@@ -43,6 +45,10 @@ export function validateOperationHostFunctions(ledger, validAddress) {
             !(row.target_type === contract ? address(row.target,/^C/) : xdr(row.target)) ||
             typeof row.function_hex !== "string" || !/^(?:[0-9a-f]{2}){0,32}$/.test(row.function_hex) ||
             !count(row.argument_count)) fail();
+        if (Object.hasOwn(row,"arguments")) {
+          fields.push("arguments");
+          if (!validInvocationArguments(row.arguments,row.argument_count,validAddress)) fail();
+        }
       } else if (row.kind === upload) {
         fields.push("wasm_sha256","wasm_bytes");
         if (!hex(row.wasm_sha256) || !count(row.wasm_bytes)) fail();
@@ -80,6 +86,7 @@ export function hostFunctionSummary(type, row) {
   if (row.kind === invoke) {
     parts.push("Target: " + row.target + (row.target_type === contract ? "" : " (" + row.target_type + " XDR)"),
       "Function: " + hostFunctionName(row.function_hex), "Arguments: " + row.argument_count);
+    if (Object.hasOwn(row,"arguments")) parts.push(invocationArgumentSummary(row.argument_count,row.arguments));
   } else if (row.kind === upload) {
     parts.push("Submitted Wasm SHA-256: " + row.wasm_sha256, "Wasm bytes: " + row.wasm_bytes);
   } else if (row.kind === create || row.kind === createV2) {

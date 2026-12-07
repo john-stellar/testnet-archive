@@ -5,6 +5,7 @@ import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
 import {transactionSignatureDetails} from "./transaction-signatures.mjs";
@@ -39,7 +40,10 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
     // A repeated hash cannot identify a unique processing result.
     const fees = position >= 0 && position === hashes.lastIndexOf(transaction)
       ? ledger.transaction_fees?.[position] : null;
+    const version = ledger.protocol_version;
     observations.push({
+      protocolVersion: Number.isInteger(version) && version >= 0 && version <= MAX_LEDGER
+        ? version : null,
       sorobanResources: ledger.soroban_resources ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       capturedAt: index.captured_at_utc ?? null,
@@ -154,6 +158,9 @@ export function createRecordNavigator(output, getIndexes) {
     if (record.observations.length) {
       if (record.hash !== null) {
         actions.append(recordButton(reset, sequence, null, "Containing ledger " + sequence));
+        const detail = element("a", "Open transaction detail page");
+        detail.href = transactionDetailHref(reset, sequence, record.hash);
+        actions.append(detail);
         actions.append(button("Download transaction record (JSON)", () => downloadTransactionRecord(doc, record)));
       } else {
         const detail = element("a", "Open ledger detail page");
@@ -191,6 +198,10 @@ export function createRecordNavigator(output, getIndexes) {
           ...transactionSignatureDetails(observation.transactionSignatures)
         ])
       ]) details.append(element("dt", label), element("dd", value));
+      if (record.hash === null) {
+        details.append(element("dt", "Protocol version"),
+          element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
+      }
       group.append(details);
       if (record.hash !== null) group.append(element("p", "Submitted operations describe the envelope, not applied effects. Operation positions are zero-based."));
       if (record.hash === null) {
