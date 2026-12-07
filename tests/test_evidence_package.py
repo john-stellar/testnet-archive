@@ -1,6 +1,8 @@
 """Evidence exports use real synthetic XDR, never asserted network history."""
 
 import importlib.util
+from importlib.metadata import version
+import platform
 import json
 import subprocess
 import sys
@@ -55,12 +57,53 @@ class EvidencePackageTest(unittest.TestCase):
             self.assertEqual(package.read(evidence.MANIFEST), self.manifest.read_bytes())
         report = evidence.verify_package(self.output, expected_sha256=digest)
         self.assertTrue(report["independent_package_pin_matched"])
+        provenance = report["verification"]["verification_provenance"]
+        self.assertEqual(report["verification"]["schema"], evidence.SCHEMA)
+        self.assertEqual(provenance["algorithm"], "sha256-zstd-canonical-xdr-sequence-v1")
+        self.assertEqual(provenance["verifier_version"], "1")
+        self.assertEqual(provenance["software_versions"], {
+            "python": platform.python_version(),
+            **{name: version(name) for name in ("stellar-sdk", "xdrlib3", "zstandard")},
+        })
+        self.assertEqual(report["replay_verification_provenance"], provenance)
         self.assertEqual(report["verification"]["ledger_range"], {"first": 2, "last": 3})
         self.assertEqual(report["verification"]["manifest_sha256"], backref.file_digest(self.manifest))
         self.assertIn("not source or consensus authenticity", report["verification"]["scope"])
         self.assertFalse(evidence.verify_package(other)["independent_package_pin_matched"])
         with self.assertRaises(FileExistsError):
             self.create()
+
+    def test_legacy_and_cross_version_replay(self):
+        self.create()
+        with zipfile.ZipFile(self.output) as package:
+            report = json.loads(package.read(evidence.REPORT))
+
+        def write_report():
+            self.rewrite(evidence.REPORT,
+                         (json.dumps(report, sort_keys=True, indent=2, ensure_ascii=True)
+                          + "\n").encode("utf-8"))
+
+        report["verification_provenance"]["software_versions"]["python"] = "3.10.0"
+        write_report()
+        replay = evidence.verify_package(self.output)
+        self.assertEqual(replay["verification"]["verification_provenance"]
+                         ["software_versions"]["python"], "3.10.0")
+        self.assertEqual(replay["replay_verification_provenance"]
+                         ["software_versions"]["python"], platform.python_version())
+        report["verification_provenance"]["algorithm"] = "unrecognized"
+        write_report()
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            evidence.verify_package(self.output)
+        report.pop("verification_provenance")
+        report["schema"] = evidence.LEGACY_SCHEMA
+        write_report()
+        legacy = evidence.verify_package(self.output)
+        self.assertNotIn("verification_provenance", legacy["verification"])
+        self.assertIn("replay_verification_provenance", legacy)
+        report["artifact_sha256"] = "0" * 64
+        write_report()
+        with self.assertRaisesRegex(ValueError, "reproduced report"):
+            evidence.verify_package(self.output)
 
     def test_invalid_inputs_never_publish(self):
         self.artifact.write_bytes(batch(2, 3, [2, 2]))
