@@ -457,3 +457,37 @@ test("original collection timestamps retain exact per-observation UTC provenance
     assert.throws(() => validateIndex({...batch(reset,"bad",rows),captured_at_utc:stamp}), /Invalid UTC capture timestamp/);
   }
 });
+
+test("transaction detail shows observation-specific application positions and ledger close timestamps", () => {
+  const first = batch(reset, "first", [[3, [sibling, tx.toUpperCase(), tx]]]);
+  first.ledgers[0].close_time = "1700000000";
+  const different = batch(reset, "different", [[3, [tx, sibling]]]);
+  different.ledgers[0].close_time = 1700000001;
+  const legacy = batch(reset, "legacy", [[3, [tx]]]);
+  const elsewhere = batch(other, "elsewhere", [[3, [tx]]]);
+  elsewhere.ledgers[0].close_time = "18446744073709551615";
+  const selected = [first, different, legacy, elsewhere].map(validateIndex);
+  const doc = fakeDocument(), output = doc.createElement("section");
+  output.append(doc.createElement("h2"));
+  const navigator = createRecordNavigator(output, () => selected);
+  const details = () => descendants(output).filter(node => node.tag === "dl").map(node =>
+    Object.fromEntries(node.children.filter((_, j) => j % 2 === 0)
+      .map((term, j) => [term.textContent, node.children[j * 2 + 1].textContent])));
+  const position = "Ledger position (zero-based application order)";
+  const timestamp = "Transaction timestamp (ledger close time, UTC)";
+  navigator.recordButton(reset, 3, tx).click();
+  assert.deepEqual(details().map(row => [row[position], row[timestamp]]), [
+    ["1, 2", "2023-11-14T22:13:20Z"],
+    ["0", "2023-11-14T22:13:21Z"],
+    ["0", "Unavailable in this index — regenerate from XDR"]
+  ]);
+  navigator.recordButton(other, 3, tx).click();
+  assert.deepEqual(details().map(row => [row[position], row[timestamp]]), [
+    ["0", "18446744073709551615 Unix seconds (outside supported UTC calendar range)"]
+  ]);
+  for (const value of [null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "01", "18446744073709551616", "1e9", []]) {
+    const invalid = batch(reset, "invalid", [[3, [tx]]]);
+    invalid.ledgers[0].close_time = value;
+    assert.throws(() => validateIndex(invalid), /Invalid ledger close time/);
+  }
+});
