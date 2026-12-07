@@ -1,8 +1,9 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage} from "./record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
+import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -64,11 +65,14 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
-      ["Source", observation.source], ["Recorded artifact SHA-256", observation.digest],
+      ...ledgerSorobanDetails(observation),
+      ...sourceObjectDetails(observation), ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],
       ...ledgerCommitmentDetails(observation),
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
+    metadata.append(element("dt", "Protocol version"),
+      element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     section.append(metadata);
     appendLedgerHeader(section, observation.ledgerHeader);
     section.append(element("h3", "Transaction hashes"));

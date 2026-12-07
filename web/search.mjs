@@ -1,6 +1,21 @@
 import {strictManifest, validDate} from "./manifest.mjs";
 import {validateLedgerHeader} from "./ledger-header-display.mjs";
+import {validateContractEvents} from "./contract-events.mjs";
+import {validateContractActivity} from "./contract-activity.mjs";
+import {validateContractAuthorization} from "./contract-authorization.mjs";
+import {validateTransactionXdr} from "./transaction-xdr.mjs";
+import {validateTransactionChanges} from "./transaction-changes.mjs";
+import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
+import {validateSorobanResources} from "./ledger-soroban.mjs";
 import {validateTransactionConditions} from "./transaction-conditions.mjs";
+import {validateTransactionSignatures} from "./transaction-signatures.mjs";
+import {validateTransactionResults} from "./transaction-results.mjs";
+import {validateTransactionOperations} from "./transaction-operations.mjs";
+import {validateOperationResults} from "./operation-results.mjs";
+import {validateInvocationResults} from "./invocation-results.mjs";
+import {validateOperationOffers} from "./operation-offers.mjs";
+import {validateOperationTrustlines} from "./operation-trustlines.mjs";
+import {validateOperationClaimableBalances} from "./operation-claimable-balances.mjs";
 
 export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
@@ -52,6 +67,13 @@ export function parseQuery(value) {
   throw new Error("Enter a ledger sequence from 2 to 4294967295, a 64-character hexadecimal transaction hash, or a valid Stellar G, M, or C address.");
 }
 
+// Fee results and fee-bump bids use signed int64 XDR; keep canonical strings.
+function validFee(value) {
+  return typeof value === "string" && value.length <= 20 && value.trim() === value &&
+    /^(?:0|-?[1-9][0-9]*)$/.test(value) &&
+    BigInt(value) >= -(1n << 63n) && BigInt(value) < (1n << 63n);
+}
+
 export function validateIndex(index) {
   if (!index || index.schema !== "stellar-testnet-search-v1" ||
       !validDate(index.reset_date) || typeof index.artifact_sha256 !== "string" ||
@@ -67,7 +89,16 @@ export function validateIndex(index) {
         ledger.transaction_hashes.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
       throw new Error("Invalid ledger or transaction hash in search index.");
     }
-    validateTransactionConditions(ledger);
+    // Optional fee rows align with the recorded processing-order hashes.
+    if (Object.hasOwn(ledger, "transaction_fees") &&
+        (!Array.isArray(ledger.transaction_fees) ||
+         ledger.transaction_fees.length !== ledger.transaction_hashes.length ||
+         ledger.transaction_fees.some(fee => !fee || typeof fee !== "object" ||
+           Array.isArray(fee) ||
+           !(fee.fee_bid_stroops === null || validFee(fee.fee_bid_stroops)) ||
+           !validFee(fee.fee_charged_stroops)))) {
+      throw new Error("Invalid transaction fee in search index.");
+    }
     if (Object.hasOwn(ledger, "ledger_header")) validateLedgerHeader(ledger.ledger_header, ledger.sequence);
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
@@ -77,7 +108,7 @@ export function validateIndex(index) {
       }
     }
     // These XDR uint32 values are exact JavaScript integers. Legacy indexes omit them.
-    for (const field of ["base_fee", "base_reserve", "max_tx_set_size"]) {
+    for (const field of ["base_fee", "base_reserve", "max_tx_set_size", "protocol_version"]) {
       if (Object.hasOwn(ledger, field) &&
           (!Number.isInteger(ledger[field]) || ledger[field] < 0 || ledger[field] > maxLedger)) {
         throw new Error("Invalid ledger header parameter in search index.");
@@ -91,6 +122,22 @@ export function validateIndex(index) {
         throw new Error("Invalid address in search index.");
       }
     }
+    validateContractActivity(ledger, validAddress);
+    validateContractEvents(ledger, validAddress);
+    validateTransactionXdr(ledger);
+    validateTransactionEnvelopes(ledger, validAddress);
+    validateTransactionConditions(ledger);
+    validateTransactionSignatures(ledger);
+    validateTransactionResults(ledger);
+    validateTransactionOperations(ledger, validAddress);
+    validateContractAuthorization(ledger, validAddress);
+    validateOperationOffers(ledger, validAddress);
+    validateOperationResults(ledger);
+    validateInvocationResults(ledger);
+    validateOperationTrustlines(ledger, validAddress);
+    validateOperationClaimableBalances(ledger, validAddress);
+    validateTransactionChanges(ledger);
+    if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
   }
   return index;

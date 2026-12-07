@@ -14,7 +14,7 @@ from stellar_sdk import xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_verify_ledger_records import record
-from test_ledger_header_hash import ENTRY, HEADER, meta_record
+from test_ledger_header_hash import ENTRY, meta_record
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -32,6 +32,7 @@ class SearchIndexTest(unittest.TestCase):
         ledger.v0.tx_processing.append(tx)
         ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
         ledger.v0.ledger_header.header.tx_set_result_hash = xdr.Hash(bytes.fromhex("34" * 32))
+        ledger.v0.ledger_header.header.ledger_version = xdr.Uint32(18)
         ledger.v0.ledger_header.header.base_fee = xdr.Uint32(100)
         ledger.v0.ledger_header.header.base_reserve = xdr.Uint32(5000000)
         ledger.v0.ledger_header.header.max_tx_set_size = xdr.Uint32(4294967295)
@@ -54,13 +55,24 @@ class SearchIndexTest(unittest.TestCase):
                 self.assertEqual(base64.b64decode(header["xdr"], validate=True), original.to_xdr_bytes())
                 self.assertEqual(json.loads(header["decoded"])["ledger_seq"]["uint32"], str(item["sequence"]))
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                 "soroban_resources": {"state": "unsupported"},
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
-                 "transaction_hashes": [], "account_addresses": [],
+                 "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                 "soroban_resources": {"state": "unsupported"},
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
+                 "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
+                 "transaction_contract_deployments": {digest.hex(): []},
+                 "transaction_contract_storage": {digest.hex(): []},
+                 "transaction_diagnostic_availability": {digest.hex(): {"state": "unsupported", "count": None}},
+                 "transaction_state_changes": {digest.hex(): {"count": 0, "rows": []}},
+                 "transaction_xdr": {digest.hex(): {"envelope_xdr": None,
+                     "result_xdr": tx.result.result.to_xdr(),
+                     "metadata_xdr": tx.tx_apply_processing.to_xdr()}},
                  "transaction_hashes": [digest.hex()], "account_addresses": [],
+                 "transaction_fees": [{"fee_bid_stroops": None, "fee_charged_stroops": "0"}],
                  "muxed_account_addresses": [], "contract_addresses": []},
             ])
             artifact.write_bytes(b"changed")
@@ -71,19 +83,53 @@ class SearchIndexTest(unittest.TestCase):
         for version in (0, 1, 2):
             with self.subTest(version=version):
                 ledger = xdr.LedgerCloseMeta.from_xdr_bytes(meta_record(version, ENTRY))
+                getattr(ledger, f"v{version}").ledger_header.header.ledger_version = xdr.Uint32(18 + version)
+                ledger = xdr.LedgerCloseMeta.from_xdr_bytes(ledger.to_xdr_bytes())
                 entry = search_index.ledger_entry(ledger)
                 self.assertEqual(entry["sequence"], 42)
-                self.assertEqual(base64.b64decode(entry["ledger_header"]["xdr"], validate=True), HEADER)
+                original = getattr(ledger, f"v{version}").ledger_header.header
+                self.assertEqual(base64.b64decode(entry["ledger_header"]["xdr"], validate=True), original.to_xdr_bytes())
                 decoded = json.loads(entry["ledger_header"]["decoded"])
                 self.assertEqual(decoded["ledger_seq"]["uint32"], "42")
                 self.assertEqual(decoded["previous_ledger_hash"]["hash"], "11" * 32)
                 self.assertEqual(search_index.decoded_header_value(2**64 - 1), "18446744073709551615")
+                self.assertEqual(entry["protocol_version"], 18 + version)
                 self.assertEqual(entry["tx_set_hash"], "22" * 32)
                 self.assertEqual(entry["tx_set_result_hash"], "33" * 32)
                 self.assertEqual(entry["base_fee"], 100)
                 self.assertEqual(entry["base_reserve"], 5000000)
                 self.assertEqual(entry["max_tx_set_size"], 1000)
                 self.assertEqual(entry["transaction_hashes"], [])
+
+    def test_transaction_fees_follow_processing_hashes_across_metadata_arms(self):
+        from ledger_order import envelope_hash
+        from test_ledger_order import ordered_fixture, processing, transaction
+
+        for version in (0, 1, 2):
+            with self.subTest(version=version):
+                meta, envelopes, _ = ordered_fixture(version=version)
+                arm = getattr(meta, f"v{version}")
+                arm.tx_processing[0].result.result.fee_charged = xdr.Int64(9007199254740993)
+                entry = search_index.ledger_entry(meta)
+                self.assertEqual(entry["transaction_hashes"],
+                                 [envelope_hash(env).hex() for env in reversed(envelopes)])
+                self.assertEqual(entry["transaction_fees"], [
+                    {"fee_bid_stroops": str(envelopes[1].fee_bump.tx.fee.int64),
+                     "fee_charged_stroops": "9007199254740993"},
+                    {"fee_bid_stroops": str(envelopes[0].v1.tx.fee.uint32),
+                     "fee_charged_stroops": "0"},
+                ])
+
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(record(2))
+        modern = transaction(10, 2).to_xdr_object()
+        legacy = xdr.TransactionEnvelope.from_xdr_bytes(
+            struct.pack(">i", 0) + modern.v1.tx.to_xdr_bytes()[4:] + bytes(4))
+        meta.v0.tx_set.txs = [legacy]
+        meta.v0.tx_processing = [processing(envelope_hash(legacy))]
+        self.assertEqual(search_index.ledger_entry(meta)["transaction_fees"], [
+            {"fee_bid_stroops": str(legacy.v0.tx.fee.uint32), "fee_charged_stroops": "0"}])
+        meta.v0.tx_set.txs.append(legacy)
+        self.assertIsNone(search_index.ledger_entry(meta)["transaction_fees"][0]["fee_bid_stroops"])
 
     def test_recent_feed_orders_captures_preserves_resets_and_bounds_rows(self):
         def index(reset, captured, first, count, tx=True):
