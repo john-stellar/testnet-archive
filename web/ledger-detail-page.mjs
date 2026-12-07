@@ -1,6 +1,6 @@
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
-import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
+import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, ledgerCommitmentDetails, missingAdjacentLedgerMessage, sourceObjectDetails} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -65,6 +65,9 @@ function render() {
     const metadata = document.createElement("dl");
     for (const [label, value] of [
       ["Reset date", reset], ["Ledger sequence", sequence],
+      ["Ledger close time (UTC)", observation.closeTime === undefined ? "Unavailable — regenerate index" : formatCloseTime(observation.closeTime)],
+      ["Ledger hash", observation.ledgerHash ?? "Unavailable — regenerate this index"],
+      ["Previous ledger hash", observation.previousLedgerHash ?? "Unavailable — regenerate this index"],
       ...ledgerSorobanDetails(observation),
       ...sourceObjectDetails(observation), ["Recorded artifact SHA-256", observation.digest],
       ["Transaction count", observation.hashes.length],

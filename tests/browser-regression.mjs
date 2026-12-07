@@ -254,7 +254,8 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
   const fixture = (reset, first, last) => ({name:reset + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
       artifact_sha256:"ab".repeat(32), source_uri:"s3://example/" + reset,
-      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[]}))}))});
+      ledgers:Array.from({length:last-first+1}, (_, i) => ({sequence:first+i, transaction_hashes:[],
+        ...(reset === "2025-12-18" ? {close_time:86400 + i} : {})}))}))});
   await withPage(async page => {
     await open(page, "ledgers.html");
     const files = page.locator("#indexes");
@@ -268,10 +269,13 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     assert.equal(await rows.count(), 50);
     assert.match(await rows.first().textContent(), /2025-12-18/);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "52");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:50.000Z");
     assert.equal(await previous.isDisabled(), true);
     await next.click();
     assert.equal(await rows.count(), 5);
     assert.equal(await rows.first().locator("td").nth(1).textContent(), "2");
+    assert.equal(await rows.first().locator("td").nth(2).textContent(), "1970-01-02T00:00:00.000Z");
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "Unknown");
     assert.match(await rows.last().textContent(), /2025-06-18/);
     assert.equal(await next.isDisabled(), true);
     assert.match(await page.locator("#search-status").textContent(), /End of selected history/);
@@ -284,6 +288,9 @@ test("historical ledger browsing paginates selected indexes and preserves reset-
     await page.locator("#search button[type=submit]").click();
     await page.locator("#search-output").waitFor({state:"visible"});
     assert.equal(await rows.count(), 2);
+    assert.equal(await rows.last().locator("td").nth(2).textContent(), "1970-01-02T00:00:00.000Z");
+    await rows.last().getByRole("button").click();
+    assert.match(await page.locator("#search-output").textContent(), /Ledger close time \(UTC\)1970-01-02T00:00:00\.000Z/);
     assert.equal(await next.isVisible(), false);
     await files.setInputFiles(fixture("2025-06-18", 2, 2));
     assert.equal(await page.locator("#search-output").isVisible(), false);
@@ -299,7 +306,8 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
   const fixture = (reset, source, ledgers) => ({name:source + ".json", mimeType:"application/json",
     buffer:Buffer.from(JSON.stringify({schema:"stellar-testnet-search-v1", reset_date:reset,
       artifact_sha256:"cd".repeat(32), source_uri:"s3://example/" + source,
-      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes}))}))});
+      ledgers:ledgers.map(([sequence, transaction_hashes]) => ({sequence, transaction_hashes,
+        ...(source === "first" ? {close_time:86400 + sequence} : {})}))}))});
   const files = [fixture("2025-06-18", "first", [[2, []], [3, [hash]]]),
     fixture("2025-06-18", "overlap", [[3, []]]),
     fixture("2025-12-18", "other-reset", [[3, []], [4, []]])];
@@ -330,6 +338,8 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.equal(await observations.locator("section").count(), 2);
     assert.match(await observations.textContent(), new RegExp(hash));
     assert.doesNotMatch(await observations.textContent(), /other-reset/);
+    assert.match(await observations.textContent(), /1970-01-02T00:00:03.000Z/);
+    assert.match(await observations.textContent(), /Unavailable — regenerate index/);
     assert.equal(await page.getByRole("link", {name:"Next ledger 4"}).count(), 0);
     assert.equal(await page.locator("#ledger-adjacent").getByText("Next ledger 4: missing from the selected indexes for this reset.", {exact:true}).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -1127,6 +1137,48 @@ test("account detail references are reset-qualified, shareable, and offline", as
   }, {width:375,height:800});
 });
 
+test("account configuration history displays recorded evidence and paginates independently", async () => {
+  const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  const before = {flags:0, master_weight:1, low_threshold:1, med_threshold:2, high_threshold:3,
+    home_domain_hex:"", inflation_destination:null, signers:[]};
+  const after = {...before, master_weight:0,
+    signers:[{key_xdr:"00000000"+"11".repeat(32),weight:2}]};
+  const index = {schema:"stellar-testnet-search-v1", reset_date:reset,
+    source_uri:"configuration-source", artifact_sha256:hash, ledgers:[{
+      sequence:2, transaction_hashes:[hash], account_addresses:[account],
+      transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
+      account_configuration_changes:Array.from({length:51},(_,change_index) => ({
+        address:account, transaction_hash:hash, scope:"operation", stream_index:1,
+        operation_index:0, change_index, before:change_index === 50 ? null : before, after
+      }))
+    }]};
+  await withPage(async page => {
+    await open(page,"account.html#reset="+reset+"&account="+account);
+    await page.locator("#account-indexes").setInputFiles({
+      name:"configuration.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(index))
+    });
+    await page.getByRole("button",{name:"Load account details"}).click();
+    const section = page.locator("#account-configuration-history");
+    await section.waitFor({state:"visible"});
+    const rows = page.locator("#account-configuration-rows tr");
+    assert.equal(await rows.count(),50);
+    assert.match(await rows.first().textContent(),/Master weight: 1 → 0/);
+    assert.match(await rows.first().textContent(),/weight 2/);
+    assert.match(await rows.first().textContent(),/configuration-source/);
+    await section.getByRole("button",{name:"Next configuration page"}).click();
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().textContent(),/prior unavailable/);
+    await section.getByRole("button",{name:"Previous configuration page"}).click();
+    assert.equal(await rows.count(),50);
+    assert.equal(await page.locator("#account-rows tr").count(),1);
+    await page.locator("#account-reset").fill("2025-08-14");
+    assert.equal(await section.isHidden(),true);
+    assert.equal(await rows.count(),0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  }, {width:375,height:800});
+});
+
 test("contract activity displays recorded event topics and data without live requests", async () => {
   const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
   const hash = "ab".repeat(32);
@@ -1239,6 +1291,43 @@ test("ledger explorer combines local filters and distinguishes missing historica
     assert.equal(await rows.count(), 1);
     assert.match(await rows.first().textContent(), /Unknown/);
     assert.match(await rows.first().textContent(), /2025-06-18/);
+  }, {width:375,height:800});
+});
+
+test("ledger details display both recorded header hashes and distinguish legacy indexes", async () => {
+  const ledgerHash = "12".repeat(32), previousHash = "34".repeat(32);
+  const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"56".repeat(32), source_uri:"s3://example/batch",
+    ledgers:[{sequence:2, transaction_hashes:[], ledger_hash:ledgerHash,
+      previous_ledger_hash:previousHash}, {sequence:3, transaction_hashes:[]}]};
+  await withPage(async page => {
+    await open(page, "ledgers.html");
+    await page.locator("#indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Browse historical ledgers"}).click();
+    const rows = page.locator("#search-rows tr");
+    await rows.last().getByRole("button").click();
+    const details = page.locator("section[aria-labelledby=related-record-heading]");
+    assert.equal(await details.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await details.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await details.getByRole("button", {name:"Next ledger 3"}).click();
+    for (const label of ["Ledger hash", "Previous ledger hash"]) {
+      assert.equal(await details.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
+    }
+    await details.getByRole("button", {name:"Previous ledger 2"}).click();
+    await details.getByRole("link", {name:"Open ledger detail page"}).click();
+    await page.locator("#ledger-indexes").setInputFiles({name:"hashes.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Load ledger details"}).click();
+    const dedicated = page.locator("#ledger-observations");
+    await page.locator("#ledger-detail").waitFor({state:"visible"});
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), ledgerHash);
+    assert.equal(await dedicated.locator("dt").filter({hasText:/^Previous ledger hash$/}).locator("xpath=following-sibling::dd[1]").textContent(), previousHash);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await page.waitForFunction(() => document.querySelector("#ledger-title").textContent.startsWith("Ledger 3"));
+    for (const label of ["Ledger hash", "Previous ledger hash"]) {
+      assert.equal(await dedicated.locator("dt").filter({hasText:new RegExp("^" + label + "$")}).locator("xpath=following-sibling::dd[1]").textContent(), "Unavailable — regenerate this index");
+    }
   }, {width:375,height:800});
 });
 

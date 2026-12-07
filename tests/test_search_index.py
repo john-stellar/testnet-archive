@@ -33,6 +33,9 @@ class SearchIndexTest(unittest.TestCase):
         header.skip_list = [xdr.Hash(bytes([i]) * 32) for i in range(4)]
         header.id_pool = xdr.Uint64(2**64 - 1)
         header.total_coins = xdr.Int64(2**63 - 1)
+        # Header hashes are distinct from the transaction-set and artifact digests.
+        ledger.v0.ledger_header.hash = xdr.Hash(bytes.fromhex("56" * 32))
+        ledger.v0.ledger_header.header.previous_ledger_hash = xdr.Hash(bytes.fromhex("78" * 32))
         ledger.v0.ledger_header.header.scp_value.close_time = xdr.TimePoint.from_xdr_bytes(
             struct.pack(">Q", 1786665600))
         ledger.v0.ledger_header.header.scp_value.tx_set_hash = xdr.Hash(bytes.fromhex("12" * 32))
@@ -64,14 +67,16 @@ class SearchIndexTest(unittest.TestCase):
                 "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
             })
             self.assertEqual(result["ledgers"], [
-                {"sequence": 2, "close_time": "0", "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
+                {"sequence": 2, "close_time": "0", "ledger_hash": "00" * 32, "previous_ledger_hash": "00" * 32, "protocol_version": 0, "tx_set_hash": "00" * 32, "tx_set_result_hash": "00" * 32,
                  "soroban_resources": {"state": "unsupported"},
+                 "account_configuration_changes": [],
                  "base_fee": 0, "base_reserve": 0, "max_tx_set_size": 0,
                  "transaction_hashes": [], "transaction_fees": [], "account_addresses": [],
                  "account_lifecycle": [],
                  "muxed_account_addresses": [], "contract_addresses": []},
-                {"sequence": 3, "close_time": "1786665600", "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
+                {"sequence": 3, "close_time": "1786665600", "ledger_hash": "56" * 32, "previous_ledger_hash": "78" * 32, "protocol_version": 18, "tx_set_hash": "12" * 32, "tx_set_result_hash": "34" * 32,
                  "soroban_resources": {"state": "unsupported"},
+                 "account_configuration_changes": [],
                  "base_fee": 100, "base_reserve": 5000000, "max_tx_set_size": 4294967295,
                  "transaction_results": {digest.hex(): {"code": -2, "name": "txTOO_EARLY"}},
                  "transaction_contract_deployments": {digest.hex(): []},

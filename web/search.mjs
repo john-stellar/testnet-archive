@@ -6,6 +6,7 @@ import {validateContractActivity} from "./contract-activity.mjs";
 import {validateContractAuthorization} from "./contract-authorization.mjs";
 import {validateTransactionXdr} from "./transaction-xdr.mjs";
 import {validateTransactionChanges} from "./transaction-changes.mjs";
+import {validateAccountConfigurationChanges} from "./account-configuration-changes.mjs";
 import {validateTransactionEnvelopes} from "./transaction-envelopes.mjs";
 import {validateSorobanResources} from "./ledger-soroban.mjs";
 import {validateTransactionConditions} from "./transaction-conditions.mjs";
@@ -104,6 +105,13 @@ export function validateIndex(index) {
     if (Object.hasOwn(ledger, "close_time") && !validCloseTime(ledger.close_time)) {
       throw new Error("Invalid ledger close time in search index.");
     }
+    // Older indexes omit header hashes; never substitute artifact or transaction hashes.
+    for (const field of ["ledger_hash", "previous_ledger_hash"]) {
+      if (Object.hasOwn(ledger, field) && (typeof ledger[field] !== "string" ||
+          ledger[field].length !== 64 || !hashPattern.test(ledger[field]))) {
+        throw new Error("Invalid ledger header hash in search index.");
+      }
+    }
     // Older v1 indexes omit header commitments; present values must be full hashes.
     for (const field of ["tx_set_hash", "tx_set_result_hash"]) {
       if (Object.hasOwn(ledger, field) &&
@@ -133,6 +141,25 @@ export function validateIndex(index) {
         throw new Error("Invalid additional ledger header fields in search index.");
       }
     }
+    for (const prefix of ["G", "M"]) {
+      const field = addressFields[prefix];
+      const map = ledger["transaction_" + field];
+      if (!Object.hasOwn(ledger, "transaction_" + field)) continue;
+      const invalid = () => { throw new Error("Invalid transaction account references in search index."); };
+      if (!map || typeof map !== "object" || Array.isArray(map) ||
+          !Array.isArray(ledger[field])) invalid();
+      const addresses = new Set(ledger[field]), counts = new Map();
+      for (const hash of ledger.transaction_hashes) {
+        const key = hash.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [hash, refs] of Object.entries(map)) {
+        if (counts.get(hash) !== 1 || !Array.isArray(refs) ||
+            new Set(refs).size !== refs.length || refs.some(ref =>
+              typeof ref !== "string" || !ref.startsWith(prefix) ||
+              !validAddress(ref) || !addresses.has(ref))) invalid();
+      }
+    }
     validateContractActivity(ledger, validAddress);
     validateContractEvents(ledger, validAddress);
     validateTransactionXdr(ledger);
@@ -149,6 +176,7 @@ export function validateIndex(index) {
     validateOperationTrustlines(ledger, validAddress);
     validateOperationClaimableBalances(ledger, validAddress);
     validateTransactionChanges(ledger);
+    validateAccountConfigurationChanges(ledger, validAddress);
     if (Object.hasOwn(ledger, "soroban_resources")) validateSorobanResources(ledger.soroban_resources);
     previous = ledger.sequence;
   }
@@ -180,6 +208,7 @@ export function searchIndexes(indexes, query, reset = "") {
           (parsed.address && addresses?.includes(parsed.address))) {
         matches.push({
           reset: index.reset_date, sequence: ledger.sequence,
+          ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
           hash: parsed.hash || "", ...(parsed.address ? {address: parsed.address} : {}),
           transactions: ledger.transaction_hashes.length,
           source: index.source_uri, digest: index.artifact_sha256,
