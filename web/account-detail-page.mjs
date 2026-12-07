@@ -1,4 +1,5 @@
-import {accountDetailHref, parseAccountDetail, accountRecord} from "./account-reference.mjs";
+import {accountLifecycleSummary} from "./account-lifecycle.mjs";
+import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {accountConfigurationRecord, configurationChangeSummary} from "./account-configuration-changes.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -10,13 +11,13 @@ const reset = el("account-reset"), address = el("account-address"), title = el("
 const status = el("account-status"), detail = el("account-detail"), rows = el("account-rows");
 const previous = el("previous-account-ledgers"), next = el("next-account-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const coverage = el("account-coverage");
 let indexes = null, record = null, page = 0, loading = false;
 const config = el("account-configuration-history"), configRows = el("account-configuration-rows");
 const configStatus = el("account-configuration-status");
 const configPrevious = el("previous-account-configuration"), configNext = el("next-account-configuration");
 let configRecord = null, configPage = 0;
 prepareResultTables();
-
 function renderConfiguration() {
   const start = configPage * pageSize, fragment = document.createDocumentFragment();
   for (const row of configRecord.rows.slice(start, start + pageSize)) {
@@ -57,6 +58,7 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
   });
 }
 
+
 function clear() {
   record = null;
   page = 0;
@@ -71,6 +73,7 @@ function clear() {
   rows.replaceChildren();
   previous.disabled = next.disabled = true;
   status.textContent = "";
+  coverage.textContent = "History unavailable — select local indexes for the requested reset.";
 }
 
 function renderPage() {
@@ -82,7 +85,7 @@ function renderPage() {
     link.href = ledgerDetailHref(record.reset,observation.sequence);
     link.textContent = String(observation.sequence);
     for (const value of [record.reset,link,observation.transactions,observation.source,
-      observation.digest,observation.verification]) {
+      observation.digest,observation.verification,accountLifecycleSummary(observation.lifecycle,record.account)]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
@@ -92,6 +95,7 @@ function renderPage() {
   }
   rows.replaceChildren(fragment);
   detail.hidden = !record.observations.length;
+  coverage.textContent = accountCoverageMessage(record.coverage);
   previous.disabled = page === 0;
   next.disabled = start + pageSize >= record.observations.length;
   status.textContent = !record.indexCount
@@ -99,7 +103,13 @@ function renderPage() {
     : record.observations.length
       ? "Observations " + (start + 1) + "–" + Math.min(start + pageSize,record.observations.length) +
         " of " + record.observations.length + " in " + record.indexCount + " selected index(es) for this reset."
-      : "No account references found in the selected indexes for this reset. Other archived batches may contain this account.";
+      : record.coverage.searchableLedgers
+        ? "No account references found in searchable selected ledgers for this reset. Other archived batches may contain this account."
+        : "Account references unavailable in the selected indexes for this reset.";
+  if (record.missingLifecycleMetadata) {
+    status.textContent += " " + record.missingLifecycleMetadata +
+      " ledger observation(s) lack lifecycle metadata; regenerate those indexes from XDR.";
+  }
   if (record.missingAddressMetadata) {
     status.textContent += " " + record.missingAddressMetadata +
       " ledger observation(s) lack account address metadata; regenerate those indexes from XDR.";

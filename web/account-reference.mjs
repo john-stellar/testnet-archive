@@ -1,3 +1,4 @@
+import {accountLifecycle} from "./account-lifecycle.mjs";
 import {validDate} from "./manifest.mjs";
 import {addressField, parseQuery, indexesForReset, searchIndexes} from "./search.mjs";
 
@@ -27,11 +28,49 @@ export function accountRecord(indexes, reset, account) {
   const selected = indexesForReset(indexes,reset);
   const field = addressField(account);
   let missingAddressMetadata = 0;
+  const indexed = new Set(), searchable = new Set();
+  let first = Infinity, last = 0;
   for (const index of selected) {
     for (const ledger of index.ledgers) {
-      if (!Object.hasOwn(ledger,field)) missingAddressMetadata++;
+      indexed.add(ledger.sequence);
+      first = Math.min(first,ledger.sequence);
+      last = Math.max(last,ledger.sequence);
+      if (Object.hasOwn(ledger,field)) searchable.add(ledger.sequence);
+      else missingAddressMetadata++;
     }
   }
-  return {reset,account,indexCount:selected.length,missingAddressMetadata,
-    observations:searchIndexes(selected,account)};
+  // Overlapping indexes can supply metadata missing from another observation.
+  // A contiguous selection still cannot establish coverage of the entire reset.
+  const coverage = {
+    status: searchable.size ? "partial" : "unavailable",
+    first: indexed.size ? first : null,
+    last: indexed.size ? last : null,
+    indexedLedgers: indexed.size,
+    searchableLedgers: searchable.size,
+    missingLedgers: indexed.size - searchable.size,
+    gaps: indexed.size ? last - first + 1 - indexed.size : 0
+  };
+  const observations = selected.flatMap(index => {
+    const ledgers = new Map(index.ledgers.map(ledger => [ledger.sequence,ledger]));
+    return searchIndexes([index],account).map(row => ({
+      ...row, lifecycle:accountLifecycle(ledgers.get(row.sequence),account)
+    }));
+  }).sort((a,b) => a.sequence - b.sequence);
+  const missingLifecycleMetadata = account.startsWith("G") ? selected.reduce((total,index) =>
+    total + index.ledgers.filter(ledger => !Object.hasOwn(ledger,"account_lifecycle")).length,0) : 0;
+  return {reset,account,indexCount:selected.length,missingAddressMetadata,coverage,
+    missingLifecycleMetadata,observations};
+}
+
+export function accountCoverageMessage(coverage) {
+  if (!coverage.indexedLedgers) return "History unavailable — no indexes for this reset.";
+  const scope = coverage.searchableLedgers + " of " + coverage.indexedLedgers +
+    " distinct indexed ledgers have address metadata (selected range " +
+    coverage.first + "–" + coverage.last + ").";
+  const gaps = coverage.gaps ? " " + coverage.gaps +
+    " ledger(s) within that range are absent from the selection." : "";
+  const missing = coverage.missingLedgers ? " " + coverage.missingLedgers +
+    " indexed ledger(s) have no address metadata in any selected observation." : "";
+  return (coverage.status === "unavailable" ? "History unavailable — " : "Partial history — ") +
+    scope + gaps + missing + " Coverage outside the selection and complete reset history are not established.";
 }
