@@ -6,6 +6,7 @@ import {transactionXdrDetails} from "./transaction-xdr.mjs";
 import {transactionChangeDetails} from "./transaction-changes.mjs";
 import {transactionEnvelopeDetails, transactionEnvelopeObservation} from "./transaction-envelopes.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
+import {headerFieldRows} from "./ledger-header-fields.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {transactionConditionDetails} from "./transaction-conditions.mjs";
@@ -48,6 +49,7 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       ledgerHash: ledger.ledger_hash?.toLowerCase() ?? null,
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       sorobanResources: ledger.soroban_resources ?? null,
+      headerFields: ledger.header_fields ?? null,
       source: index.source_uri, digest: index.artifact_sha256, hashes,
       ...(Object.hasOwn(ledger, "close_time") ? {closeTime: ledger.close_time} : {}),
       sourceObject: originalSourceObject(index.source_uri,reset,first,last),
@@ -68,9 +70,9 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
         ledger.transaction_memo_preconditions?.[transaction] ?? null,
       txSetHash: ledger.tx_set_hash?.toLowerCase() ?? null,
       txSetResultHash: ledger.tx_set_result_hash?.toLowerCase() ?? null,
-      baseFee: ledger.base_fee ?? null,
-      baseReserve: ledger.base_reserve ?? null,
-      maxTxSetSize: ledger.max_tx_set_size ?? null
+      baseFee: ledger.base_fee ?? ledger.header_fields?.base_fee ?? null,
+      baseReserve: ledger.base_reserve ?? ledger.header_fields?.base_reserve ?? null,
+      maxTxSetSize: ledger.max_tx_set_size ?? ledger.header_fields?.max_tx_set_size ?? null
     });
   }
   return {
@@ -106,7 +108,9 @@ export function ledgerCommitmentDetails(observation) {
     ["Transaction-result set hash", observation.txSetResultHash ?? unavailable],
     ["Base fee (stroops)", observation.baseFee ?? unavailable],
     ["Base reserve (stroops)", observation.baseReserve ?? unavailable],
-    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable]
+    ["Maximum transaction-set size (header limit)", observation.maxTxSetSize ?? unavailable],
+    ...headerFieldRows(observation.headerFields).filter(([label]) =>
+      !["Base fee (stroops)", "Base reserve (stroops)", "Maximum transaction-set size"].includes(label))
   ];
 }
 
