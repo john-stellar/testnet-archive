@@ -53,6 +53,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       previousLedgerHash: ledger.previous_ledger_hash?.toLowerCase() ?? null,
       transactionCloseTime: ledger.close_time,
       sorobanResources: ledger.soroban_resources ?? null,
+      operationCount: ledger.operation_count ?? null,
+      eventCount: ledger.event_count ?? null,
       ledgerHeader: ledger.ledger_header ?? null,
       successfulTransactionCount: ledger.successful_transaction_count ?? null,
       failedTransactionCount: ledger.failed_transaction_count ?? null,
@@ -67,6 +69,8 @@ export function relatedRecord(indexes, reset, sequence, hash = null) {
       transactionXdr: position >= 0 && position === hashes.lastIndexOf(transaction)
         ? ledger.transaction_xdr?.[transaction] ?? null : null,
       transactionEnvelope: transactionEnvelopeObservation(ledger, transaction),
+      ...(transaction === null ? {} : {transactionSource: position === hashes.lastIndexOf(transaction)
+        ? ledger.transaction_sources?.[transaction] ?? null : null}),
       feeBid: fees?.fee_bid_stroops ?? null,
       feeCharged: fees?.fee_charged_stroops ?? null,
       transactionSignatures: position >= 0 && position === hashes.lastIndexOf(transaction)
@@ -123,6 +127,22 @@ export function ledgerTransactionOutcomeDetails(observation) {
   return [
     ["Successful transaction count", observation.successfulTransactionCount ?? unavailable],
     ["Failed transaction count", observation.failedTransactionCount ?? unavailable]
+  ];
+}
+
+export function ledgerActivityDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR if available";
+  return [
+    ["Operation count", observation.operationCount ?? unavailable],
+    ["Recorded event count (excluding diagnostics)", observation.eventCount ?? unavailable]
+  ];
+}
+
+export function transactionSourceDetails(observation) {
+  const unavailable = "Unavailable in this index — regenerate from XDR";
+  return [
+    ["Source account", observation.transactionSource?.source_account ?? unavailable],
+    ["Sequence number", observation.transactionSource?.sequence_number ?? unavailable]
   ];
 }
 
@@ -223,8 +243,9 @@ export function createRecordNavigator(output, getIndexes) {
         ...archiveDigestDetails(observation),
         ["Transaction count", observation.hashes.length],
         ...(record.hash === null ? ledgerSorobanDetails(observation) : []),
-        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerCommitmentDetails(observation)] : [
+        ...(record.hash === null ? [...ledgerTransactionOutcomeDetails(observation), ...ledgerActivityDetails(observation), ...ledgerCommitmentDetails(observation)] : [
           ...transactionDetails(observation, record.hash),
+          ...transactionSourceDetails(observation),
           ...transactionEnvelopeDetails(observation.transactionEnvelope),
           ...transactionXdrDetails(observation.transactionXdr),
           ["Fee bid (stroops)", observation.feeBid ?? "Unavailable in this index"],
