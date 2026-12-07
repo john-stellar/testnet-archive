@@ -1335,3 +1335,28 @@ test("ledger details display both recorded header hashes and distinguish legacy 
     }
   }, {width:375,height:800});
 });
+
+test("ledger detail displays recorded bucket-list and additional header fields", async () => {
+  const bucket = "ab".repeat(32);
+  const fixture = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
+    artifact_sha256:"ef".repeat(32), source_uri:"local", ledgers:[
+      {sequence:2, transaction_hashes:[], header_fields:{
+        bucket_list_hash:bucket, skip_list:Array(4).fill("cd".repeat(32)),
+        total_coins:"9223372036854775807", fee_pool:"0", inflation_seq:0,
+        id_pool:"18446744073709551615", base_fee:100, base_reserve:5000000, max_tx_set_size:1000
+      }}, {sequence:3, transaction_hashes:[]}
+    ]};
+  await withPage(async page => {
+    await open(page, "ledger.html#reset=2025-06-18&ledger=2");
+    await page.locator("#ledger-indexes").setInputFiles({name:"headers.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify(fixture))});
+    await page.getByRole("button", {name:"Load ledger details"}).focus();
+    await page.keyboard.press("Enter");
+    const observations = page.locator("#ledger-observations");
+    await observations.getByText(bucket, {exact:true}).waitFor();
+    assert.equal(await observations.getByText("18446744073709551615", {exact:true}).count(), 1);
+    assert.equal(await observations.getByText("cd".repeat(32), {exact:true}).count(), 4);
+    await page.getByRole("link", {name:"Next ledger 3"}).click();
+    await observations.getByText("Not recorded in this index — regenerate the index", {exact:true}).waitFor();
+  }, {width:375,height:800});
+});

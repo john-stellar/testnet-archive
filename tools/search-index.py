@@ -96,6 +96,21 @@ def transaction_results(arm):
             if digest not in ambiguous}
 
 
+def additional_header_fields(header):
+    """Retain recorded header values without interpreting them as verified."""
+    return {
+        "bucket_list_hash": header.bucket_list_hash.hash.hex(),
+        "skip_list": [digest.hash.hex() for digest in header.skip_list],
+        "total_coins": str(header.total_coins.int64),
+        "fee_pool": str(header.fee_pool.int64),
+        "inflation_seq": header.inflation_seq.uint32,
+        "id_pool": str(header.id_pool.uint64),
+        "base_fee": header.base_fee.uint32,
+        "base_reserve": header.base_reserve.uint32,
+        "max_tx_set_size": header.max_tx_set_size.uint32,
+    }
+
+
 def ledger_entry(record):
     arm = {0: record.v0, 1: record.v1, 2: record.v2}.get(record.v)
     if arm is None:
@@ -123,6 +138,7 @@ def ledger_entry(record):
         "sequence": header.ledger_seq.uint32,
         "successful_transaction_count": successful,
         "failed_transaction_count": len(arm.tx_processing) - successful,
+        "header_fields": additional_header_fields(header),
         "ledger_hash": arm.ledger_header.hash.hash.hex(),
         "previous_ledger_hash": header.previous_ledger_hash.hash.hex(),
         "close_time": str(int.from_bytes(header.scp_value.close_time.to_xdr_bytes(), "big")),

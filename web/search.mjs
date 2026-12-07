@@ -1,4 +1,5 @@
 import {strictManifest, validDate} from "./manifest.mjs";
+import {validateHeaderFields} from "./ledger-header-fields.mjs";
 import {validateAccountLifecycle} from "./account-lifecycle.mjs";
 import {validateContractEvents} from "./contract-events.mjs";
 import {validateContractActivity} from "./contract-activity.mjs";
@@ -142,6 +143,12 @@ export function validateIndex(index) {
       }
     }
     validateAccountLifecycle(ledger, validAddress);
+    validateHeaderFields(ledger);
+    for (const key of ["base_fee", "base_reserve", "max_tx_set_size"]) {
+      if (ledger.header_fields && Object.hasOwn(ledger, key) && ledger.header_fields[key] !== ledger[key]) {
+        throw new Error("Invalid additional ledger header fields in search index.");
+      }
+    }
     for (const prefix of ["G", "M"]) {
       const field = addressFields[prefix];
       const map = ledger["transaction_" + field];
