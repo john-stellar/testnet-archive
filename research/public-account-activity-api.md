@@ -33,7 +33,9 @@ throughout a reset. Independent coverage evidence is required for completeness.
 The existing tools/source-inventory-api.py HTTP server exposes these routes
 alongside its source-inventory, reset, and coverage endpoints. Set the
 TESTNET_ARCHIVE_PUBLIC_DSN environment variable on the host to the PostgreSQL
-DSN for the imported archive. Use a database role with only SELECT access to
+DSN for the imported archive. Install the optional Python dependencies from
+requirements-pool.txt on the service host. Use a database role with only
+SELECT access to
 the account history tables. The bounded connection pool opens at startup
 and closes at shutdown. Without a configured pool, valid account activity
 requests return 503 rather than reporting invented empty history. Database
