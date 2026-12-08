@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -148,7 +149,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def handler(database, resets_database=None, imported_snapshot=None, *, manifest_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -172,6 +173,9 @@ def handler(database, resets_database=None, imported_snapshot=None):
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
                     self.respond(404, {"error": "Unknown endpoint"})
+                    return
+                if url.path == MANIFEST_ROUTE:
+                    serve_manifest(self, url.query, manifest_root)
                     return
                 if url.path == ROUTE:
                     status, result = inventory(database, url.query)
@@ -205,10 +209,13 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
+    parser.add_argument("--manifest-root", type=Path,
+                        help="Trusted public manifest publication directory")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage,
+                                                        manifest_root=args.manifest_root)) as server:
         server.serve_forever()
 
 
