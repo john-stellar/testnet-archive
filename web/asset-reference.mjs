@@ -13,6 +13,8 @@ function address(value, prefix) {
 // code is case-sensitive; never identify issued XLM with the native asset.
 export function assetDetailHref({reset,type,code = "",issuer = "",id = ""}) {
   if (!validDate(reset)) throw new Error("Enter a valid Testnet reset date.");
+  // Distinct canonical asset identities stay stable across independent resets.
+  // Preserve the case of issued codes and never infer a pool's reserve assets.
   const params = new URLSearchParams({reset,type});
   if (type === "native" && code === "" && issuer === "" && id === "") {
     // Native XLM has no issuer or identifier.

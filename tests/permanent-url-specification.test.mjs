@@ -6,6 +6,7 @@ import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
 import {shareDownload, readDownload} from "../web/downloads.mjs";
+import {assetDetailHref, parseAssetDetail} from "../web/asset-reference.mjs";
 
 const specification = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
 const origin = "https://testnet-archive-web.vercel.app/";
@@ -15,6 +16,13 @@ const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";
 const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";
+const pool = "ab".repeat(32);
+const assets = [
+  {reset,type:"native",code:"",issuer:"",id:""},
+  {reset,type:"credit",code:"XLM",issuer:account,id:""},
+  {reset,type:"pool",code:"",issuer:"",id:pool},
+  {reset,type:"contract",code:"",issuer:"",id:contract}
+];
 
 test("published URL examples match the actual builders, parsers, and deployed pages", () => {
   const examples = [
@@ -22,7 +30,8 @@ test("published URL examples match the actual builders, parsers, and deployed pa
     [transactionDetailHref(reset, 2, hash.toUpperCase()), parseTransactionDetail, {reset, sequence: 2, hash}],
     [accountDetailHref(reset, account), parseAccountDetail, {reset, account}],
     [accountDetailHref(reset, muxed), parseAccountDetail, {reset, account: muxed}],
-    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}]
+    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail,reference])
   ];
   for (const [href, parse, expected] of examples) {
     assert.ok(specification.includes("`" + href + "`"), href);
@@ -45,7 +54,8 @@ test("permanent detail references cannot silently lose or duplicate their reset"
     [ledgerDetailHref(reset, 2), parseLedgerDetail],
     [transactionDetailHref(reset, 2, hash), parseTransactionDetail],
     [accountDetailHref(reset, account), parseAccountDetail],
-    [contractDetailHref(reset, contract), parseContractDetail]
+    [contractDetailHref(reset, contract), parseContractDetail],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail])
   ]) {
     const fragment = new URL(href, origin).hash;
     assert.throws(() => parse(fragment.replace("reset=" + reset + "&", "")));
