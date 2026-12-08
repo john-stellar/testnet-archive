@@ -4,15 +4,18 @@
 import argparse
 import base64
 import binascii
-from contextlib import closing
+from contextlib import closing, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+import public_search as search
+from database_pool import open_database_pool
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
@@ -148,7 +151,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def handler(database, resets_database=None, imported_snapshot=None, search_pool=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -180,6 +183,20 @@ def handler(database, resets_database=None, imported_snapshot=None):
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
+                elif (url.path == search.SEARCH_ROUTE or
+                      url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
+                    if search_pool is None:
+                        status, result = 503, {"error": "Public search database is not configured"}
+                    else:
+                        try:
+                            with search_pool.connection() as connection:
+                                connection.execute("SET TRANSACTION READ ONLY")
+                                status, result = search.read_endpoint(connection, url.path, url.query)
+                        except ValueError:
+                            raise
+                        except Exception:
+                            self.log_error("Public search storage unavailable")
+                            status, result = 503, {"error": "Public search database unavailable"}
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -208,8 +225,16 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
-        server.serve_forever()
+    # The optional public PostgreSQL connection is separate from source SQLite.
+    # Configure it through the runtime environment, not a repository file.
+    search_dsn = os.getenv("TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN")
+    pool_context = open_database_pool(search_dsn) if search_dsn else nullcontext(None)
+    with pool_context as search_pool:
+        with ThreadingHTTPServer(
+            (args.host, args.port),
+            handler(args.database, args.resets_database, args.imported_coverage, search_pool),
+        ) as server:
+            server.serve_forever()
 
 
 if __name__ == "__main__":
