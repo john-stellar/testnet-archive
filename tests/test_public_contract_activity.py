@@ -177,7 +177,8 @@ class ContractActivityAPITest(unittest.TestCase):
         for path in malformed:
             with self.subTest(path=path):
                 self.assertEqual(self.request(path)[0], 400)
-        for path in (ROUTE, ROUTE + "/events", "/api/v1/contracts-extra"):
+        self.assertEqual(self.request(ROUTE)[1]["activity_level"], "transactions")
+        for path in (ROUTE + "/events", "/api/v1/contracts-extra"):
             self.assertEqual(self.request(path)[0], 404)
 
     def test_read_only_http_contract(self):
