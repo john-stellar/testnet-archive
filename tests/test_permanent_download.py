@@ -105,7 +105,7 @@ class PermanentDownloadTest(unittest.TestCase):
         self.assertIn('id="retained-download"', html)
         self.assertIn('id="source-download"', html)
         self.assertIn("retainedDownloadHref(", script)
-        self.assertIn('new URL("api/download", page)', module)
+        self.assertIn('url.pathname = "/api/download"', module)
 
 
 if __name__ == "__main__":
