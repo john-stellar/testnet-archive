@@ -7,7 +7,7 @@ import json
 import re
 from urllib.parse import parse_qs
 
-from archive_pagination import Cursor, MAX_PAGE_SIZE, UINT32_MAX, activity_page
+from archive_pagination import Cursor, Page, MAX_PAGE_SIZE, UINT32_MAX, activity_page
 import testnet_backref as backref
 
 ROUTE = "/api/v1/accounts"
@@ -17,7 +17,7 @@ SCOPE = (
     "account existence, authorization, successful transfers, complete reset "
     "coverage, or consensus authenticity."
 )
-_ACCOUNT = re.compile(r"G[A-Z2-7]{55}\Z")
+_ACCOUNT = re.compile(r"(?:G[A-Z2-7]{55}|M[A-Z2-7]{68})\Z")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{1,512}\Z")
 
 
@@ -29,7 +29,7 @@ def decode_account(address):
         data = base64.b32decode(address + "=" * (-len(address) % 8), casefold=False)
     except (ValueError, binascii.Error) as exc:
         raise ValueError("Invalid account address") from exc
-    if len(data) != 35 or data[0] != 6 << 3:
+    if (len(data), data[0]) != ((35, 48) if address[0] == "G" else (43, 96)):
         raise ValueError("Invalid account address")
     crc = 0
     for byte in data[:-2]:
@@ -40,6 +40,8 @@ def decode_account(address):
         raise ValueError("Invalid account checksum")
     if base64.b32encode(data).decode("ascii").rstrip("=") != address:
         raise ValueError("Noncanonical account address")
+    if address[0] == "M":
+        return data[1:33], int.from_bytes(data[33:41], "big")
     return data[1:-2]
 
 
@@ -109,9 +111,44 @@ def parameters(path, query):
     cursor = None
     if "cursor" in params:
         position = decode_cursor(params["cursor"][0], address, transactions, reset)
-        cursor = Cursor(("account:" + ("transaction" if transactions else "ledger"),
+        kind = ("muxed" if address[0] == "M" else "account")
+        cursor = Cursor((kind + ":" + ("transaction" if transactions else "ledger"),
                          reset, identity), position)
     return address, identity, transactions, reset, int(limit), cursor
+
+
+
+def muxed_activity_page(connection, identity, *, reset, transactions, limit, cursor):
+    """Use the exact account and unsigned muxed ID, never a base-key-only lookup."""
+    account, muxed_id = identity
+    level = "transaction" if transactions else "ledger"
+    columns = ("reset_date", "ledger_sequence")
+    if transactions:
+        columns += ("transaction_index",)
+    scope = ("muxed:" + level, reset, identity)
+    if cursor is not None and cursor.scope != scope:
+        raise ValueError("Invalid muxed account cursor")
+    clauses = ["account_id = %s", "muxed_id = %s"]
+    values = [account, muxed_id]
+    if reset is not None:
+        clauses.append("reset_date = %s")
+        values.append(reset)
+    if cursor is not None:
+        keys = columns[1:] if reset is not None else columns
+        position = cursor.position[1:] if reset is not None else cursor.position
+        if len(keys) == 1:
+            clauses.append(keys[0] + " < %s")
+        else:
+            clauses.append("(" + ", ".join(keys) + ") < (" +
+                           ", ".join(["%s"] * len(keys)) + ")")
+        values.extend(position)
+    query = ("SELECT " + ", ".join(columns) + " FROM muxed_account_" + level +
+             "_activity WHERE " + " AND ".join(clauses) + " ORDER BY " +
+             ", ".join(key + " DESC" for key in columns) + " LIMIT %s")
+    rows = connection.execute(query, (*values, limit + 1)).fetchall()
+    next_cursor = (Cursor(scope, tuple(rows[limit - 1][:len(columns)]))
+                   if len(rows) > limit else None)
+    return Page(tuple(rows[:limit]), next_cursor)
 
 
 def read_endpoint(pool, path, query=""):
@@ -125,8 +162,13 @@ def read_endpoint(pool, path, query=""):
     with pool.connection() as connection:
         with connection.transaction():
             connection.execute("SET TRANSACTION READ ONLY")
-            page = activity_page(connection, "account", identity, reset=reset,
-                                 transactions=transactions, limit=limit, cursor=cursor)
+            if address[0] == "M":
+                page = muxed_activity_page(connection, identity, reset=reset,
+                                           transactions=transactions, limit=limit,
+                                           cursor=cursor)
+            else:
+                page = activity_page(connection, "account", identity, reset=reset,
+                                     transactions=transactions, limit=limit, cursor=cursor)
     items = []
     for row in page.rows:
         item = {"reset_date": row[0].isoformat(), "ledger_sequence": row[1]}
