@@ -8,7 +8,7 @@ const reset = "2025-06-18", other = "2025-08-14";
 const hash = "ab".repeat(32), sibling = "cd".repeat(32);
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const event = {address, event_index:3, type:1, source:"soroban", source_index:3,
-  operation_index:null,stage:null,topics:[],data:{xdr_hex:"00000000"}};
+  operation_index:null,stage:null,topics:[],data:{xdr_hex:"000000050020000000000001"}};
 const reference = {reset,sequence:2,hash,position:1,event:3};
 
 test("contract event links round-trip the original event and occurrence without ambiguity", () => {
@@ -61,7 +61,7 @@ test("event resolution keeps distinct sources, original indexes, and missing met
     "Contract event metadata unavailable in this index",
     "Original event index not present in this index",
     "Transaction position or hash does not match this index",
-    "Transaction position or hash does not match this index"
+    "Ambiguous transaction hash in this index"
   ]);
   assert.deepEqual(contractEventObservations([],reference),[]);
   const duplicate = {...reference,position:0};
