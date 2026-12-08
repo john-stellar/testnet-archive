@@ -55,3 +55,19 @@ test("permanent detail references cannot silently lose or duplicate their reset"
   assert.throws(() => readDownload(search.replace("reset=" + reset + "&", "")));
   assert.throws(() => readDownload(search + "&reset=" + other));
 });
+
+test("permanent downloads exclude temporary provider signatures and page navigation state", () => {
+  const signedPage = origin + "ledger.html?X-Amz-Signature=temporary&X-Amz-Expires=60"
+    + "#reset=2025-08-14&ledger=42";
+  const url = new URL(shareDownload(signedPage, reset, key));
+  assert.equal(url.origin, new URL(origin).origin);
+  assert.equal(url.pathname, "/downloads.html");
+  assert.deepEqual([...url.searchParams], [["reset", reset], ["key", key]]);
+  assert.equal(url.hash, "");
+  assert.equal(readDownload(url.search).key, key);
+  assert.doesNotMatch(url.href, /X-Amz-|Signature|Expires|credential/i);
+  for (const page of ["file:///tmp/explorer.html", "javascript:alert(1)",
+    "https://person:password@example.test/"]) {
+    assert.throws(() => shareDownload(page, reset, key), /HTTP\(S\) explorer page/);
+  }
+});
