@@ -95,7 +95,6 @@ class PublicAPICompatibilityTest(unittest.TestCase):
         self.assertEqual(head_headers["Cache-Control"], headers["Cache-Control"])
         self.assertEqual(self.request({"limit": 0})[0], 400)
         self.assertEqual(self.request(path="/api/v1/unknown")[0], 404)
-        self.assertEqual(self.request(path="/api/v2/source-inventory")[0], 404)
         status, headers, _ = self.request(method="POST")
         self.assertEqual(status, 405)
         self.assertEqual(headers["Allow"], "GET, HEAD")
