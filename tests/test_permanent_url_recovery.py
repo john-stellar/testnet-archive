@@ -15,13 +15,12 @@ from test_rebuild_search import RebuildSearchTest, KEY, RESETS, TX, recovery
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
 
-class PermanentUrlRecoveryTest(RebuildSearchTest):
-    # Avoid rediscovering the inherited recovery tests under a second name.
-    test_rebuild_after_index_loss_preserves_reset_and_original_bytes = None
-    test_late_corruption_missing_export_and_wrong_sequence_fail_closed = None
-    test_scope_limits_and_existing_destination = None
-    test_manifest_identity_and_write_failure = None
-    test_cli_and_unpinned_files_not_included = None
+class PermanentUrlRecoveryTest(unittest.TestCase):
+    # Reuse fixture construction without inheriting its unrelated test cases.
+    setUp = RebuildSearchTest.setUp
+    backup = RebuildSearchTest.backup
+    paths = RebuildSearchTest.paths
+    pin = RebuildSearchTest.pin
     def test_permalinks_survive_storage_migration_and_index_reconstruction(self):
         # Capture published identities before changing either backing layer.
         expected = {"reset": RESETS[0], "other_reset": RESETS[1],
