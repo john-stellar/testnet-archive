@@ -1,18 +1,15 @@
-import {validDate} from "./manifest.mjs";
-import {parseQuery} from "./search.mjs";
+import {routeReset, routeAddress, routeHash} from "./route-parameters.mjs";
 
 function address(value, prefix) {
-  try {
-    return typeof value === "string" && value.startsWith(prefix) && parseQuery(value).address === value;
-  } catch {
-    return false;
-  }
+  try { return routeAddress(value, prefix) === value; }
+  catch { return false; }
 }
 
 // Historical identity is reset-qualified, even for native XLM. The credit
 // code is case-sensitive; never identify issued XLM with the native asset.
 export function assetDetailHref({reset,type,code = "",issuer = "",id = ""}) {
-  if (!validDate(reset)) throw new Error("Enter a valid Testnet reset date.");
+  try { routeReset(reset); }
+  catch { throw new Error("Enter a valid Testnet reset date."); }
   const params = new URLSearchParams({reset,type});
   if (type === "native" && code === "" && issuer === "" && id === "") {
     // Native XLM has no issuer or identifier.
