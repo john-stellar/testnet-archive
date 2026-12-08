@@ -59,7 +59,7 @@ export function routeFragment(fragment, fields) {
     const part = parts[i];
     if (!part.startsWith(name + "=")) throw new Error("Invalid route fragment.");
     const value = part.slice(name.length + 1);
-    if (!value || /[&=#%+\\\s]/.test(value)) {
+    if (!value || /[&=#%+]/.test(value) || /\s/.test(value) || value.includes("\\")) {
       throw new Error("Invalid route fragment.");
     }
     values[name] = value;
