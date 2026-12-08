@@ -103,8 +103,7 @@ class PublicContractEventTest(unittest.TestCase):
         self.assertEqual(body["events"][0]["topics"], [
             {"index": 0, "xdr": TOPIC.hex()}, {"index": 1, "xdr": TOPIC.hex()}
         ])
-        self.assertTrue(any("READ ONLY" in query for query, _ in conn.queries))
-        self.assertTrue(any("REPEATABLE READ" in query for query, _ in conn.queries))
+        self.assertTrue(any("REPEATABLE READ READ ONLY" in query for query, _ in conn.queries))
         self.assertTrue(any("event_id = ANY(%s)" in query for query, _ in conn.queries))
         self.assertFalse(any("diagnostic" in query.lower() for query, _ in conn.queries))
 
