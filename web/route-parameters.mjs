@@ -55,11 +55,11 @@ export function routeFragment(fragment, fields) {
   if (parts.length !== fields.length) throw new Error("Invalid route fragment.");
   const values = {};
   for (let i = 0; i < fields.length; i++) {
-    const [name, optional = false] = Array.isArray(fields[i]) ? fields[i] : [fields[i], false];
+    const name = fields[i];
     const part = parts[i];
     if (!part.startsWith(name + "=")) throw new Error("Invalid route fragment.");
     const value = part.slice(name.length + 1);
-    if ((!optional && !value) || /[&=#%+\\\s]/.test(value)) {
+    if (!value || /[&=#%+\\\s]/.test(value)) {
       throw new Error("Invalid route fragment.");
     }
     values[name] = value;
