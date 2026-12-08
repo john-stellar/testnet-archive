@@ -14,7 +14,6 @@ ROUTE = "/api/v1/contract-events"
 SCHEMA = "stellar-testnet-contract-events-v1"
 SCOPE = "Imported committed event XDR; not diagnostic evidence or consensus authenticity."
 MAX_POSITION = 2**32 - 1
-HEX32 = re.compile(r"[0-9a-fA-F]{64}\Z")
 CONTRACT = re.compile(r"C[A-Z2-7]{55}\Z")
 EVENT_COLUMNS = (
     "e.id, e.reset_date, e.ledger_sequence, e.transaction_index, "
@@ -137,8 +136,7 @@ def read_endpoint(dsn, path, query="", *, connect=None):
         from psycopg import connect as connect
     with closing(connect(dsn)) as connection:
         with connection.transaction():
-            connection.execute("SET TRANSACTION READ ONLY")
-            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             if identifier is not None:
                 rows = connection.execute(
                     "SELECT " + EVENT_COLUMNS +
