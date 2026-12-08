@@ -37,7 +37,7 @@ The public SQLite source-inventory endpoint separately supports
 legacy offset interface. The PostgreSQL migration CI and archive-integrity
 Python matrix exercise both implementations.
 
-## Offline historical ledger explorer
+See [public ledger listing and retrieval](research/public-ledger-api.md) for the read-only PostgreSQL-backed API, reset-scoped detail lookup, and bounded HTTP pagination.\n\n## Offline historical ledger explorer
 
 On `web/ledgers.html`, select local search index JSON files and choose
 **Browse historical ledgers** without entering a ledger sequence. The page
