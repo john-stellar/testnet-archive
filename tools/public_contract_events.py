@@ -132,12 +132,24 @@ def read_endpoint(dsn, path, query="", *, connect=None):
         return 404, {"error": "Unknown endpoint"}
     if not dsn and connect is None:
         return 503, {"error": "PostgreSQL archive is not configured"}
+    if connect is not None:
+        return _read_events(dsn, parsed, connect)
+    try:
+        import psycopg
+    except ImportError:
+        return 503, {"error": "PostgreSQL archive driver unavailable"}
+    try:
+        return _read_events(dsn, parsed, lambda value: psycopg.connect(
+            value, connect_timeout=5))
+    except psycopg.Error:
+        return 503, {"error": "PostgreSQL archive unavailable"}
+
+
+def _read_events(dsn, parsed, connect):
     identifier, filters = parsed
-    if connect is None:
-        from psycopg import connect as connect
     with closing(connect(dsn)) as connection:
         with connection.transaction():
-            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             if identifier is not None:
                 rows = connection.execute(
                     "SELECT " + EVENT_COLUMNS +
