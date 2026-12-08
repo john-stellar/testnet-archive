@@ -4,6 +4,7 @@ import {routeInteger, routeFragment} from "./route-parameters.mjs";
 // A hash is a consistency check, not a transaction occurrence identifier.
 export function operationDetailHref(reset, sequence, hash, position, operation) {
   try {
+    if (typeof position !== "number" || typeof operation !== "number") throw new Error("Invalid route integer.");
     routeInteger(position);
     routeInteger(operation, 0, 99);
   } catch {
