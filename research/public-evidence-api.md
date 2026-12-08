@@ -4,10 +4,10 @@ The existing read-only API server can expose PostgreSQL archival evidence
 alongside the SQLite source inventory and reset coverage routes. Configure a
 read-only PostgreSQL account with SELECT on archival_objects,
 archive_object_provenance, archive_verification_results, and
-archive_current_coverage. Set ARCHIVE_EVIDENCE_DSN in the service manager runtime
-rather than in a command-line argument. Do not give the public role access to administrative
-audit records or write privileges. Pass the connection string via runtime
-configuration rather than committing it.
+archive_current_coverage. Set `ARCHIVE_EVIDENCE_DSN` in the service manager's
+runtime environment, not on the command line. Do not give the public role
+access to administrative audit records or write privileges. Never commit
+connection strings.
 
 ```sh
 python3 tools/source-inventory-api.py /data/source-objects.sqlite3 \

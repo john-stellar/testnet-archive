@@ -218,8 +218,11 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage,
-                  os.environ.get("ARCHIVE_EVIDENCE_DSN")) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                os.environ.get("ARCHIVE_EVIDENCE_DSN"))
+    ) as server:
         server.serve_forever()
 
 
