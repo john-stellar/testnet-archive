@@ -25,8 +25,10 @@ server_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server_module)
 
 
-def address(key):
-    payload = bytes([6 << 3]) + key
+def address(key, muxed=None):
+    payload = bytes([12 << 3 if muxed is not None else 6 << 3]) + key
+    if muxed is not None:
+        payload += muxed.to_bytes(8, "big")
     crc = 0
     for byte in payload:
         crc ^= byte << 8
@@ -38,6 +40,8 @@ def address(key):
 KEY = bytes(range(32))
 ACCOUNT = address(KEY)
 OTHER = address(bytes([255]) * 32)
+MUXED = address(KEY, 2**64 - 1)
+OTHER_MUXED = address(KEY, 0)
 OLD, NEW = date(2025, 6, 18), date(2026, 8, 14)
 
 
@@ -56,6 +60,10 @@ class FakeConnection:
             False: [(NEW, 4), (NEW, 3), (OLD, 2)],
             True: [(NEW, 4, 2), (NEW, 4, 0), (NEW, 3, 1), (OLD, 2, 0)],
         }
+        self.muxed_rows = {
+            False: [(NEW, 4), (OLD, 2)],
+            True: [(NEW, 4, 2), (NEW, 4, 0), (OLD, 2, 0)],
+        }
 
     @contextmanager
     def transaction(self):
@@ -66,14 +74,17 @@ class FakeConnection:
         if statement == "SET TRANSACTION READ ONLY":
             return FakeResult([])
         transactions = "account_transaction_activity" in statement
-        rows = self.rows[transactions]
+        muxed = "muxed_account_" in statement
+        rows = self.muxed_rows[transactions] if muxed else self.rows[transactions]
+        if muxed:
+            assert args[:2] == (KEY, 2**64 - 1)
         if "reset_date = %s" in statement:
-            rows = [row for row in rows if row[0] == args[1]]
+            rows = [row for row in rows if row[0] == args[2 if muxed else 1]]
         if " < " in statement:
             size = 3 if transactions else 2
             position = tuple(args[-size-1:-1])
             if "reset_date = %s" in statement:
-                position = (args[1], *position[1:])
+                position = (args[2 if muxed else 1], *position[1:])
             rows = [row for row in rows if row < position]
         return FakeResult(rows[:args[-1]])
 
@@ -112,7 +123,9 @@ class AccountActivityHTTPTest(unittest.TestCase):
 
     def test_strkey_checksum_and_malformed_addresses(self):
         self.assertEqual(activity.decode_account(ACCOUNT), KEY)
+        self.assertEqual(activity.decode_account(MUXED), (KEY, 2**64 - 1))
         self.assertEqual(len(ACCOUNT), 56)
+        self.assertEqual(len(MUXED), 69)
         for invalid in (ACCOUNT.lower(), "G" + "A" * 55, "M" + ACCOUNT[1:],
                         ACCOUNT[:-1] + ("A" if ACCOUNT[-1] != "A" else "B"),
                         ACCOUNT + "/"):
@@ -146,6 +159,23 @@ class AccountActivityHTTPTest(unittest.TestCase):
         self.assertTrue(any(q == "SET TRANSACTION READ ONLY" for q, _ in self.pool.db.calls))
         self.assertTrue(any("account_transaction_activity" in q for q, _ in self.pool.db.calls))
         self.assertTrue(any("account_ledger_activity" in q for q, _ in self.pool.db.calls))
+
+
+    def test_muxed_accounts_have_exact_identity_and_independent_cursors(self):
+        path = "/api/v1/accounts/" + MUXED + "/activity/transactions"
+        status, first, _ = self.request(path + "?limit=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(first["activity"][0]["transaction_index"], 2)
+        cursor = first["next_cursor"]
+        status, second, _ = self.request(path + "?limit=1&cursor=" + cursor)
+        self.assertEqual(status, 200)
+        self.assertEqual(second["activity"][0]["transaction_index"], 0)
+        self.assertEqual(self.request(self.route() + "?cursor=" + cursor)[0], 400)
+        self.assertEqual(self.request(path.replace(MUXED, OTHER_MUXED) +
+                                      "?cursor=" + cursor)[0], 400)
+        status, ledgers, _ = self.request(path.replace("transactions", "ledgers"))
+        self.assertEqual([item["ledger_sequence"] for item in ledgers["activity"]], [4, 2])
+        self.assertTrue(any("muxed_id = %s" in query for query, _ in self.pool.db.calls))
 
     def test_reset_scopes_and_default_route(self):
         path = "/api/v1/accounts/" + ACCOUNT + "/activity?reset=" + OLD.isoformat()
@@ -215,9 +245,14 @@ class AccountActivityPostgresTest(unittest.TestCase):
                 for reset, ledger, positions in ((OLD, 2, [0]), (NEW, 4, [0, 2])):
                     db.execute("INSERT INTO account_ledger_activity VALUES (%s,%s,%s)",
                                (reset, ledger, KEY))
+                    db.execute("INSERT INTO muxed_account_ledger_activity "
+                               "VALUES (%s,%s,%s,%s)", (reset, ledger, KEY, 2**64 - 1))
                     for position in positions:
                         db.execute("INSERT INTO account_transaction_activity VALUES (%s,%s,%s,%s)",
                                    (reset, ledger, position, KEY))
+                        db.execute("INSERT INTO muxed_account_transaction_activity "
+                                   "VALUES (%s,%s,%s,%s,%s)",
+                                   (reset, ledger, position, KEY, 2**64 - 1))
 
                 class Pool:
                     @contextmanager
@@ -239,6 +274,16 @@ class AccountActivityPostgresTest(unittest.TestCase):
                                    "transaction_index": 0}])
                 status, none = activity.read_endpoint(
                     pool, "/api/v1/accounts/" + OTHER + "/activity/ledgers"
+                )
+                self.assertEqual(none["activity"], [])
+                status, muxed = activity.read_endpoint(
+                    pool, "/api/v1/accounts/" + MUXED + "/activity/transactions",
+                    "reset=" + NEW.isoformat()
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual([row["transaction_index"] for row in muxed["activity"]], [2, 0])
+                status, none = activity.read_endpoint(
+                    pool, "/api/v1/accounts/" + OTHER_MUXED + "/activity/transactions"
                 )
                 self.assertEqual(none["activity"], [])
             finally:
