@@ -13,6 +13,7 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+from public_query_exports import export_response, split_export_query
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
@@ -154,10 +155,17 @@ def handler(database, resets_database=None, imported_snapshot=None):
             super().setup()
             self.connection.settimeout(10)
 
-        def respond(self, status, payload):
-            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        def respond(self, status, payload, path=None, export_format=None):
+            content_type = "application/json; charset=utf-8"
+            headers = {}
+            if status == 200 and export_format is not None:
+                body, content_type, headers = export_response(path, payload, export_format)
+            else:
+                body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -168,17 +176,22 @@ def handler(database, resets_database=None, imported_snapshot=None):
                 self.wfile.write(body)
 
         def do_GET(self):
+            export_format = None
+            path = None
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
                     self.respond(404, {"error": "Unknown endpoint"})
                     return
+                path = url.path
                 if url.path == ROUTE:
-                    status, result = inventory(database, url.query)
+                    query, export_format = split_export_query(url.query)
+                    status, result = inventory(database, query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                    query, export_format = split_export_query(url.query)
                     status, result = read_endpoint(
-                        database, resets_database, imported_snapshot, url.path, url.query
+                        database, resets_database, imported_snapshot, url.path, query
                     )
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
@@ -186,7 +199,7 @@ def handler(database, resets_database=None, imported_snapshot=None):
                 status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
                 status, result = 503, {"error": "Public catalog unavailable"}
-            self.respond(status, result)
+            self.respond(status, result, path, export_format)
 
         do_HEAD = do_GET
 

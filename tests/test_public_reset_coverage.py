@@ -3,6 +3,8 @@
 from contextlib import closing
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+import csv
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -96,12 +98,12 @@ class ResetCoverageAPITest(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
 
-    def request(self, path, method="GET"):
+    def request(self, path, method="GET", raw_body=False):
         with closing(HTTPConnection("127.0.0.1", self.port, timeout=5)) as connection:
             connection.request(method, path)
             response = connection.getresponse()
             raw = response.read()
-            return (response.status, json.loads(raw) if raw else None,
+            return (response.status, (raw if raw_body else json.loads(raw)) if raw else None,
                     dict(response.getheaders()))
 
     def test_resets_include_empty_and_disappeared_prefixes(self):
@@ -174,6 +176,36 @@ class ResetCoverageAPITest(unittest.TestCase):
                          [[2, 6], [10, 12]])
         self.imported.unlink()
         self.assertIsNone(self.request("/api/v1/coverage/" + RESET)[1]["reset"]["imported_ranges"])
+
+    def test_reset_and_coverage_exports(self):
+        before = (self.source_db.read_bytes(), self.resets_db.read_bytes())
+        for resource in ("resets", "coverage"):
+            for suffix in ("", "?reset=" + RESET, "/" + RESET):
+                with self.subTest(resource=resource, suffix=suffix):
+                    path = "/api/v1/" + resource + suffix
+                    separator = "&" if "?" in path else "?"
+                    _, expected, _ = self.request(path)
+                    status, exported, headers = self.request(path + separator + "format=json")
+                    self.assertEqual((status, exported), (200, expected))
+                    self.assertEqual(headers["Content-Disposition"],
+                                     f'attachment; filename="testnet-{resource}.json"')
+                    status, raw, headers = self.request(
+                        path + separator + "format=csv", raw_body=True
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Content-Type"], "text/csv; charset=utf-8")
+                    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
+                    records = expected.get("resets", [expected.get("reset")])
+                    self.assertEqual([row["reset_date"] for row in rows],
+                                     [row["reset_date"] for row in records])
+                    self.assertEqual(rows[-1]["source_scan_id"], "2")
+                    if resource == "coverage":
+                        self.assertEqual(json.loads(rows[-1]["source_ranges"]),
+                                         records[-1]["source_ranges"])
+        status, error, headers = self.request("/api/v1/coverage/2026-01-01?format=csv")
+        self.assertEqual(status, 404)
+        self.assertNotIn("Content-Disposition", headers)
+        self.assertEqual((self.source_db.read_bytes(), self.resets_db.read_bytes()), before)
 
     def test_validation_and_read_only_http_contract(self):
         for route in (

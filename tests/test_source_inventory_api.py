@@ -1,4 +1,6 @@
 """Exercise the public HTTP inventory contract against a real SQLite catalog."""
+import csv
+import io
 import importlib.util
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -39,13 +41,13 @@ class InventoryAPITest(unittest.TestCase):
         responses = iter(pages)
         return catalog.refresh(self.database, opener=lambda url: next(responses))
 
-    def request(self, query="", method="GET", route=api.ROUTE):
+    def request(self, query="", method="GET", route=api.ROUTE, raw=False):
         connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
             connection.request(method, route + query)
             response = connection.getresponse()
             body = response.read()
-            return response.status, json.loads(body) if body else None, dict(response.getheaders())
+            return response.status, (body if raw else json.loads(body)) if body else None, dict(response.getheaders())
         finally:
             connection.close()
 
@@ -122,6 +124,51 @@ class InventoryAPITest(unittest.TestCase):
             self.assertIn("(reset_date,object_key)>(?,?)", plan.replace(" ", ""))
         self.scan(listing())
         self.assertEqual(self.request("?" + urlencode({"cursor": token}))[0], 409)
+
+    def test_download_formats_preserve_filters_and_page_boundaries(self):
+        self.scan(listing(resets=[RESET]),
+                  listing(objects=[(RESET, batch(2, 3), 20), (RESET, batch(4, 5), 30)]))
+        before = self.database.read_bytes()
+        query = f"?reset={RESET}&status=listed&limit=1"
+        _, expected, _ = self.request(query)
+        status, exported, headers = self.request(query + "&format=json")
+        self.assertEqual((status, exported), (200, expected))
+        self.assertEqual(headers["Content-Disposition"],
+                         'attachment; filename="testnet-source-inventory.json"')
+        status, raw, headers = self.request(query + "&format=csv", raw=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/csv; charset=utf-8")
+        self.assertEqual(headers["Content-Disposition"],
+                         'attachment; filename="testnet-source-inventory.csv"')
+        rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["object_key"], expected["objects"][0]["object_key"])
+        self.assertEqual(rows[0]["listed_in_latest_scan"], "true")
+        self.assertEqual(headers["X-Archive-Next-Cursor"], expected["next_cursor"])
+        self.assertEqual(headers["X-Archive-Scan-Id"], str(expected["scan_id"]))
+        self.assertEqual(headers["Content-Length"], str(len(raw)))
+        status, body, head = self.request(query + "&format=csv", method="HEAD", raw=True)
+        self.assertEqual((status, body), (200, None))
+        self.assertEqual(head["Content-Length"], headers["Content-Length"])
+        next_query = query + "&cursor=" + headers["X-Archive-Next-Cursor"] + "&format=csv"
+        status, raw, headers = self.request(next_query, raw=True)
+        self.assertEqual(status, 200)
+        self.assertNotIn("X-Archive-Next-Cursor", headers)
+        self.assertEqual(len(list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))), 1)
+        _, empty, _ = self.request("?status=missing&format=csv", raw=True)
+        self.assertEqual(list(csv.DictReader(io.StringIO(empty.decode("utf-8")))), [])
+        self.assertIn(b"object_key", empty)
+        for bad in ("?format=xml", "?format=", "?format=csv&format=json",
+                    "?format=csv&limit=0", "?format=csv&limit=1&limit=2"):
+            status, error, headers = self.request(bad)
+            self.assertEqual(status, 400)
+            self.assertIn("error", error)
+            self.assertNotIn("Content-Disposition", headers)
+        self.assertEqual(self.database.read_bytes(), before)
+        self.scan(listing())
+        status, error, headers = self.request(next_query)
+        self.assertEqual(status, 409)
+        self.assertNotIn("Content-Disposition", headers)
 
     def test_reject_invalid_queries_and_writes(self):
         self.scan(listing())
