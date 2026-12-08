@@ -9,10 +9,11 @@ before it is decoded to the database identity.
 
 | Route | Response |
 | --- | --- |
-| `GET /api/v1/contracts/{C-address}/activity/transactions` | Transaction references ordered newest reset, ledger, and position first |
+| `GET /api/v1/contracts/{C-address}/activity` | Transaction references ordered newest reset, ledger, and position first |
+| `GET /api/v1/contracts/{C-address}/activity/transactions` | Explicit alias for transaction references |
 | `GET /api/v1/contracts/{C-address}/activity/ledgers` | Deduplicated ledger-level references in descending reset/ledger order |
 
-Both routes accept an optional canonical `reset=YYYY-MM-DD`, `limit=1..1000`
+All routes accept an optional canonical `reset=YYYY-MM-DD`, `limit=1..1000`
 (default 100), and opaque `cursor`. The cursor binds to the original contract,
 reset filter, and transaction-versus-ledger level. It is a keyset position, not a
 snapshot or authorization token; insertions between requests can affect which
@@ -22,10 +23,16 @@ parameters and noncanonical addresses return 400; unsupported routes return
 404. GET and HEAD are allowed. Write methods return 405 and the `Allow` header.
 Responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
-To run with an existing migrated PostgreSQL archive, install
-`requirements-postgres.txt`, provide connection configuration through libpq's
-runtime environment, and launch `python tools/public-contract-activity-api.py`.
-The service listens on loopback port 8083 by default and requires a TLS reverse
+To enable these routes in the existing public source-inventory API, install
+`requirements-postgres.txt` alongside the standard requirements and set
+`TESTNET_ARCHIVE_PUBLIC_DSN` in the service runtime environment. The shared
+`tools/source-inventory-api.py` handler dispatches contract activity requests
+without changing inventory or reset endpoints; when PostgreSQL is not configured,
+contract activity returns 503 rather than apparently empty history.
+
+Alternatively launch `python tools/public-contract-activity-api.py` with libpq
+runtime connection configuration. This standalone service listens on loopback
+port 8083 by default. Either service requires a TLS reverse
 proxy, rate limits, and appropriate database permissions before public exposure.
 No credentials should be committed or placed in URL parameters.
 
