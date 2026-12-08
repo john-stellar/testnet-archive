@@ -10,7 +10,7 @@ const digest = "ab".repeat(32);
 
 test("source provenance is permanently scoped by reset, exact key, and artifact digest", () => {
   const href = provenanceDetailHref(reset, key, digest);
-  assert.equal(href, "provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFD--2-3.xdr.zst&digest=" + digest);
+  assert.equal(href, "provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst&digest=" + digest);
   assert.deepEqual(parseProvenanceDetail(new URL(href, "https://example.org/").hash), {reset, key, digest});
   assert.notEqual(provenanceDetailHref("2025-08-14", key, digest), href);
   assert.ok(existsSync(new URL("../web/provenance.html", import.meta.url)));
