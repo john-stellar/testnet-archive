@@ -1,4 +1,4 @@
-import {routeReset, routeAddress, routeHash} from "./route-parameters.mjs";
+import {routeReset, routeAddress} from "./route-parameters.mjs";
 
 function address(value, prefix) {
   try { return routeAddress(value, prefix) === value; }
