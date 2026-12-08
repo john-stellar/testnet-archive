@@ -64,6 +64,8 @@ def parameters(path, query):
         raise ValueError("invalid event stream")
     if "type" in values and values["type"] not in {"contract", "system"}:
         raise ValueError("invalid event type")
+    if "transaction" in values and values.get("stream") == "ledger":
+        raise ValueError("ledger events have no transaction position")
     if "contract" in values:
         contract = values["contract"]
         if not CONTRACT.fullmatch(contract):
