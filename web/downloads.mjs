@@ -29,9 +29,11 @@ export function historicalDownload(reset, key) {
 
 // The landing page is a stable, reset-qualified reference, independent of
 // expiring signatures. The upstream object can still disappear or change.
+// Always use the published root path, even when invoked from a nested explorer
+// route. Previously shared downloads.html?reset=...&key=... links stay valid.
 export function shareDownload(page, reset, key) {
   historicalDownload(reset, key);
-  const url = new URL("downloads.html", page);
+  const url = new URL("/downloads.html", page);
   url.search = new URLSearchParams({reset, key}).toString();
   return url.href;
 }
