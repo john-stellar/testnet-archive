@@ -6,6 +6,10 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
 
+## Public API
+
+See [example API requests in Python, JavaScript, and curl](research/public-api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
+
 ## Administrator authentication
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator-authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
