@@ -2,8 +2,11 @@
 // index, transient search filter, or a particular unverified observation.
 export function permanentRecordUrl(page, href) {
   const base = new URL(page);
+  if (typeof href !== "string" || !/^[a-z][a-z-]*\.html#reset=/.test(href)) {
+    throw new Error("Invalid permanent record reference.");
+  }
   const result = new URL(href, base);
-  if (result.origin !== base.origin || !/^[^?#]+\.html#reset=/.test(href)) {
+  if (result.origin !== base.origin) {
     throw new Error("Invalid permanent record reference.");
   }
   return result.href;
