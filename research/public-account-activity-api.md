@@ -1,15 +1,15 @@
 # Public account activity API
 
 These versioned, read-only endpoints expose indexed references to canonical
-Stellar G accounts from imported, reset-qualified PostgreSQL history. They do
+Stellar G and M accounts from imported, reset-qualified PostgreSQL history. They do
 not establish account ownership, authorization, successful transfers, balances,
 complete network history, or consensus authenticity.
 
 | Endpoint | Result |
 | --- | --- |
-| GET /api/v1/accounts/{G-address}/activity | Transaction references (default) |
-| GET /api/v1/accounts/{G-address}/activity/transactions | Transaction references |
-| GET /api/v1/accounts/{G-address}/activity/ledgers | Ledger references |
+| GET /api/v1/accounts/{G-or-M-address}/activity | Transaction references (default) |
+| GET /api/v1/accounts/{G-or-M-address}/activity/transactions | Transaction references |
+| GET /api/v1/accounts/{G-or-M-address}/activity/ledgers | Ledger references |
 
 Optional parameters are reset=YYYY-MM-DD to select a particular Testnet reset,
 limit=1..1000 (default 100), and cursor=... to continue keyset pagination.
@@ -20,9 +20,11 @@ activity, and next_cursor. Each activity item has reset_date and ledger_sequence
 Transactions additionally have a zero-based transaction_index. All listings
 are ordered newest first using the indexed reset-qualified tuples.
 
-Only canonical, checksummed Ed25519 G account addresses are accepted.
-Muxed subaccount identities are indexed separately and are not silently
-treated as the base account's activity. An empty result means there are no
+Only canonical, checksummed Ed25519 G and muxed M addresses are accepted.
+G queries return indexed references to the underlying Ed25519 base account,
+including references made through muxed addresses. M queries match the exact
+base key and unsigned 64-bit muxed ID; activity for a different M address
+is never inferred from its shared base key. An empty result means there are no
 indexed references matching the query, not that an account was absent
 throughout a reset. Independent coverage evidence is required for completeness.
 
