@@ -111,3 +111,15 @@ The reference builders and parsers in `web/` implement the existing forms.
 The URL specification regression test runs with the existing Archive
 integrity web suite. See also [reset-scoped identifiers](reset-scoped-identifiers.md)
 and [transaction schema](transaction-schema.md).
+
+## Research citations
+
+The detail pages and source batch page offer selectable plain-text citations
+with the published reset-qualified URL and UTC access date. Ledger,
+transaction, and operation index observations also offer separate citations
+with the recorded artifact digest and validated original source object when
+available. A digest copied from an index is not independent verification.
+The reference-only citations do not assert that a record exists or is hosted.
+For account and contract history, retain the particular observation evidence
+separately when citing a specific finding. Citation text deliberately excludes
+local paths, arbitrary index source URIs, temporary URLs, and browser origins.

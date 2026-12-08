@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
@@ -14,6 +15,7 @@ const status = document.getElementById("transaction-status");
 const detail = document.getElementById("transaction-detail");
 const actions = document.getElementById("transaction-actions");
 const observations = document.getElementById("transaction-observations");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -24,6 +26,7 @@ function element(tag, value) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   actions.replaceChildren();
   observations.replaceChildren();
@@ -31,6 +34,7 @@ function render() {
   let reference;
   try {
     reference = parseTransactionDetail(location.hash);
+    citation.show("transaction", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -69,6 +73,7 @@ function render() {
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
+    appendObservationCitation(section, "transaction", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;

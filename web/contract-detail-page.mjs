@@ -1,3 +1,4 @@
+import {createCitationView} from "./research-citation.mjs";
 import {contractDetailHref, parseContractDetail, contractRecord} from "./contract-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -9,10 +10,12 @@ const reset = el("contract-reset"), address = el("contract-address"), title = el
 const status = el("contract-status"), detail = el("contract-detail"), rows = el("contract-rows");
 const previous = el("previous-contract-ledgers"), next = el("next-contract-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const citation = createCitationView(title.parentElement);
 let indexes = null, record = null, page = 0, loading = false;
 prepareResultTables();
 
 function clear() {
+  citation.clear();
   record = null;
   page = 0;
   title.textContent = "Contract details";
@@ -64,6 +67,7 @@ function renderReference() {
   }
   try {
     const reference = parseContractDetail(location.hash);
+    citation.show("contract", reference);
     reset.value = reference.reset;
     address.value = reference.contract;
     title.textContent = "Contract " + reference.contract + " · Reset " + reference.reset;

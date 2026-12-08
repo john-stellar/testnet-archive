@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
@@ -16,6 +17,7 @@ const status = document.getElementById("ledger-status");
 const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -32,6 +34,7 @@ function link(reset, sequence, label) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   adjacent.replaceChildren();
   observations.replaceChildren();
@@ -39,6 +42,7 @@ function render() {
   let reference;
   try {
     reference = parseLedgerDetail(location.hash);
+    citation.show("ledger", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -103,6 +107,7 @@ function render() {
       }
       section.append(list);
     }
+    appendObservationCitation(section, "ledger", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;
