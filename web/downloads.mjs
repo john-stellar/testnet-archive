@@ -45,6 +45,14 @@ export function readDownload(search) {
   return historicalDownload(params.get("reset"), params.get("key"));
 }
 
+// A stable, reset-qualified retained download endpoint, not a signed storage URL.
+export function retainedDownloadHref(page, reset, key) {
+  historicalDownload(reset, key);
+  const url = new URL("api/download", page);
+  url.search = new URLSearchParams({reset, key}).toString();
+  return url.href;
+}
+
 // Recover the original object identifier only from an exact canonical public
 // source URI whose reset and batch bounds agree with the index. Do not guess
 // keys from ledger sequences, filenames, digests, or replica locations.

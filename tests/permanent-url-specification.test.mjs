@@ -5,7 +5,7 @@ import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
 import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
-import {shareDownload, readDownload} from "../web/downloads.mjs";
+import {shareDownload, readDownload, retainedDownloadHref} from "../web/downloads.mjs";
 
 const specification = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
 const origin = "https://testnet-archive-web.vercel.app/";
@@ -54,4 +54,20 @@ test("permanent detail references cannot silently lose or duplicate their reset"
   const search = new URL(shareDownload(origin, reset, key)).search;
   assert.throws(() => readDownload(search.replace("reset=" + reset + "&", "")));
   assert.throws(() => readDownload(search + "&reset=" + other));
+});
+
+
+test("retained download links preserve exact reset-scoped identity without signing or origin change", () => {
+  for (const date of [reset, other]) {
+    const href = retainedDownloadHref(origin, date, key);
+    const url = new URL(href);
+    assert.equal(url.origin, origin.slice(0, -1));
+    assert.equal(url.pathname, "/api/download");
+    assert.equal(url.hash, "");
+    assert.deepEqual([...url.searchParams], [["reset", date], ["key", key]]);
+    assert.equal(readDownload(url.search).key, key);
+  }
+  assert.notEqual(retainedDownloadHref(origin, reset, key), retainedDownloadHref(origin, other, key));
+  assert.throws(() => retainedDownloadHref(origin, reset, "../object"), /exact relative/);
+  assert.ok(specification.includes("api/download?reset={reset}&key={encoded-key}"));
 });

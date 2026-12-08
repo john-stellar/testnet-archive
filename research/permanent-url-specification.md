@@ -19,10 +19,15 @@ the corresponding reference without changing its identity.
 | Account history | `account.html#reset={reset}&account={account}` |
 | Contract history | `contract.html#reset={reset}&contract={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Retained batch download | `api/download?reset={reset}&key={encoded-key}` |
 
 The detail routes use fragments, not query parameters: fragments remain
 client-side, and are not sent in HTTP requests. Downloads use the query
-string, with the key encoded once using URLSearchParams. Emit fields in
+string, with the key encoded once using URLSearchParams. A retained download
+is resolved by a server-side gateway, not by interpreting a user-supplied target
+URL. The gateway must validate the exact reset and object key, permit only
+independently published retained objects, and fail closed when none is available.
+The source download remains separate. Emit fields in
 the order above. No credentials, session IDs, temporary signed URLs,
 pagination cursors, local paths, or source mirror names belong in a permanent
 record identifier.
@@ -105,7 +110,9 @@ record identifiers. Local index selection is not encoded into these URLs:
 opening a link in a fresh browser may require loading the relevant indexes.
 The static deployment does not currently provide hosted record resolution.
 Future hosted resolution must preserve the original identifiers and report
-missing data explicitly.
+missing data explicitly. The retained download gateway requires an independently
+maintained, verified public publication index; it must never infer a retained
+object from a source key alone, expose storage credentials, or redirect upstream.
 
 The reference builders and parsers in `web/` implement the existing forms.
 The URL specification regression test runs with the existing Archive
