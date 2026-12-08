@@ -103,7 +103,7 @@ def read_endpoint(dsn, path, query="", *, connect=connect_utc):
     reset, sequence, limit, cursor = values
     if dsn is None:
         return 503, {"error": "Ledger database is not configured"}
-    # Separate requests are independent; no cursor implies a pinned snapshot.
+    # Each request uses its own read-only transaction; cursors do not pin snapshots.
     with connect(dsn) as connection:
         with connection.transaction():
             connection.execute("SET TRANSACTION READ ONLY")
