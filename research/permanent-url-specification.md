@@ -19,6 +19,7 @@ the corresponding reference without changing its identity.
 | Account history | `account.html#reset={reset}&account={account}` |
 | Contract history | `contract.html#reset={reset}&contract={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Content-addressed artifact | `artifact.html#reset={reset}&sha256={sha256}` |
 
 The detail routes use fragments, not query parameters: fragments remain
 client-side, and are not sent in HTTP requests. Downloads use the query
@@ -41,6 +42,9 @@ record identifier.
   Preserve a muxed account's complete identifier, not just the underlying G
   address.
 - `contract`: canonical uppercase, checksum-valid C StrKey.
+- `sha256`: exactly 64 lowercase hexadecimal characters in a canonical link.
+  This is the SHA-256 of original compressed bytes, not a manifest, transaction,
+  or ledger hash. The reset scopes an observation of those bytes.
 - `encoded-key`: the percent-encoded exact reset-relative Galexie object
   key, including partition (if any), original case, and compression suffix.
   Apply the existing batch bounds and reverse-sequence validation.
@@ -61,6 +65,7 @@ These are syntactically valid illustrations, not claims of archived records.
 - `account.html#reset=2025-06-18&account=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `account.html#reset=2025-06-18&account=MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG`
 - `contract.html#reset=2025-06-18&contract=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
+- `artifact.html#reset=2025-06-18&sha256=abababababababababababababababababababababababababababababababab`
 - `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
 
 Changing only the reset date changes the historical scope, even when the
@@ -81,6 +86,12 @@ tests before publishing them.
 | Diagnostic event | Transaction occurrence identity, original diagnostic index, distinct from contract events |
 | Asset | Reset date, asset kind, exact asset code and issuer for issued assets; distinct native asset identity |
 | Verification evidence | Reset-qualified record or source identity, evidence type and immutable digest where applicable |
+
+A content-addressed artifact URL is a digest lookup within a Testnet reset.
+It is independent of a source object name, and does not guarantee hosted bytes,
+upstream retention, independent verification, or consensus authenticity. With
+local indexes, preserve every matching source observation rather than choosing
+the newest. The artifact detail page never silently fetches a source object.
 
 The current transaction hash URL is a lookup, not an application-index
 identifier. If multiple observations or occurrences match, retain the
