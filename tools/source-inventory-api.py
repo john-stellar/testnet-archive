@@ -201,7 +201,11 @@ def handler(database, resets_database=None, imported_snapshot=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="Existing persistent source-object catalog")
-    parser.add_argument("--resets-database", type=Path,\n                        help="Existing persistent reset discovery catalog")\n    parser.add_argument("--imported-coverage", type=Path,\n                        help="Trusted published imported-coverage JSON snapshot")\n    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--resets-database", type=Path,
+                        help="Existing persistent reset discovery catalog")
+    parser.add_argument("--imported-coverage", type=Path,
+                        help="Trusted published imported-coverage JSON snapshot")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
