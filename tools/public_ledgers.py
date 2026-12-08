@@ -101,6 +101,8 @@ def read_endpoint(dsn, path, query="", *, connect=connect_utc):
     if values is None:
         return 404, {"error": "Unknown endpoint"}
     reset, sequence, limit, cursor = values
+    if dsn is None:
+        return 503, {"error": "Ledger database is not configured"}
     # Separate requests are independent; no cursor implies a pinned snapshot.
     with connect(dsn) as connection:
         with connection.transaction():
