@@ -96,14 +96,15 @@ def decode_cursor(raw, contract, reset, transactions):
 
 
 def parameters(path, query):
-    """Allow only /contracts/{C-address}/activity and /.../ledgers."""
+    """Allow /contracts/{C-address}/activity[/transactions|ledgers]."""
     if not path.startswith(ROUTE + "/"):
         return None
     parts = path[len(ROUTE) + 1:].split("/")
-    if len(parts) != 3 or parts[1] != "activity" or parts[2] not in ("transactions", "ledgers"):
+    if len(parts) not in (2, 3) or parts[1] != "activity" or (len(parts) == 3 and
+            parts[2] not in ("transactions", "ledgers")):
         return None
     contract = _contract(parts[0])
-    transactions = parts[2] == "transactions"
+    transactions = len(parts) == 2 or parts[2] == "transactions"
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=3, errors="strict") if query else {}
     if any(key not in {"reset", "limit", "cursor"} or len(v) != 1
@@ -121,6 +122,8 @@ def read_endpoint(dsn, path, query="", *, connect=connect_utc):
     if values is None:
         return 404, {"error": "Unknown endpoint"}
     address, contract, reset, transactions, limit, cursor = values
+    if dsn is None:
+        return 503, {"error": "Imported contract activity unavailable"}
     with connect(dsn) as connection:
         with connection.transaction():
             connection.execute("SET TRANSACTION READ ONLY")
