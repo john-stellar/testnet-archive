@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--port", type=int, default=8081)
     args = parser.parse_args()
     # libpq reads runtime connection configuration; no DSN is stored in files.
-    with ThreadingHTTPServer((args.host, args.port), handler(None)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
         server.serve_forever()
 
 

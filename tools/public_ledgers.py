@@ -85,7 +85,7 @@ def parameters(path, query):
     parts = path[len(ROUTE) + 1:].split("/")
     if len(parts) != 2 or query:
         raise ValueError("Invalid ledger detail path")
-    return _reset(parts[0]), _number(parts[1], 2, MAX_LEDGER), None, None
+    return _reset(parts[0]), _number(parts[1], 1, MAX_LEDGER), None, None
 
 
 def _metadata(row):
@@ -96,7 +96,7 @@ def _metadata(row):
 
 
 def read_endpoint(dsn, path, query="", *, connect=connect_utc):
-    """Return status and JSON payload; never expose raw XDR or a database DSN."""
+    """Return status and JSON payload without exposing database credentials."""
     values = parameters(path, query)
     if values is None:
         return 404, {"error": "Unknown endpoint"}

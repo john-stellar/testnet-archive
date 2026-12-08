@@ -31,7 +31,9 @@ lowercase `ledger_hash`, decimal-string `close_time`, and
 `stellar-testnet-public-ledgers-v1` and a provenance scope.
 
 A reset is an actual YYYY-MM-DD calendar date. Detail identities require a
-reset and a canonical decimal sequence (2–4294967295); malformed query fields,
+reset and a canonical decimal sequence (1–4294967295), matching the persisted
+header schema. Permanent explorer references retain their existing minimum of 2.
+Malformed query fields,
 duplicate parameters, mismatched cursors, and detail queries return 400.
 Unknown routes or ledger records not present in the persisted header table
 return 404. A missing database configuration or inaccessible database is
@@ -48,5 +50,5 @@ consensus authenticity. Use the permanent `ledger.html#reset=...&ledger=...`
 fragment for shareable explorer links.
 
 Tests: `python3 -m unittest discover -s tests -p 'test_public_ledgers.py' -v`.
-The existing PostgreSQL keyset integration suite continues to check real
-database ordering and index use.
+The existing PostgreSQL keyset integration suite also exercises list and detail
+responses against real migrated header tables.

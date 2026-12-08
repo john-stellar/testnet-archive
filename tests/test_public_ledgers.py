@@ -145,6 +145,15 @@ class LedgerAPITest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.request(url)[0], 400)
 
+    def test_main_uses_runtime_libpq_configuration(self):
+        with patch.object(sys, "argv", ["public-ledger-api.py"]), \
+                patch.object(api, "handler") as handler, \
+                patch.object(api, "ThreadingHTTPServer") as server:
+            api.main()
+        handler.assert_called_once_with("")
+        server.assert_called_once_with(("127.0.0.1", 8081), handler.return_value)
+        server.return_value.__enter__.return_value.serve_forever.assert_called_once_with()
+
     def test_missing_database_configuration_is_unavailable(self):
         self.assertEqual(ledgers.read_endpoint(None, ledgers.ROUTE)[0], 503)
 
