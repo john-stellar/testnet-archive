@@ -14,7 +14,7 @@ export function permanentRecordUrl(page, href) {
 
 export function appendPermanentRecordLink(host, href, {
   doc = host.ownerDocument,
-  page = globalThis.location?.href,
+  page = doc.URL,
   copy = value => globalThis.navigator.clipboard.writeText(value)
 } = {}) {
   const url = permanentRecordUrl(page, href);

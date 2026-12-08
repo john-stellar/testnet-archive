@@ -34,6 +34,27 @@ async function open(page, path) {
 }
 
 
+test("copy permanent links before loading local indexes", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  await withPage(async page => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const href = "ledger.html#reset=" + reset + "&ledger=2";
+    await open(page, "ledger.html?cursor=temporary#reset=" + reset + "&ledger=2");
+    const controls = page.locator("#permanent-record-link");
+    await controls.getByRole("button", {name:"Copy permanent link"}).click();
+    await controls.getByText("Permanent link copied.", {exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), new URL(href, base).href);
+    assert.equal(await controls.getByRole("link", {name:"Open permanent link"}).getAttribute("href"), new URL(href, base).href);
+    await open(page, "transaction.html#reset=" + reset + "&ledger=3&hash=" + hash.toUpperCase());
+    await controls.getByRole("button", {name:"Copy permanent link"}).click();
+    await controls.getByText("Permanent link copied.", {exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      new URL("transaction.html#reset=" + reset + "&ledger=3&hash=" + hash, base).href);
+    await open(page, "ledger.html#invalid");
+    assert.equal(await controls.getByRole("button", {name:"Copy permanent link"}).count(), 0);
+  });
+});
+
 test("download a reset-qualified transaction JSON record locally", async () => {
   const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
   const index = (source, date, details) => ({schema:"stellar-testnet-search-v1", reset_date:date,
