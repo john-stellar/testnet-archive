@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
+import {shareDownload, readDownload} from "../web/downloads.mjs";
+import {relatedRecord} from "../web/record-navigation.mjs";
+import {validateIndex} from "../web/search.mjs";
+
+const fixture = process.env.PERMANENT_URL_RECOVERY_FIXTURE;
+const origin = "https://testnet-archive-web.vercel.app/";
+
+test("permanent record and download URLs survive migrated storage and reconstructed indexes", () => {
+  // The Python integration test supplies real indexes reconstructed from pinned XDR.
+  // Skip only when invoked independently by the general Node test glob.
+  if (!fixture) return;
+  const {reference, before, after} = JSON.parse(readFileSync(fixture, "utf8"));
+  const {reset, other_reset: other, ledger, hash, key} = reference;
+  const ledgerUrl = new URL(ledgerDetailHref(reset, ledger), origin);
+  const transactionUrl = new URL(transactionDetailHref(reset, ledger, hash), origin);
+  const downloadUrl = new URL(shareDownload(origin, reset, key));
+  const original = [ledgerUrl.href, transactionUrl.href, downloadUrl.href];
+
+  for (const indexes of [before, after].map(rows => rows.map(validateIndex))) {
+    assert.deepEqual(parseLedgerDetail(ledgerUrl.hash), {reset, sequence:ledger});
+    assert.deepEqual(parseTransactionDetail(transactionUrl.hash), {reset, sequence:ledger, hash});
+    assert.deepEqual([readDownload(downloadUrl.search).reset, readDownload(downloadUrl.search).key],
+      [reset, key]);
+    assert.equal(relatedRecord(indexes, reset, ledger).observations.length, 1);
+    assert.deepEqual(relatedRecord(indexes, reset, ledger, hash).observations[0].hashes, [hash]);
+    assert.equal(relatedRecord(indexes, other, ledger).observations.length, 1);
+    assert.equal(relatedRecord(indexes, other, ledger, hash).observations.length, 1);
+    assert.equal(relatedRecord(indexes, reset, ledger, "cd".repeat(32)).observations.length, 0);
+    // The same reset-relative key is not an excuse to switch historical scope.
+    assert.equal(readDownload(downloadUrl.search.replace(reset, other)).reset, other);
+  }
+  assert.deepEqual([ledgerUrl.href, transactionUrl.href, downloadUrl.href], original);
+});
