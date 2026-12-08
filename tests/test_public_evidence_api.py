@@ -56,11 +56,13 @@ class FakeCursor:
             self.rows = [
                 (1, RESET + "/x", DIGEST, date(2025, 6, 18), "x", 2, 3,
                  "ledger_sequences", "passed",
-                 datetime(2025, 6, 19, tzinfo=timezone.utc), "test-v1", True),
+                 datetime(2025, 6, 19, tzinfo=timezone.utc), "test-v1", False),
                 (2, RESET + "/x", DIGEST, date(2025, 6, 18), "x", 2, 3,
                  "ledger_sequences", "failed",
                  datetime(2025, 6, 20, tzinfo=timezone.utc), "test-v1", False),
             ]
+        if "o.reset_date = %s" in statement:
+            self.rows = [row for row in self.rows if row[3].isoformat() == params[0]]
         if "p.manifest_sha256 > %s" in statement:
             self.rows = [row for row in self.rows if row[0] > params[-2]]
         if "v.id > %s" in statement:
@@ -149,12 +151,15 @@ class EvidenceAPITest(unittest.TestCase):
         status, filtered, _ = self.request(evidence.PROVENANCE_ROUTE + "?reset=" + RESET)
         self.assertEqual(status, 200)
         self.assertIn(RESET, self.connections[-1].last_cursor.params)
+        self.assertEqual(len(filtered["observations"]), 1)
 
     def test_verification_states_and_cursor(self):
         status, body, _ = self.request(evidence.VERIFICATIONS_ROUTE + "?limit=1&check_kind=ledger_sequences")
         self.assertEqual(status, 200)
         self.assertEqual(body["observations"][0]["outcome"], "passed")
-        self.assertTrue(body["observations"][0]["current_coverage"])
+        self.assertFalse(body["observations"][0]["current_coverage"])
+        self.assertIn("c.verification_id = v.id", self.connections[-1].last_cursor.statement)
+        self.assertIn("NOT EXISTS", self.connections[-1].last_cursor.statement)
         status, following, _ = self.request(evidence.VERIFICATIONS_ROUTE + "?" + urlencode({
             "limit": 1, "check_kind": "ledger_sequences", "cursor": body["next_cursor"]
         }))
