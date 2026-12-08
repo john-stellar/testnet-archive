@@ -7,12 +7,14 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+from public_api_errors import api_error, error_payload
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
@@ -132,9 +134,9 @@ def inventory(database, query):
             (SOURCE,),
         ).fetchone()
         if scan is None:
-            return 503, {"error": "No completed source inventory"}
+            return api_error("no_completed_inventory")
         if expected is not None and expected != scan["id"]:
-            return 409, {"error": "Inventory changed; restart pagination"}
+            return api_error("inventory_changed")
         statement, args = page_statement(reset, status, limit, offset, after)
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
@@ -155,6 +157,9 @@ def handler(database, resets_database=None, imported_snapshot=None):
             self.connection.settimeout(10)
 
         def respond(self, status, payload):
+            if status >= 400:
+                # Normalize every route, including future routes that only return a status.
+                payload = error_payload(status, payload.get("code"))
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -171,7 +176,7 @@ def handler(database, resets_database=None, imported_snapshot=None):
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
-                    self.respond(404, {"error": "Unknown endpoint"})
+                    self.respond(*api_error("not_found"))
                     return
                 if url.path == ROUTE:
                     status, result = inventory(database, url.query)
@@ -181,19 +186,29 @@ def handler(database, resets_database=None, imported_snapshot=None):
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
                 else:
-                    status, result = 404, {"error": "Unknown endpoint"}
+                    status, result = api_error("not_found")
             except (ValueError, UnicodeError):
-                status, result = 400, {"error": "Invalid public API query"}
+                status, result = api_error("invalid_query")
             except (OSError, sqlite3.Error):
-                status, result = 503, {"error": "Public catalog unavailable"}
+                status, result = api_error("catalog_unavailable")
+            except Exception:
+                logging.exception("Unexpected public API failure")
+                status, result = api_error("internal_error")
             self.respond(status, result)
 
         do_HEAD = do_GET
 
         def reject_write(self):
-            self.respond(405, {"error": "Read-only endpoint"})
+            self.respond(*api_error("method_not_allowed"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+
+        def send_error(self, code, message=None, explain=None):
+            # BaseHTTPRequestHandler uses this for protocol errors and unknown
+            # HTTP methods. Do not echo its request-derived HTML error text.
+            self.close_connection = True
+            status = 405 if code == 501 else code
+            self.respond(status, error_payload(status))
 
     return InventoryHandler
 
