@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -148,7 +149,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def handler(database, resets_database=None, imported_snapshot=None, operations_enabled=False):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -180,6 +181,11 @@ def handler(database, resets_database=None, imported_snapshot=None):
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
+                elif (url.path == OPERATIONS_ROUTE
+                      or url.path.startswith(OPERATIONS_ROUTE + "/")):
+                    status, result = (read_operation_endpoint(url.path, url.query)
+                                      if operations_enabled else
+                                      (503, {"error": "Public operation database is not configured"}))
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -205,10 +211,13 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
+    parser.add_argument("--operations", action="store_true",
+                        help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database,
+                        args.imported_coverage, args.operations)) as server:
         server.serve_forever()
 
 
