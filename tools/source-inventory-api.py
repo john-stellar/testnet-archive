@@ -167,21 +167,32 @@ def handler(database, resets_database=None, imported_snapshot=None):
             if self.command != "HEAD":
                 self.wfile.write(body)
 
+        def public_url(self):
+            # Do not forward unknown paths to another application or consult
+            # private state. Validate the original target before dispatch.
+            if not self.path.startswith("/") or self.path.startswith("//"):
+                return None
+            url = urlsplit(self.path)
+            if url.scheme or url.netloc or url.fragment:
+                return None
+            if url.path == ROUTE or url.path in (RESETS_ROUTE, COVERAGE_ROUTE) or (
+                url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))
+            ):
+                return url
+            return None
+
         def do_GET(self):
             try:
-                url = urlsplit(self.path)
-                if url.scheme or url.netloc:
+                url = self.public_url()
+                if url is None:
                     self.respond(404, {"error": "Unknown endpoint"})
                     return
                 if url.path == ROUTE:
                     status, result = inventory(database, url.query)
-                elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
-                      or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                else:
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
-                else:
-                    status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
                 status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
@@ -191,6 +202,13 @@ def handler(database, resets_database=None, imported_snapshot=None):
         do_HEAD = do_GET
 
         def reject_write(self):
+            try:
+                url = self.public_url()
+            except (ValueError, UnicodeError):
+                url = None
+            if url is None:
+                self.respond(404, {"error": "Unknown endpoint"})
+                return
             self.respond(405, {"error": "Read-only endpoint"})
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
