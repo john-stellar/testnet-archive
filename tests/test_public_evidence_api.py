@@ -130,7 +130,7 @@ class EvidenceAPITest(unittest.TestCase):
             return response.status, json.loads(body) if body else None, dict(response.getheaders())
 
     def test_provenance_cursor_and_reset_identity(self):
-        status, body, headers = self.request(evidence.PROVENANCE_ROUTE + "?reset=" + RESET + "&limit=1")
+        status, body, headers = self.request(evidence.PROVENANCE_ROUTE + "?limit=1")
         self.assertEqual(status, 200)
         self.assertEqual(body["observations"][0]["reset_date"], RESET)
         self.assertEqual(body["observations"][0]["manifest_sha256"], "b" * 64)
@@ -139,12 +139,16 @@ class EvidenceAPITest(unittest.TestCase):
         self.assertTrue(self.connections[0].rolled_back)
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertNotIn("detail", body["observations"][0])
-        query = urlencode({"reset": RESET, "limit": 1, "cursor": body["next_cursor"]})
+        query = urlencode({"limit": 1, "cursor": body["next_cursor"]})
         status, next_page, _ = self.request(evidence.PROVENANCE_ROUTE + "?" + query)
         self.assertEqual(status, 200)
         self.assertEqual(next_page["observations"][0]["manifest_sha256"], "d" * 64)
         self.assertIsNone(next_page["next_cursor"])
-        self.assertEqual(self.request(evidence.PROVENANCE_ROUTE + "?cursor=" + body["next_cursor"])[0], 400)
+        self.assertEqual(self.request(evidence.PROVENANCE_ROUTE + "?reset=" + RESET +
+                                      "&cursor=" + body["next_cursor"])[0], 400)
+        status, filtered, _ = self.request(evidence.PROVENANCE_ROUTE + "?reset=" + RESET)
+        self.assertEqual(status, 200)
+        self.assertIn(RESET, self.connections[-1].last_cursor.params)
 
     def test_verification_states_and_cursor(self):
         status, body, _ = self.request(evidence.VERIFICATIONS_ROUTE + "?limit=1&check_kind=ledger_sequences")
