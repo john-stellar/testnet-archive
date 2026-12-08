@@ -9,7 +9,7 @@ import base64
 import binascii
 import json
 import re
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from testnet_backref import validate_reset_date
 
@@ -81,6 +81,21 @@ def _timestamp(value):
     if isinstance(value, date):
         return value.isoformat()
     return value
+
+
+def public_source_uri(value):
+    """Withhold provenance URIs containing credentials, signatures, or fragments."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urlsplit(value)
+        if (parts.scheme not in {"https", "s3"} or not parts.hostname
+                or parts.username is not None or parts.password is not None
+                or parts.query or parts.fragment):
+            return None
+        return value
+    except ValueError:
+        return None
 
 
 def query_rows(connection, endpoint, values, limit, cursor):
@@ -169,7 +184,8 @@ def read_endpoint(dsn, path, query="", connect=None):
         page = rows[:limit]
         for item in page:
             for key, value in item.items():
-                item[key] = _timestamp(value)
+                item[key] = (public_source_uri(value) if key == "source_uri"
+                             else _timestamp(value))
         next_cursor = None
         if len(rows) > limit:
             last = page[-1]["id"] if endpoint == "verifications" else page[-1]["manifest_sha256"]

@@ -4,13 +4,14 @@ The existing read-only API server can expose PostgreSQL archival evidence
 alongside the SQLite source inventory and reset coverage routes. Configure a
 read-only PostgreSQL account with SELECT on archival_objects,
 archive_object_provenance, archive_verification_results, and
-archive_current_coverage. Do not give the public role access to administrative
+archive_current_coverage. Set ARCHIVE_EVIDENCE_DSN in the service manager runtime
+rather than in a command-line argument. Do not give the public role access to administrative
 audit records or write privileges. Pass the connection string via runtime
 configuration rather than committing it.
 
 ```sh
 python3 tools/source-inventory-api.py /data/source-objects.sqlite3 \
-  --resets-database /data/resets.sqlite3 --evidence-dsn "$ARCHIVE_EVIDENCE_DSN"
+  --resets-database /data/resets.sqlite3
 ```
 
 Both routes are optional until PostgreSQL evidence storage is provisioned:
@@ -45,5 +46,6 @@ A passing verification is a stored verifier observation, not an independently
 authenticated historical claim. Absent observations are unknown, not failures.
 A later unsuccessful sequence check can suppress previously published current
 coverage. Independent checkpoint anchors and consensus authenticity are not
-implied. Provenance source URI values must already have been sanitized at
+implied. Provenance URIs with userinfo, query strings, or fragments are withheld from
+public responses. Provenance source URI values must also be sanitized at
 ingestion; do not store signed URLs or credentials in public source URIs.

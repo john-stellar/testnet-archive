@@ -7,6 +7,7 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -214,12 +215,11 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
-    parser.add_argument("--evidence-dsn", help="Read-only PostgreSQL connection string")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage,
-                  args.evidence_dsn)) as server:
+                  os.environ.get("ARCHIVE_EVIDENCE_DSN")) as server:
         server.serve_forever()
 
 

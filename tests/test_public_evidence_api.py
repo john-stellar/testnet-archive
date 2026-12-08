@@ -153,6 +153,23 @@ class EvidenceAPITest(unittest.TestCase):
         self.assertIn(RESET, self.connections[-1].last_cursor.params)
         self.assertEqual(len(filtered["observations"]), 1)
 
+    def test_provenance_source_uris_do_not_disclose_credentials(self):
+        self.assertEqual(
+            evidence.public_source_uri("s3://aws-public-blockchain/ledger.xdr.zst"),
+            "s3://aws-public-blockchain/ledger.xdr.zst"
+        )
+        self.assertIsNone(evidence.public_source_uri(
+            "https://user:secret@example.org/object"
+        ))
+        self.assertIsNone(evidence.public_source_uri(
+            "https://example.org/object?X-Amz-Signature=secret"
+        ))
+        self.assertIsNone(evidence.public_source_uri(
+            "https://example.org/object#credential"
+        ))
+        self.assertIsNone(evidence.public_source_uri("file:///etc/passwd"))
+        self.assertIsNone(evidence.public_source_uri("https://[bad"))
+
     def test_verification_states_and_cursor(self):
         status, body, _ = self.request(evidence.VERIFICATIONS_ROUTE + "?limit=1&check_kind=ledger_sequences")
         self.assertEqual(status, 200)
