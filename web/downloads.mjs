@@ -31,7 +31,9 @@ export function historicalDownload(reset, key) {
 // expiring signatures. The upstream object can still disappear or change.
 export function shareDownload(page, reset, key) {
   historicalDownload(reset, key);
-  const url = new URL("downloads.html", page);
+  let url;
+  try { url = new URL("downloads.html", page); }
+  catch { throw new Error("A permanent download reference requires an HTTP(S) explorer page."); }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new Error("A permanent download reference requires an HTTP(S) explorer page.");
   }
