@@ -152,6 +152,8 @@ class PublicSearchPostgreSQLTest(unittest.TestCase):
                                 (reset, ledger, ACCOUNT))
                 self.db.execute("INSERT INTO contract_ledger_activity VALUES (%s,%s,%s)",
                                 (reset, ledger, CONTRACT))
+                self.db.execute("INSERT INTO asset_ledger_activity VALUES (%s,%s,%s)",
+                                (reset, ledger, "native"))
                 self.db.execute("INSERT INTO muxed_account_ledger_activity VALUES (%s,%s,%s,%s)",
                                 (reset, ledger, ACCOUNT, 0))
                 for transaction_index in (0, 1):
@@ -164,6 +166,8 @@ class PublicSearchPostgreSQLTest(unittest.TestCase):
                                     (reset, ledger, transaction_index, ACCOUNT))
                     self.db.execute("INSERT INTO contract_transaction_activity VALUES (%s,%s,%s,%s)",
                                     (reset, ledger, transaction_index, CONTRACT))
+                    self.db.execute("INSERT INTO asset_transaction_activity VALUES (%s,%s,%s,%s)",
+                                    (reset, ledger, transaction_index, "native"))
                     self.db.execute("INSERT INTO muxed_account_transaction_activity VALUES (%s,%s,%s,%s,%s)",
                                     (reset, ledger, transaction_index, ACCOUNT, 0))
 
@@ -171,7 +175,8 @@ class PublicSearchPostgreSQLTest(unittest.TestCase):
         cases = (("ledgers", "2", 2), ("transactions", HASH.hex(), 4),
                  ("accounts", address("G", ACCOUNT), 8),
                  ("accounts", address("M", ACCOUNT, 0), 8),
-                 ("contracts", address("C", CONTRACT), 8))
+                 ("contracts", address("C", CONTRACT), 8),
+                 ("assets", "native", 8))
         for suffix, query, total in cases:
             with self.subTest(suffix=suffix, query=query):
                 rows, cursor = [], None
