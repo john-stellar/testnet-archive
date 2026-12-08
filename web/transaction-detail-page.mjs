@@ -6,6 +6,8 @@ import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+import {showCoverage} from "./hosted-coverage.mjs";
+import {lookupAvailability, lookupAvailabilityMessage, indexedLedgerPresent} from "./record-availability.mjs";
 
 const title = document.getElementById("transaction-title");
 const form = document.getElementById("transaction-detail-form");
@@ -16,6 +18,7 @@ const actions = document.getElementById("transaction-actions");
 const observations = document.getElementById("transaction-observations");
 let indexes = null;
 let loading = false;
+let importedCoverage = {state: "loading"};
 
 function element(tag, value) {
   const node = document.createElement(tag);
@@ -47,7 +50,10 @@ function render() {
   }
   const record = relatedRecord(indexes, reset, sequence, hash);
   if (!record.observations.length) {
-    status.textContent = "Transaction not found in the selected indexes for this reset and ledger. Other archived batches may contain it.";
+    const state = lookupAvailability(importedCoverage, reset, sequence, {
+      assessed: indexedLedgerPresent(indexes, reset, sequence)
+    });
+    status.textContent = lookupAvailabilityMessage(state, "Transaction");
     return;
   }
   const ledger = element("a", "Containing ledger " + sequence);
@@ -123,3 +129,7 @@ form.addEventListener("submit", async event => {
   }
 });
 render();
+void showCoverage(result => {
+  importedCoverage = result;
+  if (!loading) render();
+});
