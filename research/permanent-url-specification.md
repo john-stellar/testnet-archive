@@ -92,7 +92,12 @@ a future state-at-ledger URL must include its ledger boundary.
 ## Compatibility and retention
 
 Keep existing paths, parameter names, identifier semantics, and fragment
-parsing supported indefinitely. New routes may be additive; if a route moves,
+parsing supported indefinitely. The historical download route remains
+`/downloads.html?reset={reset}&key={encoded-key}` at the explorer origin,
+including when newer views live beneath nested paths. Existing links with
+valid query fields in either order remain readable, preserving the original
+partition, case, and `.xdr.zst` or `.xdr.zstd` suffix.
+New routes may be additive; if a route moves,
 retain an old-path handler that carries the complete identity, including the
 fragment, to the equivalent route. Do not redirect to a generic home page,
 another reset, or live RPC. HTTP redirects alone cannot inspect fragments.
