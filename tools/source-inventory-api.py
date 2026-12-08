@@ -184,7 +184,13 @@ def handler(database, resets_database=None, imported_snapshot=None, account_pool
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
                 elif url.path.startswith(ACCOUNT_ROUTE + "/"):
-                    status, result = account_endpoint(account_pool, url.path, url.query)
+                    try:
+                        status, result = account_endpoint(account_pool, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        # Database failures must never masquerade as empty activity.
+                        status, result = 503, {"error": "Imported account activity unavailable"}
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
