@@ -145,6 +145,9 @@ class LedgerAPITest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.request(url)[0], 400)
 
+    def test_missing_database_configuration_is_unavailable(self):
+        self.assertEqual(ledgers.read_endpoint(None, ledgers.ROUTE)[0], 503)
+
     def test_http_contract(self):
         self.assertEqual(self.request("/api/v1/ledgers-extra")[0], 404)
         status, body, headers = self.request("/api/v1/ledgers", "HEAD")
