@@ -17,8 +17,8 @@ SCOPE = (
     "account existence, authorization, successful transfers, complete reset "
     "coverage, or consensus authenticity."
 )
-_ACCOUNT = re.compile(r"G[A-Z2-7]{55}\\Z")
-_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,512}\\Z")
+_ACCOUNT = re.compile(r"G[A-Z2-7]{55}\Z")
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,512}\Z")
 
 
 def decode_account(address):
