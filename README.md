@@ -85,6 +85,19 @@ The exporter checks the artifact against its manifest and decodes all records in
 
 To reconstruct all portable search records after index loss, use the offline [pinned search rebuild](research/search-rebuild.md).
 
+### Public search API
+
+The optional PostgreSQL-backed public API provides read-only search by ledger
+sequence, transaction hash, canonical G/M/C address, or asset key, with
+reset-qualified results and bounded cursor pagination. The primary route is
+`/api/v1/search?q=...`; typed routes are also supported. These endpoints
+require `TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN` and a reader database role in the
+API service's runtime environment. The static website does not automatically
+host or proxy the API. An unconfigured database returns 503 rather than an
+invented empty search. See the [public search API contract](research/public-search-api.md)
+for routes, parameters, and response semantics.
+
+
 ### Permanent archive URLs
 
 See the [permanent URL specification](research/permanent-url-specification.md) for reset-qualified historical links, canonical identifiers, and compatibility requirements. A valid reference does not imply that the corresponding record is hosted or verified.
