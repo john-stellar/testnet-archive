@@ -15,7 +15,9 @@ from urllib.parse import parse_qs, urlsplit
 import testnet_archive as archive
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
-ROUTE = "/api/v1/source-inventory"
+API_ROOT = "/api/v1"
+ROUTE = API_ROOT + "/source-inventory"
+API_VERSION = "v1"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
@@ -147,6 +149,16 @@ def inventory(database, query):
         }
 
 
+def discovery():
+    return {"version": API_VERSION, "endpoints": {"source_inventory": ROUTE}}
+
+
+def error_response(status, message):
+    codes = {400: "invalid_request", 404: "not_found",
+             405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
+    return status, {"error": {"code": codes[status], "message": message}}
+
+
 def handler(database):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
@@ -169,20 +181,27 @@ def handler(database):
         def do_GET(self):
             try:
                 url = urlsplit(self.path)
-                if url.path != ROUTE or url.scheme or url.netloc:
-                    self.respond(404, {"error": "Unknown endpoint"})
-                    return
-                status, result = inventory(database, url.query)
+                if url.scheme or url.netloc:
+                    status, result = error_response(404, "Unknown endpoint")
+                elif url.path in (API_ROOT, API_ROOT + "/"):
+                    status, result = (error_response(400, "Unexpected query")
+                                      if url.query else (200, discovery()))
+                elif url.path == ROUTE:
+                    status, result = inventory(database, url.query)
+                    if status != 200:
+                        status, result = error_response(status, result["error"])
+                else:
+                    status, result = error_response(404, "Unknown endpoint")
             except (ValueError, UnicodeError):
-                status, result = 400, {"error": "Invalid inventory query"}
+                status, result = error_response(400, "Invalid inventory query")
             except (OSError, sqlite3.Error):
-                status, result = 503, {"error": "Source inventory unavailable"}
+                status, result = error_response(503, "Source inventory unavailable")
             self.respond(status, result)
 
         do_HEAD = do_GET
 
         def reject_write(self):
-            self.respond(405, {"error": "Read-only endpoint"})
+            self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
 
