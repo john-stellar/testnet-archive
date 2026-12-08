@@ -191,5 +191,47 @@ class ContractActivityAPITest(unittest.TestCase):
             self.assertEqual(headers["Allow"], "GET, HEAD")
 
 
+    def test_shared_public_router_dispatch_and_missing_configuration(self):
+        spec = importlib.util.spec_from_file_location(
+            "source_inventory_contract_dispatch", ROOT / "tools" / "source-inventory-api.py"
+        )
+        shared = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shared)
+
+        def request_shared(server, path):
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as client:
+                client.request("GET", path)
+                response = client.getresponse()
+                return response.status, json.loads(response.read())
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), shared.handler(
+            ROOT / "not-a-database.sqlite3", contract_dsn=None
+        ))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            self.assertEqual(request_shared(server, ROUTE)[0], 503)
+            self.assertEqual(request_shared(server, ROUTE + "/ledgers?limit=0")[0], 400)
+        finally:
+            server.shutdown()
+            worker.join()
+            server.server_close()
+
+        with patch.object(shared, "contract_endpoint",
+                          return_value=(200, {"activity": []})) as endpoint:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), shared.handler(
+                ROOT / "not-a-database.sqlite3", contract_dsn="test-only"
+            ))
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                self.assertEqual(request_shared(server, ROUTE)[0], 200)
+                endpoint.assert_called_once_with("test-only", ROUTE, "")
+            finally:
+                server.shutdown()
+                worker.join()
+                server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()
