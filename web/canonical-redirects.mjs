@@ -27,7 +27,7 @@ function canonicalDetail(fragment, kind) {
   const {reset, ledger, hash, account, contract} = values;
   try {
     if (kind === "ledger" || kind === "transaction") {
-      if (!/^(?:0|[1-9][0-9]*)$/.test(ledger) || Number(ledger) > 4294967295) return null;
+      if (!/^[0-9]+$/.test(ledger) || Number(ledger) > 4294967295) return null;
       return kind === "ledger" ? ledgerDetailHref(reset, Number(ledger)) :
         transactionDetailHref(reset, Number(ledger), hash);
     }
