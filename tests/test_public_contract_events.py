@@ -1,20 +1,12 @@
 """Regression tests for the isolated PostgreSQL contract-event API."""
 
-import importlib.util
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import public_contract_events as events
-
-spec = importlib.util.spec_from_file_location(
-    "public_inventory_events", ROOT / "tools" / "source-inventory-api.py"
-)
-# Source-inventory imports optional external dependencies, so test the
-# contract-event service without requiring a live PostgreSQL installation.
 
 
 class FakeCursor:
