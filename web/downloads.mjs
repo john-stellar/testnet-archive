@@ -32,7 +32,12 @@ export function historicalDownload(reset, key) {
 export function shareDownload(page, reset, key) {
   historicalDownload(reset, key);
   const url = new URL("downloads.html", page);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("A permanent download reference requires an HTTP(S) explorer page.");
+  }
+  // Carry only the stable identity, never access tokens from the current page.
   url.search = new URLSearchParams({reset, key}).toString();
+  url.hash = "";
   return url.href;
 }
 
