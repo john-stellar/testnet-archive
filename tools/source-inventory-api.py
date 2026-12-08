@@ -13,6 +13,8 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+from database_pool import connect_utc
+from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
@@ -148,7 +150,25 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def transaction_response(dsn, path, query):
+    """Use an independent PostgreSQL read-only transaction per public request."""
+    if dsn is None:
+        return read_transactions(None, path, query)
+    try:
+        with connect_utc(dsn) as connection:
+            with connection.transaction():
+                connection.execute("SET TRANSACTION READ ONLY")
+                return read_transactions(connection, path, query)
+    except (OSError, ImportError):
+        return 503, {"error": "Imported transaction database unavailable"}
+    except Exception as exc:
+        # psycopg is an optional dependency for the existing SQLite service.
+        if type(exc).__module__.startswith("psycopg"):
+            return 503, {"error": "Imported transaction database unavailable"}
+        raise
+
+
+def handler(database, resets_database=None, imported_snapshot=None, archive_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -173,7 +193,10 @@ def handler(database, resets_database=None, imported_snapshot=None):
                 if url.scheme or url.netloc:
                     self.respond(404, {"error": "Unknown endpoint"})
                     return
-                if url.path == ROUTE:
+                if (url.path == TRANSACTIONS_ROUTE
+                        or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
+                    status, result = transaction_response(archive_dsn, url.path, url.query)
+                elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
@@ -205,10 +228,13 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
+    parser.add_argument("--archive-dsn",
+                        help="Existing PostgreSQL archive connection string; omit to return 503")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage,
+                args.archive_dsn)) as server:
         server.serve_forever()
 
 
