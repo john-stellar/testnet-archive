@@ -5,6 +5,7 @@ import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
 import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
+import {contractEventHref, parseContractEvent} from "../web/contract-event-reference.mjs";
 import {shareDownload, readDownload} from "../web/downloads.mjs";
 
 const specification = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
@@ -22,7 +23,9 @@ test("published URL examples match the actual builders, parsers, and deployed pa
     [transactionDetailHref(reset, 2, hash.toUpperCase()), parseTransactionDetail, {reset, sequence: 2, hash}],
     [accountDetailHref(reset, account), parseAccountDetail, {reset, account}],
     [accountDetailHref(reset, muxed), parseAccountDetail, {reset, account: muxed}],
-    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}]
+    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}],
+    [contractEventHref(reset, 2, hash, 0, 0), parseContractEvent,
+      {reset, sequence:2, hash, position:0, event:0}]
   ];
   for (const [href, parse, expected] of examples) {
     assert.ok(specification.includes("`" + href + "`"), href);
@@ -45,7 +48,8 @@ test("permanent detail references cannot silently lose or duplicate their reset"
     [ledgerDetailHref(reset, 2), parseLedgerDetail],
     [transactionDetailHref(reset, 2, hash), parseTransactionDetail],
     [accountDetailHref(reset, account), parseAccountDetail],
-    [contractDetailHref(reset, contract), parseContractDetail]
+    [contractDetailHref(reset, contract), parseContractDetail],
+    [contractEventHref(reset, 2, hash, 0, 0), parseContractEvent]
   ]) {
     const fragment = new URL(href, origin).hash;
     assert.throws(() => parse(fragment.replace("reset=" + reset + "&", "")));
