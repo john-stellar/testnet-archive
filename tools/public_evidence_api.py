@@ -5,10 +5,10 @@ authenticate original bytes, consensus, or the completeness of historical covera
 """
 from contextlib import closing
 from datetime import date, datetime, timezone
-import re
 import base64
 import binascii
 import json
+import re
 from urllib.parse import parse_qs
 
 from testnet_backref import validate_reset_date
@@ -130,11 +130,12 @@ def query_rows(connection, endpoint, values, limit, cursor):
             "SELECT v.id, v.archive_key, v.artifact_sha256, o.reset_date, "
             "o.relative_key, o.first_ledger, o.last_ledger, v.check_kind, "
             "v.outcome, v.checked_at, v.verifier_version, "
-            "EXISTS(SELECT 1 FROM archive_current_coverage c "
-            "WHERE c.archive_key = v.archive_key "
-            "AND c.artifact_sha256 = v.artifact_sha256 "
-            "AND c.checked_at = v.checked_at "
-            "AND v.check_kind = 'ledger_sequences' AND v.outcome = 'passed') "
+            "EXISTS(SELECT 1 FROM archive_coverage_ranges c "
+            "WHERE c.verification_id = v.id "
+            "AND NOT EXISTS (SELECT 1 FROM archive_verification_results later "
+            "WHERE later.archive_key = v.archive_key "
+            "AND later.check_kind = v.check_kind "
+            "AND (later.checked_at, later.id) > (v.checked_at, v.id))) "
             "AS current_coverage "
             "FROM archive_verification_results v "
             "JOIN archival_objects o ON o.archive_key = v.archive_key "
