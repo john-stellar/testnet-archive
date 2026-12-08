@@ -100,6 +100,13 @@ Keep public historical download references separate from temporary storage
 URLs; an upstream object may disappear or change, so independently pinned
 digests and retained bytes remain necessary.
 
+A ledger-number search across multiple resets is discovery, not a permanent
+ledger identity. When selected indexes contain that number in several resets,
+show candidate reset dates and require the reader to select one before sharing
+a canonical ledger URL. If only one reset is represented, its full reset-qualified
+URL may be offered; missing coverage is not a match. Overlapping observations
+within one reset remain distinct.
+
 Search, listing filters, and cursors are navigation state rather than durable
 record identifiers. Local index selection is not encoded into these URLs:
 opening a link in a fresh browser may require loading the relevant indexes.
