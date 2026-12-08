@@ -20,8 +20,8 @@ SCHEMA = "stellar-testnet-public-downloads-v1"
 MAX_CATALOG_BYTES = 2 * 1024 * 1024
 MAX_ARTIFACT_BYTES = 1024 * 1024 * 1024
 CHUNK = 1024 * 1024
-HEX = re.compile(r"[a-f0-9]{64}\\Z")
-RANGE = re.compile(r"bytes=([0-9]*)-([0-9]*)\\Z")
+HEX = re.compile(r"[a-f0-9]{64}\Z")
+RANGE = re.compile(r"bytes=([0-9]*)-([0-9]*)\Z")
 
 
 def unique_keys(pairs):
@@ -36,6 +36,8 @@ def unique_keys(pairs):
 def publication(path, reset, key):
     """Look up one explicitly verified, immutable, public object identity."""
     path = Path(path)
+    if not path.is_file():
+        raise RuntimeError("Publication catalog is unavailable")
     if path.stat().st_size > MAX_CATALOG_BYTES:
         raise ValueError("Publication catalog too large")
     with path.open("r", encoding="utf-8") as stream:
@@ -107,18 +109,18 @@ def serve_artifact(handler, query, catalog_path, published_root):
     try:
         reset, key = parameters(query)
     except (ValueError, UnicodeError, OverflowError):
-        _respond(handler, 400, b"Invalid artifact reference\\n")
+        _respond(handler, 400, b"Invalid artifact reference\n")
         return
     if catalog_path is None or published_root is None:
-        _respond(handler, 503, b"Public artifact storage is not configured\\n")
+        _respond(handler, 503, b"Public artifact storage is not configured\n")
         return
     try:
         item = publication(catalog_path, reset, key)
     except FileNotFoundError:
-        _respond(handler, 404, b"Artifact is not published\\n")
+        _respond(handler, 404, b"Artifact is not published\n")
         return
-    except (OSError, ValueError, TypeError, UnicodeError):
-        _respond(handler, 503, b"Publication catalog unavailable\\n")
+    except (OSError, ValueError, TypeError, UnicodeError, RuntimeError):
+        _respond(handler, 503, b"Publication catalog unavailable\n")
         return
     # The trusted publication root contains only publicly released objects.
     # Never resolve storage through an upstream URL or private ingestion catalog.
@@ -132,17 +134,18 @@ def serve_artifact(handler, query, catalog_path, published_root):
     except ValueError as exc:
         if str(exc) in ("Invalid byte range", "Empty byte range",
                         "Unsatisfiable byte range"):
-            _respond(handler, 416, b"Invalid artifact byte range\\n",
+            _respond(handler, 416, b"Invalid artifact byte range\n",
                      headers={"Content-Range": "bytes */" + str(item["size_bytes"])})
             return
-        _respond(handler, 503, b"Public artifact unavailable\\n")
+        _respond(handler, 503, b"Public artifact unavailable\n")
         return
     except (OSError, TypeError):
-        _respond(handler, 503, b"Public artifact unavailable\\n")
+        _respond(handler, 503, b"Public artifact unavailable\n")
         return
 
     # Hash before transmitting anything. Snapshot the exact verified stream
     # so later filesystem mutations cannot alter the sent bytes.
+    headers_sent = False
     try:
         with closing(tempfile.SpooledTemporaryFile(max_size=8 * CHUNK)) as staged:
             digest = hashlib.sha256()
@@ -175,6 +178,7 @@ def serve_artifact(handler, query, catalog_path, published_root):
                 handler.send_header("Content-Range",
                                     f"bytes {start}-{end}/{length}")
             handler.end_headers()
+            headers_sent = True
             if handler.command != "HEAD":
                 staged.seek(start)
                 remaining = size
@@ -185,9 +189,8 @@ def serve_artifact(handler, query, catalog_path, published_root):
                     handler.wfile.write(block)
                     remaining -= len(block)
     except (OSError, ValueError, TypeError):
-        # Once headers are sent, the connection must fail rather than emit
-        # a second HTTP response with misleading success metadata.
-        if getattr(handler, "_headers_buffer", None) and not handler.wfile.closed:
-            # This branch is only reached before a successful send_header end.
-            pass
-        raise
+        # Never report an unverified object as a successful transfer.
+        if headers_sent:
+            handler.close_connection = True
+        else:
+            _respond(handler, 503, b"Public artifact unavailable\n")
