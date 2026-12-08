@@ -22,7 +22,7 @@ EVENT_COLUMNS = (
 
 
 def number(value, minimum=0, maximum=MAX_POSITION):
-    if not re.fullmatch(r"(0|[1-9][0-9]{0,18})", value):
+    if not isinstance(value, str) or not re.fullmatch(r"(0|[1-9][0-9]{0,18})", value):
         raise ValueError("invalid unsigned position")
     result = int(value)
     if not minimum <= result <= maximum:
