@@ -4,9 +4,10 @@
 import argparse
 import base64
 import binascii
-from contextlib import closing
+from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -14,6 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
+from database_pool import open_database_pool
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -148,7 +151,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def handler(database, resets_database=None, imported_snapshot=None, account_pool=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -180,6 +183,8 @@ def handler(database, resets_database=None, imported_snapshot=None):
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
+                elif url.path.startswith(ACCOUNT_ROUTE + "/"):
+                    status, result = account_endpoint(account_pool, url.path, url.query)
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -208,8 +213,13 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
-        server.serve_forever()
+    with ExitStack() as stack:
+        dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
+        account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
+        with ThreadingHTTPServer((args.host, args.port),
+                                 handler(args.database, args.resets_database,
+                                         args.imported_coverage, account_pool)) as server:
+            server.serve_forever()
 
 
 if __name__ == "__main__":
