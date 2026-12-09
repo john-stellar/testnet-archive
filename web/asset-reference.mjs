@@ -10,6 +10,8 @@ function address(value, prefix) {
 export function assetDetailHref({reset,type,code = "",issuer = "",id = ""}) {
   try { routeReset(reset); }
   catch { throw new Error("Enter a valid Testnet reset date."); }
+  // Distinct canonical asset identities stay stable across independent resets.
+  // Preserve the case of issued codes and never infer a pool's reserve assets.
   const params = new URLSearchParams({reset,type});
   if (type === "native" && code === "" && issuer === "" && id === "") {
     // Native XLM has no issuer or identifier.
