@@ -83,9 +83,10 @@ def handler(dsn):
                     payload = statistics(connection, url.path)
             except Exception as error:
                 # Never expose credentials, filesystem paths, or SQL error details.
-                import psycopg
-                if not isinstance(error, (ValueError, psycopg.Error, OSError)):
-                    raise
+                if not isinstance(error, (ValueError, OSError)):
+                    import psycopg
+                    if not isinstance(error, psycopg.Error):
+                        raise
                 self.respond(503, {"error": "Archive statistics unavailable"})
                 return
             self.respond(200, payload)
