@@ -10,6 +10,7 @@ from pathlib import Path
 import hashlib
 import json
 import sqlite3
+from public_api_errors import api_error
 
 from public_query import decode_token, encode_token, page_limit, parameters, sort_order
 
@@ -136,7 +137,7 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     """
     route, reset, detail = route_parameters(path, query)
     if route is None:
-        return 404, {"error": "Unknown endpoint"}
+        return api_error("not_found")
     values = parameters(query, {"reset", "limit", "sort", "cursor"})
     # Preserve the existing complete-list default when no new controls are used.
     limit = page_limit(values) if any(k in values for k in ("limit", "sort", "cursor")) else None
@@ -153,13 +154,13 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
         if reset is not None and cursor[3] != reset:
             raise ValueError("invalid reset cursor position")
     if resets_database is None:
-        return 503, {"error": "Reset discovery catalog is not configured"}
+        return api_error("reset_catalog_unconfigured")
     resets = _read_catalog(resets_database, reset)
     scan_id, observed_at, objects = _read_source(source_database, reset)
     if scan_id is None:
-        return 503, {"error": "No completed source inventory"}
+        return api_error("no_completed_inventory")
     if reset is not None and not resets:
-        return 404, {"error": "Unknown reset"}
+        return api_error("unknown_reset")
     response = {
         "schema": SCHEMA, "source": SOURCE,
         "source_scan_id": scan_id, "source_observed_at": observed_at,
@@ -180,7 +181,7 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
             [scan_id, observed_at, items], sort_keys=True, separators=(",", ":")
         ).encode("utf-8")).hexdigest()
         if cursor is not None and cursor[2] != snapshot:
-            return 409, {"error": "Archive collection changed; restart pagination"}
+            return api_error("collection_changed")
         items.sort(key=lambda item: item["reset_date"], reverse=sort == "desc")
         if cursor is not None:
             last = cursor[3]

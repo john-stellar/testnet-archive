@@ -220,7 +220,10 @@ class ResetCoverageAPITest(unittest.TestCase):
                 self.assertEqual(self.request(route)[0], 400)
         self.assertEqual(self.request("/api/v1/coverage/not-a-date")[0], 400)
         self.assertEqual(self.request("/api/v1/resets?reset=2026-01-01")[0], 404)
-        self.assertEqual(self.request("/api/v1/coverage/2026-01-01")[0], 404)
+        status, result, _ = self.request("/api/v1/coverage/2026-01-01")
+        self.assertEqual(status, 404)
+        self.assertEqual(result, {"error": {"code": "not_found", "message": "Unknown reset",
+                                            "detail_code": "unknown_reset", "status": 404}})
         self.assertEqual(self.request("/api/v1/coverage-extra")[0], 404)
         status, result, headers = self.request("/api/v1/coverage", "HEAD")
         self.assertEqual((status, result), (200, None))
