@@ -121,7 +121,9 @@ test("operation pagination retains all repeated operations and source observatio
 });
 
 test("legacy absence stays unknown and corrupt index fields fail closed", () => {
-  const legacy = validateIndex({...raw[0], source_uri:"legacy", ledgers:[{sequence:2, transaction_hashes:[first]}]});
+  const legacyIndex = {...raw[0], source_uri:"legacy", ledgers:[{sequence:2, transaction_hashes:[first]}]};
+  delete legacyIndex.record_verification;
+  const legacy = validateIndex(legacyIndex);
   const {nav, details} = navigatorFor([legacy]);
   nav.recordButton(old, 2).click();
   assert.equal(details()[0]["Live Soroban state (bytes)"], unknown);
