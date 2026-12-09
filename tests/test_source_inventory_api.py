@@ -104,6 +104,12 @@ class InventoryAPITest(unittest.TestCase):
             status, first, _ = self.request("?limit=1")
             self.assertEqual(status, 200)
             self.assertEqual(first["objects"][0]["reset_date"], OLDER)
+            self.assertEqual(
+                first["objects"][0]["record_id"],
+                "downloads.html?" + urlencode({"reset": OLDER, "key": key}),
+            )
+            self.assertNotIn("scan_id", first["objects"][0]["record_id"])
+            self.assertNotIn("amazonaws", first["objects"][0]["record_id"])
             self.assertFalse(first["objects"][0]["listed_in_latest_scan"])
             self.assertEqual(first["objects"][0]["size_bytes"], 10)
             self.assertEqual(first["objects"][0]["first_seen_at"], first["objects"][0]["last_seen_at"])

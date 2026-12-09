@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
@@ -145,6 +145,12 @@ def inventory(database, query):
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
                  for row in rows[:limit]]
+        for item in items:
+            # The API and website expose the same reset-qualified public identity,
+            # independent of object-provider URLs and mutable scan identifiers.
+            item["record_id"] = "downloads.html?" + urlencode([
+                ("reset", item["reset_date"]), ("key", item["relative_key"])
+            ])
         return 200, {
             "source": SOURCE, "scope": SCOPE, "scan_id": scan["id"],
             "observed_at": scan["observed_at"], "objects": items,

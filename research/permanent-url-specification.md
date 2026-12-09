@@ -138,6 +138,34 @@ or assert a passing cryptographic or consensus check. Verification links with no
 digest are method-scoped lookups rather than unique report identifiers. The
 underlying artifact and verification report must be inspected independently.
 
+## Public API record identifiers
+
+Public JSON record identifiers use the same canonical, origin-independent
+relative references as the website. The shared browser module
+`web/public-api-identifiers.mjs` provides `publicRecordId(kind, reference)`
+and `parsePublicRecordId(kind, id)`. For example, ledger ID
+`ledger.html#reset=2025-06-18&ledger=2` identifies exactly the same
+reset-scoped ledger as that website link. Supported kinds are `ledger`,
+`transaction`, `operation`, `account`, `contract`, `asset`, and
+`source-object`. The source-object kind uses the stable
+`downloads.html?reset=...&key=...` reference. Its
+`record_id` is now included in the existing read-only source inventory API's
+object entries; no new hosted record-resolution endpoint is implied.
+
+Use the complete canonical reference as the machine-readable ID, not a
+database primary key, unqualified hash, scan ID, pagination cursor, or signed
+storage URL. The transaction ID remains a reset-and-ledger-qualified hash
+lookup, which may match multiple occurrences; it is not a unique transaction
+application ID. An operation ID includes the zero-based transaction and
+operation positions. Account and contract IDs describe reset-scoped history,
+not immutable state at a particular ledger. The asset type, including native
+versus issued assets, is part of its identity.
+
+API clients must preserve the exact identifier string and record kind.
+Invalid or noncanonical encodings, unknown kinds, and ambiguous repeated
+fields are rejected. Adding an API representation does not establish that
+its record has been imported, verified, or retained.
+
 ## Compatibility and retention
 
 Keep existing paths, parameter names, identifier semantics, and fragment
