@@ -19,6 +19,8 @@ the corresponding reference without changing its identity.
 | Account history | `account.html#reset={reset}&account={account}` |
 | Contract history | `contract.html#reset={reset}&contract={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Source provenance | `provenance.html#reset={reset}&key={encoded-key}&digest={sha256}` |
+| Verification evidence | `verification.html#reset={reset}&ledger={ledger}&type={type}[&digest={sha256}]` |
 
 The detail routes use fragments, not query parameters: fragments remain
 client-side, and are not sent in HTTP requests. Downloads use the query
@@ -41,6 +43,8 @@ record identifier.
   Preserve a muxed account's complete identifier, not just the underlying G
   address.
 - `contract`: canonical uppercase, checksum-valid C StrKey.
+- `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation.
+- `type`: one of `artifact`, `manifest`, `checkpoint`, `ledger-sequences`, or `header-hash`; it identifies the kind of claim, not the verification outcome.
 - `encoded-key`: the percent-encoded exact reset-relative Galexie object
   key, including partition (if any), original case, and compression suffix.
   Apply the existing batch bounds and reverse-sequence validation.
@@ -62,6 +66,8 @@ These are syntactically valid illustrations, not claims of archived records.
 - `account.html#reset=2025-06-18&account=MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG`
 - `contract.html#reset=2025-06-18&contract=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
 - `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
+- `provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst&digest=abababababababababababababababababababababababababababababababab`
+- `verification.html#reset=2025-06-18&ledger=2&type=checkpoint&digest=abababababababababababababababababababababababababababababababab`
 
 Changing only the reset date changes the historical scope, even when the
 ledger sequence, transaction hash, address, or relative object key is equal.
@@ -80,7 +86,7 @@ tests before publishing them.
 | Contract event | Transaction occurrence identity, original event index (not filtered display position) |
 | Diagnostic event | Transaction occurrence identity, original diagnostic index, distinct from contract events |
 | Asset | Reset date, asset kind, exact asset code and issuer for issued assets; distinct native asset identity |
-| Verification evidence | Reset-qualified record or source identity, evidence type and immutable digest where applicable |
+
 
 The current transaction hash URL is a lookup, not an application-index
 identifier. If multiple observations or occurrences match, retain the
@@ -88,6 +94,12 @@ ambiguity instead of claiming a unique occurrence. An eventual occurrence URL
 must not change the meaning of the existing lookup. Similarly, account and
 contract URLs identify reset-scoped history, not state at a particular ledger;
 a future state-at-ledger URL must include its ledger boundary.
+
+The provenance and verification reference pages are now implemented as offline
+identity resolvers. They do not retrieve hosted evidence, verify a stored digest,
+or assert a passing cryptographic or consensus check. Verification links with no
+digest are method-scoped lookups rather than unique report identifiers. The
+underlying artifact and verification report must be inspected independently.
 
 ## Compatibility and retention
 
