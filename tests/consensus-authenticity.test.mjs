@@ -27,5 +27,6 @@ test("ledger detail links to the assessment without relaxing offline restriction
   const html = read("ledger");
   assert.match(html, /href="coverage\.html#consensus-authenticity"/);
   assert.match(html, /connect-src 'none'/);
-  assert.match(html, /the browser does not verify their correspondence, independent pins, or consensus authenticity/);
+  assert.match(html, /the browser does not verify their correspondence or consensus authenticity/);
+  assert.match(html, /Original artifact bytes can be checked separately against a supplied independent pin/);
 });
