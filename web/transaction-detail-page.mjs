@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
@@ -19,6 +20,7 @@ const detail = document.getElementById("transaction-detail");
 const actions = document.getElementById("transaction-actions");
 const observations = document.getElementById("transaction-observations");
 const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -29,6 +31,7 @@ function element(tag, value) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   permanent.replaceChildren();
   actions.replaceChildren();
@@ -37,6 +40,7 @@ function render() {
   let reference;
   try {
     reference = parseTransactionDetail(location.hash);
+    citation.show("transaction", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -76,6 +80,7 @@ function render() {
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
+    appendObservationCitation(section, "transaction", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;

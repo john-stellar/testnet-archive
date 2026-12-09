@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
@@ -21,6 +22,7 @@ const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
 const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -37,6 +39,7 @@ function link(reset, sequence, label) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   permanent.replaceChildren();
   adjacent.replaceChildren();
@@ -45,6 +48,7 @@ function render() {
   let reference;
   try {
     reference = parseLedgerDetail(location.hash);
+    citation.show("ledger", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -110,6 +114,7 @@ function render() {
       }
       section.append(list);
     }
+    appendObservationCitation(section, "ledger", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;

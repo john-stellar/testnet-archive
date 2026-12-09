@@ -190,3 +190,15 @@ redirected. They remain subject to the existing invalid-reference handling.
 No normalization redirects to a different reset, to the current network, or to
 the explorer home page. The browser replaces its current history entry without
 reloading a selected local index.
+
+## Research citations
+
+The detail pages and source batch page offer selectable plain-text citations
+with the published reset-qualified URL and UTC access date. Ledger,
+transaction, and operation index observations also offer separate citations
+with the recorded artifact digest and validated original source object when
+available. A digest copied from an index is not independent verification.
+The reference-only citations do not assert that a record exists or is hosted.
+For account and contract history, retain the particular observation evidence
+separately when citing a specific finding. Citation text deliberately excludes
+local paths, arbitrary index source URIs, temporary URLs, and browser origins.
