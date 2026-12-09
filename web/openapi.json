@@ -1301,7 +1301,8 @@
           "compression",
           "first_seen_at",
           "last_seen_at",
-          "listed_in_latest_scan"
+          "listed_in_latest_scan",
+          "record_id"
         ],
         "properties": {
           "reset_date": {
@@ -1342,6 +1343,10 @@
           },
           "listed_in_latest_scan": {
             "type": "boolean"
+          },
+          "record_id": {
+            "type": "string",
+            "description": "Canonical reset-qualified relative source batch reference, matching the website download permalink."
           }
         }
       },
