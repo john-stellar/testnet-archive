@@ -76,6 +76,32 @@ data: distinguish unavailable coverage from a searched scope with no match.
 Preserve conflicting source observations and their provenance; never choose
 one solely because it was imported more recently.
 
+## Lookup and import-status semantics
+
+A published import-coverage snapshot reports which reset-qualified ledger
+ranges have been imported. It is not an inventory of every transaction or an
+assertion that a particular index file is loaded. Permanent record links must
+not turn a missing local observation into a global 404 claim.
+
+- **Not yet imported in published coverage:** the coverage snapshot loaded
+  successfully, but the reset-qualified ledger is outside its imported ranges.
+  The snapshot can become stale; this describes the published snapshot only.
+- **Imported but unresolved:** the ledger is covered, but matching indexed
+  data has not been examined. Prompt readers to load the relevant indexes.
+- **Absent within selected imported coverage:** a matching indexed ledger has
+  been examined, and its transaction hash list does not include the requested
+  transaction. This is limited to selected observations, not all archive
+  copies or conflicting sources.
+- **Unknown:** the coverage snapshot is missing or invalid, and no matching
+  indexed ledger was examined. Do not infer non-import or absence.
+- **Found:** a matching local index observation exists regardless of whether
+  a potentially stale coverage snapshot includes it.
+
+A ledger missing from loaded indexes is never conclusively absent merely
+because its sequence is in an imported range; the corresponding index may
+not have been selected. All statuses retain the URL's reset and ledger
+identity, and do not redirect missing records to another reset.
+
 ## Examples
 
 These are syntactically valid illustrations, not claims of archived records.

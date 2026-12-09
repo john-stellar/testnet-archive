@@ -430,7 +430,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
     assert.equal(await page.locator("#ledger-adjacent").locator("span").count(), 0);
     await load.click();
-    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent === "Published import coverage is unavailable. This ledger cannot be classified as not yet imported or absent from the archive. No ledger evidence was found in the selected indexes.");
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
     await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1"; });
     await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("Invalid"));
@@ -547,7 +547,7 @@ test("transaction detail pages retain reset and ledger identity without uploadin
     await input.setInputFiles(files[3]);
     assert.equal(await detail.isVisible(), false);
     await load.click();
-    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("not found"));
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent === "Published import coverage is unavailable. This transaction cannot be classified as not yet imported or absent from the archive.");
     assert.equal(await detail.isVisible(), false);
     await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1&hash=" + "ab".repeat(32); });
     await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("Invalid"));

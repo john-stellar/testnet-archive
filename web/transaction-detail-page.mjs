@@ -1,3 +1,5 @@
+import {showCoverage} from "./hosted-coverage.mjs";
+import {lookupAvailability, lookupAvailabilityMessage, indexedLedgerPresent} from "./record-availability.mjs";
 import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
@@ -23,6 +25,7 @@ const permanent = document.getElementById("permanent-record-link");
 const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
+let importedCoverage = {state: "loading"};
 
 function element(tag, value) {
   const node = document.createElement(tag);
@@ -58,7 +61,10 @@ function render() {
   }
   const record = relatedRecord(indexes, reset, sequence, hash);
   if (!record.observations.length) {
-    status.textContent = "Transaction not found in the selected indexes for this reset and ledger. Other archived batches may contain it.";
+    const state = lookupAvailability(importedCoverage, reset, sequence, {
+      assessed: indexedLedgerPresent(indexes, reset, sequence)
+    });
+    status.textContent = lookupAvailabilityMessage(state, "Transaction");
     return;
   }
   const ledger = element("a", "Containing ledger " + sequence);
@@ -137,3 +143,7 @@ form.addEventListener("submit", async event => {
   }
 });
 render();
+void showCoverage(result => {
+  importedCoverage = result;
+  if (!loading) render();
+});
