@@ -144,3 +144,21 @@ The reference builders and parsers in `web/` implement the existing forms.
 The URL specification regression test runs with the existing Archive
 integrity web suite. See also [reset-scoped identifiers](reset-scoped-identifiers.md)
 and [transaction schema](transaction-schema.md).
+
+## Canonical URL redirects
+
+The browser normalizes an equivalent, unambiguous published detail URL to the
+specified fragment order and identifier spelling using `history.replaceState`.
+For example, `ledger.html#ledger=002&reset=2025-06-18` becomes
+`ledger.html#reset=2025-06-18&ledger=2`, and uppercase transaction hashes
+become lowercase. The reset, full account/contract identifier, and transaction
+hash are never dropped. Download query parameters are reordered and encoded
+once, preserving the exact source key. Canonical references are unchanged.
+
+This is client-side canonicalization, not a cross-origin HTTP redirect: HTTP
+servers never receive fragments. Duplicate or unknown parameters, invalid
+identifiers, malformed encoding, and mixed query/fragment identities are not
+redirected. They remain subject to the existing invalid-reference handling.
+No normalization redirects to a different reset, to the current network, or to
+the explorer home page. The browser replaces its current history entry without
+reloading a selected local index.
