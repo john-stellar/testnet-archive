@@ -7,6 +7,7 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -14,6 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 API_ROOT = "/api/v1"
@@ -153,6 +156,7 @@ def inventory(database, query):
 def discovery():
     return {"version": API_VERSION, "endpoints": {
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
+        "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
     }}
 
 
@@ -162,7 +166,7 @@ def error_response(status, message):
     return status, {"error": {"code": codes[status], "message": message}}
 
 
-def handler(database, resets_database=None, imported_snapshot=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -185,27 +189,31 @@ def handler(database, resets_database=None, imported_snapshot=None):
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
-                    status, result = error_response(404, "Unknown endpoint")
+                    status, result = 404, {"error": "Unknown endpoint"}
                 elif url.path in (API_ROOT, API_ROOT + "/"):
-                    status, result = (error_response(400, "Unexpected query")
-                                      if url.query else (200, discovery()))
+                    status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
                 elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
-                    if status != 200:
-                        status, result = error_response(status, result["error"])
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
-                    if status != 200:
-                        status, result = error_response(status, result["error"])
                 else:
-                    status, result = error_response(404, "Unknown endpoint")
+                    status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
-                status, result = error_response(400, "Invalid public API query")
+                status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
-                status, result = error_response(503, "Public catalog unavailable")
+                status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
+            if status != 200:
+                status, result = error_response(status, result["error"])
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -228,7 +236,11 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                os.environ.get("ARCHIVE_EVIDENCE_DSN"))
+    ) as server:
         server.serve_forever()
 
 

@@ -10,6 +10,8 @@ major version. Unknown versions return 404 without an implicit fallback.
 | GET, HEAD | `/api/v1/source-inventory` | Paginated source observations |
 | GET, HEAD | `/api/v1/resets` | Reset discovery records |
 | GET, HEAD | `/api/v1/coverage` | Source-observed and imported ledger ranges |
+| GET, HEAD | `/api/v1/provenance` | Public source provenance evidence |
+| GET, HEAD | `/api/v1/verifications` | Public verification evidence |
 
 See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
 

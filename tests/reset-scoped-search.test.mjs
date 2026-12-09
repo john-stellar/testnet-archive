@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {indexesForReset, searchIndexes, validateIndex} from "../web/search.mjs";
+import {indexesForReset, searchIndexes, matchingResets, validateIndex} from "../web/search.mjs";
 
 const old = "2025-06-18", next = "2025-08-14", unknown = "2025-12-18";
 const hash = "ab".repeat(32);
@@ -43,4 +43,30 @@ test("the transaction and general search forms expose a labeled optional reset f
     assert.match(html, /<label for="search-reset">Reset date \(optional\)<\/label>/);
     assert.match(html, /<input id="search-reset" type="date"/);
   }
+});
+
+test("unqualified identifiers list every matching reset without hiding repeated observations", () => {
+  const shared = batch(old, 2, [hash], [account]);
+  const selected = [indexes[2], indexes[3], shared, indexes[1], shared];
+  const matches = searchIndexes(selected, hash);
+  assert.deepEqual(identities(matches), [[old, 2], [old, 2], [next, 2], [next, 7]]);
+  assert.deepEqual(matchingResets(matches), [
+    {reset: old, observations: 2, ledgerCount: 1},
+    {reset: next, observations: 2, ledgerCount: 2}
+  ]);
+  assert.deepEqual(matchingResets(searchIndexes(selected, hash, old)),
+    [{reset: old, observations: 2, ledgerCount: 1}]);
+  assert.deepEqual(matchingResets(searchIndexes(selected, hash, unknown)), []);
+  assert.deepEqual(matchingResets(searchIndexes(selected, account)).map(group => group.reset),
+    [old, next]);
+});
+
+test("unqualified search page presents matching resets without claiming complete archive coverage", () => {
+  const html = readFileSync(new URL("../web/search.html", import.meta.url), "utf8");
+  assert.match(html, /id="matching-resets" aria-labelledby="matching-resets-heading" hidden/);
+  assert.match(html, /id="matching-reset-rows"/);
+  assert.match(html, /Matching resets in selected local indexes/);
+  const script = readFileSync(new URL("../web/search-page.mjs", import.meta.url), "utf8");
+  assert.match(script, /renderMatches\(matches, !scope && !filtered\)/);
+  assert.match(script, /resetSummary.hidden = !groups.length/);
 });
