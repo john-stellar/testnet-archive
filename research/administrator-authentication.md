@@ -22,7 +22,10 @@ Place the service behind a trusted HTTPS reverse proxy, isolated from direct ext
 
 Send `GET /admin/whoami` over HTTPS with `Authorization: Bearer <token>` using a client that obtains the token securely. A valid request from an explicitly allowed principal returns HTTP 200 and JSON `{"authenticated":true,"principal":"administrator"}`. Missing, malformed, or incorrect credentials return 401 with a Bearer challenge. Authenticated but unlisted principals and insecure requests return 403, and credentials in query strings are never accepted. Only the built-in UTC range preview and ledger range resolver accept their respective noncredential query parameters. All responses are non-cacheable. The server compares a fixed-length digest using a constant-time comparison and never returns the credential.
 
-Every request through `create_app()` passes through `protect_admin` and then `require_administrator` before routing. Future administrative handlers must remain inside both boundaries; they receive a verified `REMOTE_USER` and `AUTH_TYPE`, not the raw Authorization header. Do not use the unwrapped internal router as a deployment entry point. The public explorer does not receive a credential or gain administrative privileges.
+The factory rejects requests outside the exact `/admin` namespace before
+authentication or audit processing. Every request within that namespace passes
+through `protect_admin` and then `require_administrator` before routing.
+See [service isolation](public-service-isolation.md) for the deployment boundary. Future administrative handlers must remain inside both boundaries; they receive a verified `REMOTE_USER` and `AUTH_TYPE`, not the raw Authorization header. Do not use the unwrapped internal router as a deployment entry point. The public explorer does not receive a credential or gain administrative privileges.
 
 This is one operator-controlled administrator identity with explicit per-request bearer authentication, not multi-user account management, MFA, or a browser login/session system. There is no public registration. To revoke or rotate a token, replace the configured digest and restart every administrator worker; the previous token is then rejected. Production deployment, credential provisioning, browser session management, and finer-grained authorization are separate operational or implementation tasks.
 
