@@ -1,0 +1,1767 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Stellar Testnet Archive public API",
+    "version": "1.0.0",
+    "description": "Read-only v1 catalog API. The specification is published by the static explorer; the API service is separately deployed. No authentication is required by the API itself. Unknown or repeated query parameters are rejected. POST, PUT, PATCH, DELETE, and OPTIONS return 405 (Allow: GET, HEAD). Source observations are not evidence of imported data or consensus authenticity."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "Default local catalog service; replace with your operator's API base URL for a deployed service."
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/api/v1/source-inventory": {
+      "get": {
+        "operationId": "listSourceInventory",
+        "summary": "List observed source objects",
+        "description": "Ordered by reset date and exact object key; use next_cursor until null. A new completed scan invalidates earlier pagination. Missing objects retain their last observation.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Status"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/ScanId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inventory scan changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "listSourceInventoryHead",
+        "summary": "Headers for: List observed source objects",
+        "description": "Ordered by reset date and exact object key; use next_cursor until null. A new completed scan invalidates earlier pagination. Missing objects retain their last observation. Returns the same status and headers as GET, without a response body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Status"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/ScanId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inventory scan changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resets": {
+      "get": {
+        "operationId": "listResets",
+        "summary": "List discovered resets",
+        "description": "Chronological discovery records, including empty and no-longer-visible prefixes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "listResetsHead",
+        "summary": "Headers for: List discovered resets",
+        "description": "Chronological discovery records, including empty and no-longer-visible prefixes. Returns the same status and headers as GET, without a response body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resets/{reset}": {
+      "get": {
+        "operationId": "getReset",
+        "summary": "Get one discovered reset",
+        "description": "No query parameters are accepted.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "getResetHead",
+        "summary": "Headers for: Get one discovered reset",
+        "description": "No query parameters are accepted. Returns the same status and headers as GET, without a response body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/coverage": {
+      "get": {
+        "operationId": "listCoverage",
+        "summary": "List reset coverage",
+        "description": "Inclusive source-observed ranges and independent imported coverage. Unknown imported fields are null, not zero. The terminal source tail is unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "listCoverageHead",
+        "summary": "Headers for: List reset coverage",
+        "description": "Inclusive source-observed ranges and independent imported coverage. Unknown imported fields are null, not zero. The terminal source tail is unknown. Returns the same status and headers as GET, without a response body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/coverage/{reset}": {
+      "get": {
+        "operationId": "getCoverage",
+        "summary": "Get one reset's coverage",
+        "description": "No query parameters are accepted. Unknown imported fields are null; the terminal source tail is unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "getCoverageHead",
+        "summary": "Headers for: Get one reset's coverage",
+        "description": "No query parameters are accepted. Unknown imported fields are null; the terminal source tail is unknown. Returns the same status and headers as GET, without a response body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResetPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, unknown, repeated, or incompatible parameters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog missing, unusable, or no completed scan.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ResetFilter": {
+        "name": "reset",
+        "in": "query",
+        "required": false,
+        "description": "Filter by one canonical reset date.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "ResetPath": {
+        "name": "reset",
+        "in": "path",
+        "required": true,
+        "description": "Canonical reset date (YYYY-MM-DD).",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "Status": {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "description": "Latest complete scan visibility.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "all",
+            "listed",
+            "missing"
+          ],
+          "default": "all"
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Maximum objects in a page.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 100
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Opaque next_cursor; keep reset and status unchanged. Do not combine with offset.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,2048}$"
+        }
+      },
+      "Offset": {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "description": "Legacy offset; nonzero requires scan_id. Do not combine with cursor.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "ScanId": {
+        "name": "scan_id",
+        "in": "query",
+        "required": false,
+        "description": "Pin the completed scan; must match cursor when both are supplied.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail_code",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "not_found",
+                  "method_not_allowed",
+                  "conflict",
+                  "unavailable",
+                  "internal_error",
+                  "http_error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "detail_code": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 400
+              }
+            }
+          }
+        }
+      },
+      "SourceObject": {
+        "type": "object",
+        "required": [
+          "reset_date",
+          "object_key",
+          "relative_key",
+          "first_ledger",
+          "last_ledger",
+          "size_bytes",
+          "compression",
+          "first_seen_at",
+          "last_seen_at",
+          "listed_in_latest_scan",
+          "record_id"
+        ],
+        "properties": {
+          "reset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "object_key": {
+            "type": "string"
+          },
+          "relative_key": {
+            "type": "string"
+          },
+          "first_ledger": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 2
+          },
+          "last_ledger": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 2
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "compression": {
+            "type": "string"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "listed_in_latest_scan": {
+            "type": "boolean"
+          },
+          "record_id": {
+            "type": "string",
+            "description": "Canonical reset-qualified relative source batch reference, matching the website download permalink."
+          }
+        }
+      },
+      "InventoryPage": {
+        "type": "object",
+        "required": [
+          "source",
+          "scope",
+          "scan_id",
+          "observed_at",
+          "objects",
+          "next_offset",
+          "next_cursor"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scan_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceObject"
+            }
+          },
+          "next_offset": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "Reset": {
+        "type": "object",
+        "required": [
+          "reset_date",
+          "first_seen_at",
+          "last_seen_at",
+          "last_checked_at",
+          "upstream_visible",
+          "batch_count",
+          "size_bytes",
+          "first_available_ledger",
+          "last_available_ledger"
+        ],
+        "properties": {
+          "reset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "upstream_visible": {
+            "type": "boolean"
+          },
+          "batch_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "first_available_ledger": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 2,
+            "nullable": true
+          },
+          "last_available_ledger": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 2,
+            "nullable": true
+          }
+        }
+      },
+      "Coverage": {
+        "type": "object",
+        "required": [
+          "reset_date",
+          "listed_object_count",
+          "listed_compressed_bytes",
+          "source_ranges",
+          "source_ledger_count",
+          "source_missing_ranges",
+          "source_assessed_through",
+          "source_tail_unknown",
+          "imported_state",
+          "imported_ranges",
+          "imported_ledger_count",
+          "unimported_source_ranges"
+        ],
+        "properties": {
+          "reset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "listed_object_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "listed_compressed_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 2
+              },
+              "description": "Inclusive first and last ledger, in ascending order."
+            }
+          },
+          "source_ledger_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source_missing_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 2
+              },
+              "description": "Inclusive first and last ledger, in ascending order."
+            }
+          },
+          "source_assessed_through": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 2,
+            "nullable": true
+          },
+          "source_tail_unknown": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "imported_state": {
+            "type": "string",
+            "enum": [
+              "known",
+              "unknown"
+            ]
+          },
+          "imported_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 2
+              },
+              "description": "Inclusive first and last ledger, in ascending order."
+            },
+            "nullable": true
+          },
+          "imported_ledger_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true
+          },
+          "unimported_source_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 2
+              },
+              "description": "Inclusive first and last ledger, in ascending order."
+            },
+            "nullable": true
+          }
+        }
+      },
+      "ResetList": {
+        "type": "object",
+        "required": [
+          "schema",
+          "source",
+          "source_scan_id",
+          "source_observed_at",
+          "scope",
+          "resets"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "stellar-testnet-public-reset-coverage-v1"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_scan_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "source_observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "resets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reset"
+            }
+          }
+        }
+      },
+      "ResetDetail": {
+        "type": "object",
+        "required": [
+          "schema",
+          "source",
+          "source_scan_id",
+          "source_observed_at",
+          "scope",
+          "reset"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "stellar-testnet-public-reset-coverage-v1"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_scan_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "source_observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "reset": {
+            "$ref": "#/components/schemas/Reset"
+          }
+        }
+      },
+      "CoverageList": {
+        "type": "object",
+        "required": [
+          "schema",
+          "source",
+          "source_scan_id",
+          "source_observed_at",
+          "scope",
+          "resets"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "stellar-testnet-public-reset-coverage-v1"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_scan_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "source_observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "resets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Coverage"
+            }
+          }
+        }
+      },
+      "CoverageDetail": {
+        "type": "object",
+        "required": [
+          "schema",
+          "source",
+          "source_scan_id",
+          "source_observed_at",
+          "scope",
+          "reset"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "stellar-testnet-public-reset-coverage-v1"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_scan_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "source_observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "reset": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        }
+      }
+    }
+  }
+}

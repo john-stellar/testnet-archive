@@ -8,8 +8,8 @@ from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 import sqlite3
-from public_api_errors import api_error
 from urllib.parse import parse_qs
+from public_api_errors import api_error
 
 from import_selection_coverage import difference, merge_ranges, read_imported_coverage
 import testnet_backref as backref

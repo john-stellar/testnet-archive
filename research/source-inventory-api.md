@@ -55,25 +55,25 @@ tests for pagination, filtering, disappearance, read-only behavior, and errors.
 
 ## Standard error responses
 
-All public API routes use the same JSON error object: `error` is the legacy
-human-readable message, `code` is a stable machine-readable identifier, and
-`status` is the numeric HTTP status. Clients should branch on `code`, not the
-message. Successful response formats are unchanged. For example:
+Public JSON routes retain the v1 nested `error` object: `code` is the
+existing category, `message` is a safe explanatory message, and the additive
+`detail_code` and `status` fields identify the specific reason and HTTP
+status. Successful response formats are unchanged. For example:
 
 ```json
-{"error":"Inventory changed; restart pagination","code":"inventory_changed","status":409}
+{"error":{"code":"conflict","message":"Inventory changed; restart pagination","detail_code":"inventory_changed","status":409}}
 ```
 
-| HTTP status | Error code |
-| --- | --- |
-| 400 | `invalid_query` |
-| 404 | `not_found`, `unknown_reset` |
-| 405 | `method_not_allowed` |
-| 409 | `inventory_changed` |
-| 500 | `internal_error` |
-| 503 | `catalog_unavailable`, `no_completed_inventory`, `reset_catalog_unconfigured` |
+| HTTP status | Category | Example detail codes |
+| --- | --- | --- |
+| 400 | `invalid_request` | `invalid_query`, `unexpected_query` |
+| 404 | `not_found` | `not_found`, `unknown_reset` |
+| 405 | `method_not_allowed` | `method_not_allowed` |
+| 409 | `conflict` | `inventory_changed` |
+| 500 | `internal_error` | `internal_error` |
+| 503 | `unavailable` | `catalog_unavailable`, `no_completed_inventory`, `reset_catalog_unconfigured` |
 
-Other HTTP protocol errors use `http_error` with the applicable HTTP status
-and its standard phrase. Responses never expose exception text or request
-input. HEAD returns the same status and headers as GET without a body;
-405 responses include `Allow: GET, HEAD`. Errors are not cached.
+Other HTTP protocol errors use `http_error` with the applicable status and
+standard phrase. Responses never expose exception text or request input.
+HEAD returns the same status and headers as GET without a body; 405 responses
+include `Allow: GET, HEAD`. Errors are not cached.

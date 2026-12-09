@@ -5,6 +5,10 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import importlib.util
 import json
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 import sqlite3
 import sys
@@ -104,6 +108,34 @@ class ResetCoverageAPITest(unittest.TestCase):
             return (response.status, json.loads(raw) if raw else None,
                     dict(response.getheaders()))
 
+    def run_documented_example(self, language, command):
+        if not shutil.which(command[0]):
+            self.skipTest(f"{command[0]} is not installed")
+        document = (ROOT / "research" / "public-api-examples.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"^```" + language + r"\n(.*?)^```$", document, re.M | re.S)
+        self.assertEqual(len(blocks), 1)
+        environment = dict(os.environ, API_BASE_URL=f"http://127.0.0.1:{self.port}", RESET=RESET)
+        result = subprocess.run(
+            command, input=blocks[0], text=True, capture_output=True,
+            env=environment, timeout=30, check=True,
+        )
+        resets, coverage_result = map(json.loads, result.stdout.splitlines())
+        self.assertEqual([item["reset_date"] for item in resets["resets"]],
+                         [EMPTY, OLDER, RESET])
+        self.assertEqual(coverage_result["reset"]["reset_date"], RESET)
+        self.assertEqual(coverage_result["reset"]["source_ranges"], [[2, 6], [10, 12]])
+
+    def test_documented_python_example(self):
+        self.run_documented_example("python", [sys.executable, "-"])
+
+    def test_documented_javascript_example(self):
+        self.run_documented_example("javascript", ["node", "--input-type=module"])
+
+    def test_documented_curl_example(self):
+        if not shutil.which("curl"):
+            self.skipTest("curl is not installed")
+        self.run_documented_example("bash", ["bash", "-s"])
+
     def test_resets_include_empty_and_disappeared_prefixes(self):
         before = (self.source_db.read_bytes(), self.resets_db.read_bytes())
         with patch.object(api.archive, "inventory", side_effect=AssertionError("No upstream requests")):
@@ -190,7 +222,8 @@ class ResetCoverageAPITest(unittest.TestCase):
         self.assertEqual(self.request("/api/v1/resets?reset=2026-01-01")[0], 404)
         status, result, _ = self.request("/api/v1/coverage/2026-01-01")
         self.assertEqual(status, 404)
-        self.assertEqual(result, {"error": "Unknown reset", "code": "unknown_reset", "status": 404})
+        self.assertEqual(result, {"error": {"code": "not_found", "message": "Unknown reset",
+                                            "detail_code": "unknown_reset", "status": 404}})
         self.assertEqual(self.request("/api/v1/coverage-extra")[0], 404)
         status, result, headers = self.request("/api/v1/coverage", "HEAD")
         self.assertEqual((status, result), (200, None))
