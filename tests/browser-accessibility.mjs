@@ -42,6 +42,10 @@ try {
   await page.waitForFunction(() => !document.querySelector("#search fieldset").disabled);
   assert.equal(await submit.evaluate(el => document.activeElement === el), true, "focus returns to submit");
   const region = page.getByRole("region", {name:"Matching ledger records"});
+  const canonical = status.getByRole("link", {name:"Ledger 2 · Reset 2025-06-18"});
+  await page.keyboard.press("Tab");
+  assert.equal(await canonical.evaluate(el => document.activeElement === el), true, "canonical ledger link reachable by Tab");
+  assert.equal(await canonical.getAttribute("href"), "ledger.html#reset=2025-06-18&ledger=2");
   await page.keyboard.press("Tab");
   assert.equal(await region.evaluate(el => document.activeElement === el), true, "table reachable by Tab");
   await page.keyboard.press("ArrowRight");

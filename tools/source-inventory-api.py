@@ -7,6 +7,7 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -15,6 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -149,7 +152,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None, operations_enabled=False):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, operations_enabled=False):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -176,6 +179,8 @@ def handler(database, resets_database=None, imported_snapshot=None, operations_e
                     return
                 if url.path == ROUTE:
                     status, result = inventory(database, url.query)
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
                     status, result = read_endpoint(
@@ -192,6 +197,11 @@ def handler(database, resets_database=None, imported_snapshot=None, operations_e
                 status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
                 status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -216,8 +226,12 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database,
-                        args.imported_coverage, args.operations)) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                operations_enabled=args.operations)
+    ) as server:
         server.serve_forever()
 
 
