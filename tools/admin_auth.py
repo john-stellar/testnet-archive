@@ -227,6 +227,17 @@ def create_app(environ=None, *, import_application=None):
         return _admin_routes(request, start_response)
 
     authorized_routes = require_administrator(routes, settings.get(ACCOUNTS_ENV))
-    return protect_admin(authorized_routes, settings.get(DIGEST_ENV), audit=AuditLog(settings.get(AUDIT_ENV)),
-                         trusted_origin=settings.get(ORIGIN_ENV),
-                         allow_time_query=import_application is None)
+    protected = protect_admin(authorized_routes, settings.get(DIGEST_ENV),
+                              audit=AuditLog(settings.get(AUDIT_ENV)),
+                              trusted_origin=settings.get(ORIGIN_ENV),
+                              allow_time_query=import_application is None)
+
+    def administrator_only(request, start_response):
+        # A misrouted public request must not enter the privileged middleware,
+        # even if it carries a valid administrator credential.
+        path = request.get("PATH_INFO", "")
+        if path != "/admin" and not path.startswith("/admin/"):
+            return _json_response(start_response, "404 Not Found", {"error": "Not found"})
+        return protected(request, start_response)
+
+    return administrator_only
