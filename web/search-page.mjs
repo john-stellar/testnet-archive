@@ -6,6 +6,7 @@ import {ledgerPage} from "./ledger-listing.mjs";
 import {transactionPage} from "./transaction-listing.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
 import {accountDetailHref} from "./account-reference.mjs";
+import {resolveLedgerReference} from "./ledger-reference.mjs";
 
 function matchAddress(match) {
   if (!match.address) return "—";
@@ -181,6 +182,9 @@ async function loadResults(listing) {
     }
     const matches = filtered ? filtered.matches : searchIndexes(scopedIndexes, query.value);
     const scopeLabel = scope ? " for reset " + scope : "";
+    // An unscoped ledger sequence is discovery, never a chosen reset.
+    const ledgerReference = !listing && !transactionListing && parsed?.sequence
+      ? resolveLedgerReference(scopedIndexes, parsed.sequence, scope) : null;
     renderMatches(matches, !scope && !filtered);
     const matchedResets = !scope && !filtered ? matchingResets(matches).length : 0;
     status.textContent = matches.length
@@ -191,6 +195,17 @@ async function loadResults(listing) {
         : "No matches in the loaded indexes" + scopeLabel + ". Other archived batches may contain this identifier.";
     if (filtered && filtered.total > matches.length) {
       status.textContent += " Showing the first " + matches.length + " of " + filtered.total + " matching observations; narrow filters or browse pages.";
+    }
+    if (ledgerReference?.status === "ambiguous") {
+      status.textContent += " Ledger " + parsed.sequence + " exists in multiple resets (" +
+        ledgerReference.candidates.join(", ") +
+        "). Select a reset before sharing a ledger reference; no reset was selected automatically.";
+    } else if (ledgerReference?.status === "resolved") {
+      status.textContent += " Canonical ledger link: ";
+      const canonical = document.createElement("a");
+      canonical.href = ledgerReference.href;
+      canonical.textContent = "Ledger " + parsed.sequence + " · Reset " + ledgerReference.reset;
+      status.append(canonical);
     }
     noteMissing(filtered?.missing);
     if (parsed?.address && scopedIndexes.some(index => index.ledgers.some(ledger =>

@@ -1,7 +1,10 @@
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {contractDetailHref, parseContractDetail, contractRecord} from "./contract-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const el = id => document.getElementById(id);
 const form = el("contract-detail-form"), input = el("contract-indexes");
@@ -87,6 +90,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   el("main-content").scrollIntoView();
 });
 window.addEventListener("hashchange",() => {
+  redirectCanonicalArchiveUrl();
   renderReference();
   title.tabIndex = -1;
   title.focus();

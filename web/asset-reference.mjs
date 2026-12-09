@@ -1,18 +1,15 @@
-import {validDate} from "./manifest.mjs";
-import {parseQuery} from "./search.mjs";
+import {routeReset, routeAddress} from "./route-parameters.mjs";
 
 function address(value, prefix) {
-  try {
-    return typeof value === "string" && value.startsWith(prefix) && parseQuery(value).address === value;
-  } catch {
-    return false;
-  }
+  try { return routeAddress(value, prefix) === value; }
+  catch { return false; }
 }
 
 // Historical identity is reset-qualified, even for native XLM. The credit
 // code is case-sensitive; never identify issued XLM with the native asset.
 export function assetDetailHref({reset,type,code = "",issuer = "",id = ""}) {
-  if (!validDate(reset)) throw new Error("Enter a valid Testnet reset date.");
+  try { routeReset(reset); }
+  catch { throw new Error("Enter a valid Testnet reset date."); }
   // Distinct canonical asset identities stay stable across independent resets.
   // Preserve the case of issued codes and never infer a pool's reserve assets.
   const params = new URLSearchParams({reset,type});
