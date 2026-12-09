@@ -17,6 +17,8 @@ import testnet_archive as archive
 import public_search as search
 from database_pool import open_database_pool
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -151,7 +153,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None, search_pool=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, search_pool=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -178,6 +180,8 @@ def handler(database, resets_database=None, imported_snapshot=None, search_pool=
                     return
                 if url.path == ROUTE:
                     status, result = inventory(database, url.query)
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
                     status, result = read_endpoint(
@@ -203,6 +207,11 @@ def handler(database, resets_database=None, imported_snapshot=None, search_pool=
                 status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
                 status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -232,7 +241,8 @@ def main():
     with pool_context as search_pool:
         with ThreadingHTTPServer(
             (args.host, args.port),
-            handler(args.database, args.resets_database, args.imported_coverage, search_pool),
+            handler(args.database, args.resets_database, args.imported_coverage,
+                    evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"), search_pool=search_pool),
         ) as server:
             server.serve_forever()
 
