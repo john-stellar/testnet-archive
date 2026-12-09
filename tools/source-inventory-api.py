@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
+from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
 from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
                                  read_endpoint as read_evidence)
 
@@ -164,7 +165,7 @@ def discovery():
     return {"version": API_VERSION, "endpoints": {
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
-        "contracts": CONTRACT_ROUTE,
+        "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
     }}
 
 
@@ -174,7 +175,7 @@ def error_response(status, message):
     return status, {"error": {"code": codes[status], "message": message}}
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -217,6 +218,11 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     except Exception:
                         # Never turn database failures into successful empty history.
                         status, result = 503, {"error": "Imported contract activity unavailable"}
+                elif (url.path == OPERATIONS_ROUTE
+                      or url.path.startswith(OPERATIONS_ROUTE + "/")):
+                    status, result = (read_operation_endpoint(url.path, url.query)
+                                      if operations_enabled else
+                                      (503, {"error": "Public operation database is not configured"}))
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -249,6 +255,8 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
+    parser.add_argument("--operations", action="store_true",
+                        help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
@@ -256,7 +264,8 @@ def main():
         (args.host, args.port),
         handler(args.database, args.resets_database, args.imported_coverage,
                 evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
-                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"))
+                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
+                operations_enabled=args.operations)
     ) as server:
         server.serve_forever()
 
