@@ -1,3 +1,4 @@
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -6,6 +7,8 @@ import {accountConfigurationRecord, configurationChangeSummary} from "./account-
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {createAccountMarketView} from "./account-market-activity.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const el = id => document.getElementById(id);
 const form = el("account-detail-form"), input = el("account-indexes");
@@ -198,6 +201,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   el("main-content").scrollIntoView();
 });
 window.addEventListener("hashchange",() => {
+  redirectCanonicalArchiveUrl();
   renderReference();
   title.tabIndex = -1;
   title.focus();
