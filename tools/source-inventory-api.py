@@ -7,18 +7,26 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
 from database_pool import connect_utc
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_contract_events import ROUTE as EVENTS_ROUTE, read_endpoint as read_events
+from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
+from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
-ROUTE = "/api/v1/source-inventory"
+API_ROOT = "/api/v1"
+ROUTE = API_ROOT + "/source-inventory"
+API_VERSION = "v1"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
@@ -141,6 +149,12 @@ def inventory(database, query):
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
                  for row in rows[:limit]]
+        for item in items:
+            # The API and website expose the same reset-qualified public identity,
+            # independent of object-provider URLs and mutable scan identifiers.
+            item["record_id"] = "downloads.html?" + urlencode([
+                ("reset", item["reset_date"]), ("key", item["relative_key"])
+            ])
         return 200, {
             "source": SOURCE, "scope": SCOPE, "scan_id": scan["id"],
             "observed_at": scan["observed_at"], "objects": items,
@@ -148,6 +162,21 @@ def inventory(database, query):
             "next_cursor": encode_cursor(scan["id"], reset, status, items[-1])
             if len(rows) > limit else None,
         }
+
+
+def discovery():
+    return {"version": API_VERSION, "endpoints": {
+        "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
+        "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
+        "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
+        "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
+    }}
+
+
+def error_response(status, message):
+    codes = {400: "invalid_request", 404: "not_found",
+             405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
+    return status, {"error": {"code": codes[status], "message": message}}
 
 
 def transaction_response(dsn, path, query):
@@ -168,7 +197,7 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, archive_dsn=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -191,30 +220,55 @@ def handler(database, resets_database=None, imported_snapshot=None, archive_dsn=
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
-                    self.respond(404, {"error": "Unknown endpoint"})
-                    return
-                if (url.path == TRANSACTIONS_ROUTE
-                        or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
+                    status, result = 404, {"error": "Unknown endpoint"}
+                elif url.path in (API_ROOT, API_ROOT + "/"):
+                    status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
+                elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
+                    status, result = read_events(archive_dsn, url.path, url.query)
+                elif (url.path == TRANSACTIONS_ROUTE
+                      or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
                     status, result = transaction_response(archive_dsn, url.path, url.query)
                 elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
+                elif url.path.startswith(CONTRACT_ROUTE + "/"):
+                    try:
+                        status, result = contract_endpoint(contract_dsn, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        # Never turn database failures into successful empty history.
+                        status, result = 503, {"error": "Imported contract activity unavailable"}
+                elif (url.path == OPERATIONS_ROUTE
+                      or url.path.startswith(OPERATIONS_ROUTE + "/")):
+                    status, result = (read_operation_endpoint(url.path, url.query)
+                                      if operations_enabled else
+                                      (503, {"error": "Public operation database is not configured"}))
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
                 status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
                 status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
+            if status != 200:
+                status, result = error_response(status, result["error"])
             self.respond(status, result)
 
         do_HEAD = do_GET
 
         def reject_write(self):
-            self.respond(405, {"error": "Read-only endpoint"})
+            self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
 
@@ -228,13 +282,19 @@ def main():
                         help="Existing persistent reset discovery catalog")
     parser.add_argument("--imported-coverage", type=Path,
                         help="Trusted published imported-coverage JSON snapshot")
-    parser.add_argument("--archive-dsn",
-                        help="Existing PostgreSQL archive connection string; omit to return 503")
+    parser.add_argument("--operations", action="store_true",
+                        help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
+    parser.add_argument("--archive-dsn", help="Existing read-only PostgreSQL archive DSN")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage,
-                args.archive_dsn)) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
+                operations_enabled=args.operations, archive_dsn=args.archive_dsn)
+    ) as server:
         server.serve_forever()
 
 
