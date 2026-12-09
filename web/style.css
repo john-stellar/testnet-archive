@@ -134,3 +134,6 @@ main, .brand-name, .site-nav a { overflow-wrap:anywhere; }
 }
 
 .ledger-header-data { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-size:12px; }
+
+.research-citation { margin-block: 16px; }
+.research-citation textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--control-border); border-radius: 8px; font: inherit; resize: vertical; }
