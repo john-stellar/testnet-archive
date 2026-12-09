@@ -56,6 +56,27 @@ present download availability. No file paths, credentials, or raw database
 contents are returned. The existing Python CI matrix runs HTTP integration
 tests for pagination, filtering, disappearance, read-only behavior, and errors.
 
+## Download query results
+
+Add `format=json` or `format=csv` to any valid GET or HEAD query to receive
+an attachment. Omitting the format retains the normal JSON API response.
+For example:
+
+```sh
+curl -OJ 'http://127.0.0.1:8080/api/v1/source-inventory?status=listed&limit=100&format=csv'
+```
+
+The download is the requested page, not an unbounded inventory dump. JSON
+retains the full response envelope. CSV has a stable header and one row per
+object, repeating source and scan provenance on each row; an empty page
+contains just the header. CSV responses include `X-Archive-Scan-Id` and,
+when available, `X-Archive-Next-Cursor` and `X-Archive-Next-Offset` headers.
+Follow the cursor with the same filters and format to download additional
+pages. CSV uses UTF-8, CRLF record separators, standard CSV escaping, JSON
+booleans and nested values, and empty cells for null. Formula-like text is
+prefixed with an apostrophe for spreadsheet safety. Errors remain ordinary
+JSON responses without an attachment, and HEAD returns download headers only.
+
 ## Standard error responses
 
 Public JSON routes retain the v1 nested `error` object: `code` is the

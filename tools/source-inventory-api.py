@@ -14,6 +14,7 @@ from urllib.parse import urlencode, urlsplit
 import testnet_archive as archive
 from public_query import (decode_token, encode_token, number, page_limit,
                           parameters as query_parameters, sort_order)
+from public_query_exports import export_response, split_export_query
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
@@ -190,14 +191,21 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             super().setup()
             self.connection.settimeout(10)
 
-        def respond(self, status, payload):
+        def respond(self, status, payload, path=None, export_format=None):
             if status >= 400:
                 error = payload.get("error")
                 payload = error_payload(status, error.get("detail_code") if isinstance(error, dict) else None,
                                         error if isinstance(error, str) else None)
-            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+            content_type = "application/json; charset=utf-8"
+            headers = {}
+            if status == 200 and export_format is not None:
+                body, content_type, headers = export_response(path, payload, export_format)
+            else:
+                body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -226,8 +234,11 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             return None
 
         def do_GET(self):
+            export_format = None
+            path = None
             try:
                 url = self.public_url()
+                path = url.path if url is not None else None
                 if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
                 elif url.path in (API_ROOT, API_ROOT + "/"):
@@ -244,13 +255,15 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     serve_manifest(self, url.query, manifest_root)
                     return
                 elif url.path == ROUTE:
-                    status, result = inventory(database, url.query)
+                    query, export_format = split_export_query(url.query)
+                    status, result = inventory(database, query)
                 elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
                     status, result = read_evidence(evidence_dsn, url.path, url.query)
                 elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
                       or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                    query, export_format = split_export_query(url.query)
                     status, result = read_endpoint(
-                        database, resets_database, imported_snapshot, url.path, url.query
+                        database, resets_database, imported_snapshot, url.path, query
                     )
                 elif url.path.startswith(CONTRACT_ROUTE + "/"):
                     try:
@@ -298,7 +311,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 else:
                     logging.error("Unexpected public API failure (%s)", type(error).__name__)
                     status, result = api_error("internal_error")
-            self.respond(status, result)
+            self.respond(status, result, path, export_format)
 
         do_HEAD = do_GET
 
