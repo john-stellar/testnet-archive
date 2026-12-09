@@ -122,6 +122,8 @@ test("operation pagination retains all repeated operations and source observatio
 
 test("legacy absence stays unknown and corrupt index fields fail closed", () => {
   const legacyIndex = {...raw[0], source_uri:"legacy", ledgers:[{sequence:2, transaction_hashes:[first]}]};
+  // This synthetic legacy subset has no original range verification evidence.
+  assert.throws(() => validateIndex(legacyIndex), /Invalid record verification evidence/);
   delete legacyIndex.record_verification;
   const legacy = validateIndex(legacyIndex);
   const {nav, details} = navigatorFor([legacy]);
