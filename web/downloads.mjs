@@ -31,8 +31,18 @@ export function historicalDownload(reset, key) {
 // expiring signatures. The upstream object can still disappear or change.
 export function shareDownload(page, reset, key) {
   historicalDownload(reset, key);
-  const url = new URL("downloads.html", page);
+  let url;
+  try { url = new URL(page); }
+  catch { throw new Error("A permanent download reference requires an HTTP(S) explorer page."); }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("A permanent download reference requires an HTTP(S) explorer page.");
+  }
+  // Preserve an existing download page on a mounted static deployment, but
+  // use the canonical root route when linking from other or nested views.
+  if (!url.pathname.endsWith("/downloads.html")) url.pathname = "/downloads.html";
+  // Carry only the stable identity, never access tokens from the current page.
   url.search = new URLSearchParams({reset, key}).toString();
+  url.hash = "";
   return url.href;
 }
 
