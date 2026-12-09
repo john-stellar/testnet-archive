@@ -16,9 +16,10 @@ major version. Unknown versions return 404 without an implicit fallback.
 | GET, HEAD | `/api/v1/operations` | Reset-qualified operations |
 | GET, HEAD | `/api/v1/contract-events` | Reset-qualified contract events |
 | GET, HEAD | `/api/v1/transactions` | Reset-qualified transaction listing and retrieval |
-| GET, HEAD | `/api/v1/manifests` | Published archive manifest listing and original bytes |
+| GET, HEAD | `/api/v1/search` | Reset-qualified public search |
 | GET, HEAD | `/api/v1/artifacts/download` | Published artifact bytes and ranges |
 | GET, HEAD | `/api/v1/accounts/{account}/activity` | Reset-qualified account activity |
+| GET, HEAD | `/api/v1/manifests` | Published archive manifest listing and original bytes |
 
 See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
 
