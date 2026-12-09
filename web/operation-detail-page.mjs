@@ -1,5 +1,6 @@
 import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
-import {parseOperationDetail, operationObservations} from "./operation-reference.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
+import {parseOperationDetail, operationDetailHref, operationObservations} from "./operation-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
@@ -12,6 +13,7 @@ const status = document.getElementById("operation-status");
 const detail = document.getElementById("operation-detail");
 const actions = document.getElementById("operation-actions");
 const observations = document.getElementById("operation-observations");
+const permanent = document.getElementById("permanent-record-link");
 const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
@@ -25,6 +27,7 @@ function element(tag, value) {
 function render() {
   citation.clear();
   detail.hidden = true;
+  permanent.replaceChildren();
   actions.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Operation details";
@@ -37,6 +40,7 @@ function render() {
     return;
   }
   const {reset, sequence, hash, position, operation} = reference;
+  appendPermanentRecordLink(permanent, operationDetailHref(reset, sequence, hash, position, operation));
   title.textContent = "Operation " + operation + " · Reset " + reset;
   const transaction = element("a", "Containing transaction " + hash);
   transaction.href = transactionDetailHref(reset, sequence, hash);

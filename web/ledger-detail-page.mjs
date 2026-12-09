@@ -1,4 +1,6 @@
 import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
@@ -10,6 +12,8 @@ import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
 
+redirectCanonicalArchiveUrl();
+
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
 const input = document.getElementById("ledger-indexes");
@@ -17,6 +21,7 @@ const status = document.getElementById("ledger-status");
 const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
+const permanent = document.getElementById("permanent-record-link");
 const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
@@ -36,6 +41,7 @@ function link(reset, sequence, label) {
 function render() {
   citation.clear();
   detail.hidden = true;
+  permanent.replaceChildren();
   adjacent.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Ledger details";
@@ -48,6 +54,7 @@ function render() {
     return;
   }
   const {reset, sequence} = reference;
+  appendPermanentRecordLink(permanent, ledgerDetailHref(reset, sequence));
   title.textContent = "Ledger " + sequence + " · Reset " + reset;
   if (loading) {
     status.textContent = "Reading local indexes…";
@@ -127,6 +134,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   main.scrollIntoView();
 });
 window.addEventListener("hashchange", () => {
+  redirectCanonicalArchiveUrl();
   render();
   title.tabIndex = -1;
   title.focus();
