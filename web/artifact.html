@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Content-addressed artifact · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="artifact-detail-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <h1 id="artifact-title">Content-addressed artifact</h1>
+      <p><a href="downloads.html">Back to historical downloads</a></p>
+      <p>Inspect every selected index observation for an exact compressed artifact SHA-256 within one Testnet reset.</p>
+    </section>
+    <aside class="notice">A content-addressed link identifies bytes by recorded SHA-256, not by a mutable source URL. Indexes do not prove that those bytes are retained, independently pinned, or authentic Stellar consensus history. Verify original compressed bytes separately. No remote artifact lookup or download occurs on this page.</aside>
+    <section class="panel">
+      <form id="artifact-detail-form">
+        <fieldset>
+          <label for="artifact-indexes">Search index JSON files</label>
+          <input id="artifact-indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Select the same local indexes used in the explorer, or other indexes for this reset. Up to 100 files, at most 32 MiB each and 128 MiB total. Files never leave this browser and must be selected again after opening or reloading the page.</p>
+          <button class="primary" type="submit">Load artifact observations</button>
+        </fieldset>
+      </form>
+      <p id="artifact-status" class="status" role="status" aria-live="polite"></p>
+      <section id="artifact-observations" aria-label="Artifact observations"></section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>

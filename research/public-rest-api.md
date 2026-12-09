@@ -1,0 +1,42 @@
+# Public REST API v1
+
+The public HTTP API is versioned under `/api/v1`. Additive resources and
+fields may be introduced within v1; incompatible changes require a new
+major version. Unknown versions return 404 without an implicit fallback.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET, HEAD | `/api/v1` | JSON discovery of version and endpoints |
+| GET, HEAD | `/api/v1/source-inventory` | Paginated source observations |
+| GET, HEAD | `/api/v1/resets` | Reset discovery records |
+| GET, HEAD | `/api/v1/coverage` | Source-observed and imported ledger ranges |
+| GET, HEAD | `/api/v1/provenance` | Public source provenance evidence |
+| GET, HEAD | `/api/v1/verifications` | Public verification evidence |
+| GET, HEAD | `/api/v1/contracts/{contract}/activity` | Reset-qualified contract activity |
+| GET, HEAD | `/api/v1/operations` | Reset-qualified operations |
+| GET, HEAD | `/api/v1/contract-events` | Reset-qualified contract events |
+
+See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
+
+The source inventory endpoint retains the existing `reset`, `status`,
+`limit`, `offset`, `scan_id`, and `cursor` parameters and success responses.
+Its data describes upstream listings, not imported or verified archive records.
+
+Responses have `Content-Type: application/json; charset=utf-8` and
+`Cache-Control: no-store`. Errors use a machine-readable v1 object:
+`{"error":{"code":"invalid_request","message":"..."}}`. Codes are
+`invalid_request` (400), `not_found` (404), `method_not_allowed` (405),
+`conflict` (409), and `unavailable` (503). HEAD omits the body; write
+methods return 405. This service never exposes administrative actions.
+
+Run from the repository root with an existing SQLite source catalog:
+
+```sh
+python3 tools/source-inventory-api.py ./source-objects.sqlite3 --host 127.0.0.1 --port 8080
+curl http://127.0.0.1:8080/api/v1
+curl 'http://127.0.0.1:8080/api/v1/source-inventory?limit=10'
+```
+
+Missing databases are not created, and public requests never fetch upstream
+listings. The static Vercel explorer does not host this service yet. Its
+existing permanent HTML record URLs are unaffected.
