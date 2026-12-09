@@ -64,7 +64,9 @@ class InventoryAPITest(unittest.TestCase):
                                                      "contracts": api.CONTRACT_ROUTE,
                                                      "operations": api.OPERATIONS_ROUTE,
                                                      "contract_events": api.EVENTS_ROUTE,
-                                                     "transactions": api.TRANSACTIONS_ROUTE}})
+                                                     "transactions": api.TRANSACTIONS_ROUTE,
+                                                     "artifact_downloads": api.ARTIFACT_ROUTE,
+                                                     "accounts": api.ACCOUNT_ROUTE}})
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertEqual(self.request(method="HEAD", route=route)[:2], (200, None))
         self.assertFalse(self.database.exists())
