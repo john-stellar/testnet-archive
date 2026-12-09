@@ -88,9 +88,9 @@ class EvidencePostgresTest(unittest.TestCase):
         status, scoped = self.request(evidence.PROVENANCE_ROUTE, "reset=" + RESET)
         self.assertEqual(status, 200)
         self.assertEqual(len(scoped["observations"]), 1)
-        self.assertEqual(self.request(evidence.PROVENANCE_ROUTE,
-                                     "reset=" + RESET + "&cursor=" +
-                                     first["next_cursor"])[0], 400)
+        with self.assertRaisesRegex(ValueError, "invalid cursor scope"):
+            self.request(evidence.PROVENANCE_ROUTE,
+                         "reset=" + RESET + "&cursor=" + first["next_cursor"])
 
     def test_verification_exposes_current_published_coverage_only(self):
         first = self.add_verification(detail="private operator diagnostic")
