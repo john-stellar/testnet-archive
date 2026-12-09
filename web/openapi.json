@@ -36,6 +36,9 @@
           },
           {
             "$ref": "#/components/parameters/ScanId"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
           }
         ],
         "responses": {
@@ -179,6 +182,9 @@
           },
           {
             "$ref": "#/components/parameters/ScanId"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
           }
         ],
         "responses": {
@@ -281,6 +287,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListLimit"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListCursor"
           }
         ],
         "responses": {
@@ -371,6 +386,35 @@
               }
             }
           },
+          "409": {
+            "description": "Archive collection changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -409,6 +453,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListLimit"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListCursor"
           }
         ],
         "responses": {
@@ -458,6 +511,28 @@
           },
           "404": {
             "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Archive collection changed; restart pagination.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -741,6 +816,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListLimit"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListCursor"
           }
         ],
         "responses": {
@@ -831,6 +915,35 @@
               }
             }
           },
+          "409": {
+            "description": "Archive collection changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -869,6 +982,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ResetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListLimit"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/ResetListCursor"
           }
         ],
         "responses": {
@@ -918,6 +1040,28 @@
           },
           "404": {
             "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Archive collection changed; restart pagination.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -1247,7 +1391,7 @@
         "name": "cursor",
         "in": "query",
         "required": false,
-        "description": "Opaque next_cursor; keep reset and status unchanged. Do not combine with offset.",
+        "description": "Opaque next_cursor; keep reset, status, and sort unchanged. Do not combine with offset.",
         "schema": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,2048}$"
@@ -1274,6 +1418,41 @@
           "type": "integer",
           "format": "int64",
           "minimum": 1
+        }
+      },
+      "Sort": {
+        "name": "sort",
+        "in": "query",
+        "required": false,
+        "description": "Order by the complete reset-qualified key.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "default": "asc"
+        }
+      },
+      "ResetListLimit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Maximum resets in a page. Requests without list controls retain the complete collection; paginated requests default to 100.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "ResetListCursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Opaque next_cursor bound to route, reset filter, sort, and observed collection.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,2048}$"
         }
       }
     },
@@ -1612,7 +1791,8 @@
           "source_scan_id",
           "source_observed_at",
           "scope",
-          "resets"
+          "resets",
+          "next_cursor"
         ],
         "properties": {
           "schema": {
@@ -1642,6 +1822,10 @@
             "items": {
               "$ref": "#/components/schemas/Reset"
             }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -1691,7 +1875,8 @@
           "source_scan_id",
           "source_observed_at",
           "scope",
-          "resets"
+          "resets",
+          "next_cursor"
         ],
         "properties": {
           "schema": {
@@ -1721,6 +1906,10 @@
             "items": {
               "$ref": "#/components/schemas/Coverage"
             }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

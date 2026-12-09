@@ -7,9 +7,12 @@ provenance. In particular, a listed filename is not a verified imported ledger.
 from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
+import hashlib
+import json
 import sqlite3
-from urllib.parse import parse_qs
 from public_api_errors import api_error
+
+from public_query import decode_token, encode_token, page_limit, parameters, sort_order
 
 from import_selection_coverage import difference, merge_ranges, read_imported_coverage
 import testnet_backref as backref
@@ -37,11 +40,8 @@ def route_parameters(path, query):
             continue
         if path_reset is not None and query:
             raise ValueError("detail endpoints do not accept query parameters")
-        values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
-                          max_num_fields=1, errors="strict") if query else {}
-        if any(key != "reset" or len(value) != 1 for key, value in values.items()):
-            raise ValueError("unknown or repeated parameter")
-        reset = path_reset if path_reset is not None else values.get("reset", [None])[0]
+        values = parameters(query, {"reset", "limit", "sort", "cursor"})
+        reset = path_reset if path_reset is not None else values.get("reset")
         if reset is not None:
             backref.validate_reset_date(reset)
         return prefix, reset, path_reset is not None
@@ -138,6 +138,21 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     route, reset, detail = route_parameters(path, query)
     if route is None:
         return api_error("not_found")
+    values = parameters(query, {"reset", "limit", "sort", "cursor"})
+    # Preserve the existing complete-list default when no new controls are used.
+    limit = page_limit(values) if any(k in values for k in ("limit", "sort", "cursor")) else None
+    sort = sort_order(values.get("sort", "asc"))
+    cursor = None
+    if "cursor" in values:
+        cursor = decode_token(values["cursor"])
+        if (not isinstance(cursor, list) or len(cursor) != 4
+                or cursor[:2] != [1, [route, reset, sort]]
+                or not isinstance(cursor[2], str) or len(cursor[2]) != 64
+                or not isinstance(cursor[3], str)):
+            raise ValueError("invalid or mismatched reset cursor")
+        backref.validate_reset_date(cursor[3])
+        if reset is not None and cursor[3] != reset:
+            raise ValueError("invalid reset cursor position")
     if resets_database is None:
         return api_error("reset_catalog_unconfigured")
     resets = _read_catalog(resets_database, reset)
@@ -159,5 +174,25 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     if detail:
         response["reset"] = items[0]
     else:
-        response["resets"] = items
+        # The independently refreshed catalogs and published imported snapshot
+        # can change between requests. Bind the cursor to the exact visible
+        # collection rather than silently mixing different observations.
+        snapshot = hashlib.sha256(json.dumps(
+            [scan_id, observed_at, items], sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        if cursor is not None and cursor[2] != snapshot:
+            return api_error("collection_changed")
+        items.sort(key=lambda item: item["reset_date"], reverse=sort == "desc")
+        if cursor is not None:
+            last = cursor[3]
+            if not any(item["reset_date"] == last for item in items):
+                raise ValueError("invalid reset cursor position")
+            items = [item for item in items if (
+                item["reset_date"] > last if sort == "asc" else item["reset_date"] < last
+            )]
+        response["resets"] = items[:limit]
+        response["next_cursor"] = (
+            encode_token([1, [route, reset, sort], snapshot, items[limit - 1]["reset_date"]])
+            if limit is not None and len(items) > limit else None
+        )
     return 200, response
