@@ -15,7 +15,7 @@ const [first, second] = expected[0].hashes;
 const unknown = "Unavailable in this index — regenerate from XDR";
 
 function fakeDocument() {
-  const doc = {activeElement:null};
+  const doc = {activeElement:null, URL:"https://archive.example.test/explorer/search.html?index=local#temporary"};
   doc.createElement = tag => ({
     tag, ownerDocument:doc, children:[], attributes:{}, textContent:"", hidden:false,
     append(...nodes) { this.children.push(...nodes); },
@@ -70,18 +70,24 @@ test("ledger navigation presents exact header values, unsupported resources, zer
   assert.equal(rows[1]["Live Soroban state (bytes)"], "0");
   assert.equal(rows[1]["Recorded Soroban eviction keys"], 0);
   const nodes = descendants(output);
+  assert.equal(nodes.find(node => node.tag === "a" && node.textContent === "Open permanent link").href,
+    "https://archive.example.test/explorer/ledger.html#reset=" + old + "&ledger=2");
   assert.ok(nodes.some(node => node.tag === "pre" && node.textContent === expected[0].header_xdr));
   assert.ok(nodes.some(node => /not independently verified/.test(node.textContent)));
   nodes.find(node => node.tag === "button" && node.textContent === "Next ledger 3").click();
   assert.ok(descendants(output).some(node => node.textContent === "No transactions in this indexed ledger."));
   assert.equal(doc.activeElement.textContent, "Ledger 3 · Reset " + old);
   nav.recordButton(next, 2).click();
+  assert.equal(descendants(output).find(node => node.tag === "a" && node.textContent === "Open permanent link").href,
+    "https://archive.example.test/explorer/ledger.html#reset=" + next + "&ledger=2");
   assert.equal(details()[0]["Live Soroban state (bytes)"], "18446744073709551615");
 });
 
 test("transaction detail and JSON export preserve fee-bump apply order, XDR, and submitted operations", () => {
-  const {nav, details} = navigatorFor(indexes);
+  const {nav, details, output} = navigatorFor(indexes);
   nav.recordButton(old, 2, first).click();
+  assert.equal(descendants(output).find(node => node.tag === "a" && node.textContent === "Open permanent link").href,
+    "https://archive.example.test/explorer/transaction.html#reset=" + old + "&ledger=2&hash=" + first.toLowerCase());
   const rows = details();
   assert.equal(rows.length, 2);
   for (let i = 0; i < 2; i++) {
