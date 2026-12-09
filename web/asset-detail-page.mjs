@@ -1,3 +1,4 @@
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {assetDetailHref,parseAssetDetail,assetIdentity} from "./asset-reference.mjs";
 import {accountDetailHref} from "./account-reference.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
@@ -21,6 +22,7 @@ function updateFields() {
 }
 
 function clear() {
+  el("permanent-record-link").replaceChildren();
   title.textContent = "Asset details";
   status.textContent = "";
   detail.hidden = true;
@@ -43,6 +45,7 @@ function renderReference() {
     issuer.value = reference.issuer;
     id.value = reference.id;
     updateFields();
+    appendPermanentRecordLink(el("permanent-record-link"), assetDetailHref(reference));
     const identity = assetIdentity(reference);
     title.textContent = identity.label + " · Reset " + identity.reset;
     for (const [label,value,href] of [

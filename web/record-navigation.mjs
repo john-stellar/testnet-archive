@@ -1,3 +1,4 @@
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
@@ -270,6 +271,9 @@ export function createRecordNavigator(output, getIndexes) {
       }
     }
     panel.replaceChildren(heading, notice, actions);
+    appendPermanentRecordLink(actions, record.hash === null
+      ? ledgerDetailHref(reset, sequence) : transactionDetailHref(reset, sequence, record.hash),
+      {doc});
     if (!record.observations.length) {
       panel.append(element("p", "Record not found in the selected indexes."));
     }
