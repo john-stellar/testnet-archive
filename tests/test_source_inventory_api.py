@@ -41,10 +41,10 @@ class InventoryAPITest(unittest.TestCase):
         responses = iter(pages)
         return catalog.refresh(self.database, opener=lambda url: next(responses))
 
-    def request(self, query="", method="GET", route=api.ROUTE, raw=False):
+    def request(self, query="", method="GET", route=api.ROUTE, raw=False, headers=None):
         connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
-            connection.request(method, route + query)
+            connection.request(method, route + query, headers=headers or {})
             response = connection.getresponse()
             body = response.read()
             return response.status, (body if raw else json.loads(body)) if body else None, dict(response.getheaders())
@@ -89,6 +89,29 @@ class InventoryAPITest(unittest.TestCase):
             self.assertEqual(status, 405)
             self.assertEqual(body["error"]["code"], "method_not_allowed")
             self.assertEqual(headers["Allow"], "GET, HEAD")
+
+    def test_admin_namespace_is_not_dispatched_by_public_service(self):
+        routes = ("/admin", "/admin/whoami", "/admin/imports",
+                  "/admin/imports/jobs/1/cancel", "/api/v1/admin/imports",
+                  "/%61dmin/imports", "/api/v1/source-inventory-extra")
+        with patch.object(api, "inventory", side_effect=AssertionError("catalog reached")), \
+                patch.object(api, "read_endpoint", side_effect=AssertionError("coverage reached")):
+            for route in routes:
+                for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+                    with self.subTest(route=route, method=method):
+                        status, body, headers = self.request(
+                            method=method, route=route,
+                            headers={"Authorization": "Bearer " + "ab" * 32,
+                                     "X-Remote-User": "administrator",
+                                     "X-Original-URL": "/admin/imports",
+                                     "X-Forwarded-Proto": "https"})
+                        self.assertEqual(status, 404)
+                        self.assertNotIn("WWW-Authenticate", headers)
+                        self.assertEqual(headers["Cache-Control"], "no-store")
+                        if method != "HEAD":
+                            self.assertEqual(body, {"error": {"code": "not_found", "message": "Unknown endpoint",
+                                                              "detail_code": "not_found", "status": 404}})
+        self.assertFalse(self.database.exists())
 
     def test_missing_database_is_not_created_and_empty_scan_is_distinct(self):
         self.assertEqual(self.request()[0], 503)
