@@ -4,7 +4,7 @@
 import argparse
 import base64
 import binascii
-from contextlib import closing, nullcontext
+from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import testnet_archive as archive
 import public_search as search
 from database_pool import connect_utc, open_database_pool
+from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 from public_artifact_downloads import ROUTE as ARTIFACT_ROUTE, serve_artifact
@@ -173,6 +174,7 @@ def discovery():
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
         "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
         "search": search.SEARCH_ROUTE, "artifact_downloads": ARTIFACT_ROUTE,
+        "accounts": ACCOUNT_ROUTE,
     }}
 
 
@@ -200,7 +202,7 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, *, publication_catalog=None, published_root=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -256,6 +258,13 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = (read_operation_endpoint(url.path, url.query)
                                       if operations_enabled else
                                       (503, {"error": "Public operation database is not configured"}))
+                elif url.path.startswith(ACCOUNT_ROUTE + "/"):
+                    try:
+                        status, result = account_endpoint(account_pool, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        status, result = 503, {"error": "Imported account activity unavailable"}
                 elif (url.path == search.SEARCH_ROUTE or
                       url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
                     if search_pool is None:
@@ -315,13 +324,15 @@ def main():
     # The optional public PostgreSQL connection is separate from source SQLite.
     # Configure it through the runtime environment, not a repository file.
     search_dsn = os.getenv("TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN")
-    pool_context = open_database_pool(search_dsn) if search_dsn else nullcontext(None)
-    with pool_context as search_pool:
+    with ExitStack() as stack:
+        dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
+        account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
+        search_pool = stack.enter_context(open_database_pool(search_dsn)) if search_dsn else None
         with ThreadingHTTPServer(
             (args.host, args.port),
             handler(args.database, args.resets_database, args.imported_coverage,
                     evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
-                    contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
+                    contract_dsn=dsn, account_pool=account_pool,
                     operations_enabled=args.operations, archive_dsn=args.archive_dsn,
                     search_pool=search_pool, publication_catalog=args.publication_catalog,
                     published_root=args.published_root),
