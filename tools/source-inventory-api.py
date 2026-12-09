@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
+from database_pool import connect_utc
+from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 from public_contract_events import ROUTE as EVENTS_ROUTE, read_endpoint as read_events
 from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
@@ -168,7 +170,8 @@ def discovery():
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
-        "contract_events": EVENTS_ROUTE, "manifests": MANIFEST_ROUTE,
+        "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
+        "manifests": MANIFEST_ROUTE,
     }}
 
 
@@ -176,6 +179,24 @@ def error_response(status, message):
     codes = {400: "invalid_request", 404: "not_found",
              405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
     return status, {"error": {"code": codes[status], "message": message}}
+
+
+def transaction_response(dsn, path, query):
+    """Use an independent PostgreSQL read-only transaction per public request."""
+    if dsn is None:
+        return read_transactions(None, path, query)
+    try:
+        with connect_utc(dsn) as connection:
+            with connection.transaction():
+                connection.execute("SET TRANSACTION READ ONLY")
+                return read_transactions(connection, path, query)
+    except (OSError, ImportError):
+        return 503, {"error": "Imported transaction database unavailable"}
+    except Exception as exc:
+        # psycopg is an optional dependency for the existing SQLite service.
+        if type(exc).__module__.startswith("psycopg"):
+            return 503, {"error": "Imported transaction database unavailable"}
+        raise
 
 
 def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, *, manifest_root=None):
@@ -208,6 +229,9 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
                 elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
                     status, result = read_events(archive_dsn, url.path, url.query)
+                elif (url.path == TRANSACTIONS_ROUTE
+                      or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
+                    status, result = transaction_response(archive_dsn, url.path, url.query)
                 elif url.path == MANIFEST_ROUTE:
                     serve_manifest(self, url.query, manifest_root)
                     return
