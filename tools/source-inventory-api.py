@@ -17,6 +17,7 @@ import testnet_archive as archive
 from database_pool import connect_utc
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_artifact_downloads import ROUTE as ARTIFACT_ROUTE, serve_artifact
 from public_contract_events import ROUTE as EVENTS_ROUTE, read_endpoint as read_events
 from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
 from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
@@ -170,6 +171,7 @@ def discovery():
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
         "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
+        "artifact_downloads": ARTIFACT_ROUTE,
     }}
 
 
@@ -197,7 +199,7 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, *, publication_catalog=None, published_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -228,6 +230,9 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 elif (url.path == TRANSACTIONS_ROUTE
                       or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
                     status, result = transaction_response(archive_dsn, url.path, url.query)
+                elif url.path == ARTIFACT_ROUTE:
+                    serve_artifact(self, url.query, publication_catalog, published_root)
+                    return
                 elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
                 elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
@@ -285,6 +290,10 @@ def main():
     parser.add_argument("--operations", action="store_true",
                         help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
     parser.add_argument("--archive-dsn", help="Existing read-only PostgreSQL archive DSN")
+    parser.add_argument("--publication-catalog", type=Path,
+                        help="Trusted publication allowlist of verified public artifacts")
+    parser.add_argument("--published-root", type=Path,
+                        help="Existing public artifact storage root (never private ingestion)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
@@ -293,7 +302,8 @@ def main():
         handler(args.database, args.resets_database, args.imported_coverage,
                 evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
                 contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
-                operations_enabled=args.operations, archive_dsn=args.archive_dsn)
+                operations_enabled=args.operations, archive_dsn=args.archive_dsn,
+                publication_catalog=args.publication_catalog, published_root=args.published_root)
     ) as server:
         server.serve_forever()
 
