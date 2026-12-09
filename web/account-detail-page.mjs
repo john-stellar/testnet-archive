@@ -1,3 +1,6 @@
+import {createCitationView} from "./research-citation.mjs";
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -7,12 +10,15 @@ import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {createAccountMarketView} from "./account-market-activity.mjs";
 
+redirectCanonicalArchiveUrl();
+
 const el = id => document.getElementById(id);
 const form = el("account-detail-form"), input = el("account-indexes");
 const reset = el("account-reset"), address = el("account-address"), title = el("account-title");
 const status = el("account-status"), detail = el("account-detail"), rows = el("account-rows");
 const previous = el("previous-account-ledgers"), next = el("next-account-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const citation = createCitationView(title.parentElement);
 const coverage = el("account-coverage");
 let indexes = null, record = null, page = 0, loading = false;
 const config = el("account-configuration-history"), configRows = el("account-configuration-rows");
@@ -67,6 +73,8 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
 
 
 function clear() {
+  citation.clear();
+  el("permanent-record-link").replaceChildren();
   market.clear();
   balances = null;
   balancePage = 0;
@@ -170,8 +178,10 @@ function renderReference() {
   }
   try {
     const reference = parseAccountDetail(location.hash);
+    citation.show("account", reference);
     reset.value = reference.reset;
     address.value = reference.account;
+    appendPermanentRecordLink(el("permanent-record-link"), accountDetailHref(reference.reset,reference.account));
     title.textContent = "Account " + reference.account + " · Reset " + reference.reset;
     if (!indexes) {
       status.textContent = "Select local search indexes to load this account.";
@@ -198,6 +208,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   el("main-content").scrollIntoView();
 });
 window.addEventListener("hashchange",() => {
+  redirectCanonicalArchiveUrl();
   renderReference();
   title.tabIndex = -1;
   title.focus();

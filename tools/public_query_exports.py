@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlencode
 OBJECT_FIELDS = (
     "reset_date", "object_key", "relative_key", "first_ledger", "last_ledger",
     "size_bytes", "compression", "first_seen_at", "last_seen_at",
-    "listed_in_latest_scan",
+    "listed_in_latest_scan", "record_id",
 )
 RESET_FIELDS = (
     "reset_date", "first_seen_at", "last_seen_at", "last_checked_at",

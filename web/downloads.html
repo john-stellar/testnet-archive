@@ -47,7 +47,7 @@
       <h1>Historical downloads</h1>
       <p>Create a permanent reset-qualified reference to an original compressed Galexie export. Links do not use credentials or expiring signatures.</p>
     </section>
-    <aside class="notice"><strong>Availability is not guaranteed.</strong> These links currently point to the original public data lake, not an independently hosted mirror. The source may remove or replace an object. Keep a local backup and independently pin its SHA-256; a link alone does not establish integrity or consensus authenticity.</aside>
+    <aside class="notice"><strong>Availability is not guaranteed.</strong> Retained downloads resolve only to verified public archive copies. Until a retained publication is available, the gateway reports unavailable instead of falling back to the original data lake. The original source is a separate link. The source may remove or replace an object. Keep a local backup and independently pin its SHA-256; a link alone does not establish integrity or consensus authenticity.</aside>
     <section class="panel">
       <h2>Find a specific export</h2>
       <p>Use the reset date and exact relative batch key from the archive inventory (<code>python3 tools/testnet_archive.py inventory YYYY-MM-DD</code>), or from a saved provenance manifest.</p>
@@ -66,6 +66,7 @@
         <p>Archive coverage: Not established for this exact export by the published reset catalog. See <a href="coverage.html">imported ledger coverage</a> for ledger ranges.</p>
         <button type="button" id="check-upstream">Check upstream availability</button>
         <p id="upstream-status" role="status" aria-live="polite">Unknown / not checked</p>
+        <p><a id="retained-download">Download retained compressed XDR (when published)</a></p>
         <p><a id="source-download" rel="noreferrer">Download original compressed XDR from public data lake</a></p>
         <p><a id="share-download">Permanent reference to this batch</a></p>
         <label for="share-url">Shareable reference URL</label>
