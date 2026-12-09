@@ -52,3 +52,28 @@ object's metadata is its last known observation, not proof of deletion or
 present download availability. No file paths, credentials, or raw database
 contents are returned. The existing Python CI matrix runs HTTP integration
 tests for pagination, filtering, disappearance, read-only behavior, and errors.
+
+## Standard error responses
+
+Public JSON routes retain the v1 nested `error` object: `code` is the
+existing category, `message` is a safe explanatory message, and the additive
+`detail_code` and `status` fields identify the specific reason and HTTP
+status. Successful response formats are unchanged. For example:
+
+```json
+{"error":{"code":"conflict","message":"Inventory changed; restart pagination","detail_code":"inventory_changed","status":409}}
+```
+
+| HTTP status | Category | Example detail codes |
+| --- | --- | --- |
+| 400 | `invalid_request` | `invalid_query`, `unexpected_query` |
+| 404 | `not_found` | `not_found`, `unknown_reset` |
+| 405 | `method_not_allowed` | `method_not_allowed` |
+| 409 | `conflict` | `inventory_changed` |
+| 500 | `internal_error` | `internal_error` |
+| 503 | `unavailable` | `catalog_unavailable`, `no_completed_inventory`, `reset_catalog_unconfigured` |
+
+Other HTTP protocol errors use `http_error` with the applicable status and
+standard phrase. Responses never expose exception text or request input.
+HEAD returns the same status and headers as GET without a body; 405 responses
+include `Allow: GET, HEAD`. Errors are not cached.
