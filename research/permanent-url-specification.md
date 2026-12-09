@@ -18,6 +18,7 @@ the corresponding reference without changing its identity.
 | Transaction lookup | `transaction.html#reset={reset}&ledger={ledger}&hash={hash}` |
 | Account history | `account.html#reset={reset}&account={account}` |
 | Contract history | `contract.html#reset={reset}&contract={contract}` |
+| Contract event | `contract-event.html#reset={reset}&ledger={ledger}&hash={hash}&position={position}&event={event}` |
 | Native XLM | `asset.html#reset={reset}&type=native` |
 | Issued asset | `asset.html#reset={reset}&type=credit&code={code}&issuer={issuer}` |
 | Liquidity-pool shares | `asset.html#reset={reset}&type=pool&id={pool-id}` |
@@ -47,6 +48,8 @@ record identifier.
   Preserve a muxed account's complete identifier, not just the underlying G
   address.
 - `contract`: canonical uppercase, checksum-valid C StrKey.
+- `position`: the zero-based application transaction index in the ledger, an unsigned 32-bit integer. Its transaction hash must match `hash`.
+- `event`: the zero-based original committed event index in the transaction, an unsigned 32-bit integer; never renumber after filtering by emitter. Diagnostics use a different index and cannot use this route.
 - `type`: exactly `native`, `credit`, `pool`, or `contract` for asset
   detail URLs. The type is part of the identity and is never inferred.
 - `code`: an issued asset's exact case-sensitive alphanumeric code, 1–12
@@ -80,6 +83,7 @@ These are syntactically valid illustrations, not claims of archived records.
 - `account.html#reset=2025-06-18&account=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `account.html#reset=2025-06-18&account=MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG`
 - `contract.html#reset=2025-06-18&contract=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
+- `contract-event.html#reset=2025-06-18&ledger=2&hash=abababababababababababababababababababababababababababababababab&position=0&event=0`
 - `asset.html#reset=2025-06-18&type=native`
 - `asset.html#reset=2025-06-18&type=credit&code=XLM&issuer=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `asset.html#reset=2025-06-18&type=pool&id=abababababababababababababababababababababababababababababababab`
@@ -93,8 +97,8 @@ ledger sequence, transaction hash, address, or relative object key is equal.
 
 ## Extending the contract
 
-The following identity requirements apply to future permanent detail routes.
-They are not implemented URLs. Assign concrete paths and add compatibility
+The following identity requirements apply to additional permanent detail routes.
+Except for contract events (implemented above), they are not implemented URLs. Assign concrete paths and add compatibility
 tests before publishing them.
 
 | Resource | Required identity |
@@ -102,7 +106,7 @@ tests before publishing them.
 | Reset | Reset date |
 | Transaction occurrence | Reset date, ledger sequence, zero-based application index; hash as a consistency check |
 | Operation | Transaction occurrence identity, zero-based envelope operation index |
-| Contract event | Transaction occurrence identity, original event index (not filtered display position) |
+| Contract event | Implemented above: transaction occurrence identity, original event index (not filtered display position) |
 | Diagnostic event | Transaction occurrence identity, original diagnostic index, distinct from contract events |
 
 

@@ -1273,10 +1273,13 @@ test("contract activity displays recorded event topics and data without live req
     assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
     assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.first().locator("td").nth(12).textContent(),/No recorded matching lifecycle changes/);
-    assert.match(await rows.last().locator("td").nth(12).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.first().locator("td").nth(13).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(13).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
     assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
+    const eventLink = rows.last().getByRole("link", {name:/Original contract event 0/});
+    assert.equal(await eventLink.getAttribute("href"), "contract-event.html#reset=2025-06-18&ledger=2&hash=" + hash + "&position=0&event=0");
+    assert.equal(await rows.first().getByRole("link", {name:/Original contract event/}).count(), 0);
     const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
     await downloadButton.focus();
     const [download] = await Promise.all([page.waitForEvent("download"),page.keyboard.press("Enter")]);
