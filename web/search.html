@@ -57,6 +57,10 @@
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <section id="search-output" class="result" hidden>
         <h2>Matching ledger records</h2>
+        <section id="matching-resets" aria-labelledby="matching-resets-heading" hidden>
+          <h3 id="matching-resets-heading">Matching resets in selected local indexes</h3>
+          <ul id="matching-reset-rows"></ul>
+        </section>
         <div class="table-wrap"><table>
           <thead><tr><th>Reset date</th><th>Ledger</th><th>Matching identifier</th><th>Transaction count</th><th>Source</th><th>Recorded artifact SHA-256</th><th>Cryptographic verification</th></tr></thead>
           <tbody id="search-rows"></tbody>
