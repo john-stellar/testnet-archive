@@ -1,3 +1,4 @@
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
@@ -7,6 +8,8 @@ import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const title = document.getElementById("transaction-title");
 const form = document.getElementById("transaction-detail-form");
@@ -90,6 +93,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   main.scrollIntoView();
 });
 window.addEventListener("hashchange", () => {
+  redirectCanonicalArchiveUrl();
   render();
   title.tabIndex = -1;
   title.focus();

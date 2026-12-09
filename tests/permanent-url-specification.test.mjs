@@ -5,7 +5,8 @@ import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
 import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
-import {shareDownload, readDownload} from "../web/downloads.mjs";
+import {shareDownload, readDownload, historicalDownload, originalSourceObject} from "../web/downloads.mjs";
+import {assetDetailHref, parseAssetDetail} from "../web/asset-reference.mjs";
 
 const specification = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
 const origin = "https://testnet-archive-web.vercel.app/";
@@ -15,6 +16,13 @@ const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";
 const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";
+const pool = "ab".repeat(32);
+const assets = [
+  {reset,type:"native",code:"",issuer:"",id:""},
+  {reset,type:"credit",code:"XLM",issuer:account,id:""},
+  {reset,type:"pool",code:"",issuer:"",id:pool},
+  {reset,type:"contract",code:"",issuer:"",id:contract}
+];
 
 test("published URL examples match the actual builders, parsers, and deployed pages", () => {
   const examples = [
@@ -22,7 +30,8 @@ test("published URL examples match the actual builders, parsers, and deployed pa
     [transactionDetailHref(reset, 2, hash.toUpperCase()), parseTransactionDetail, {reset, sequence: 2, hash}],
     [accountDetailHref(reset, account), parseAccountDetail, {reset, account}],
     [accountDetailHref(reset, muxed), parseAccountDetail, {reset, account: muxed}],
-    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}]
+    [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail,reference])
   ];
   for (const [href, parse, expected] of examples) {
     assert.ok(specification.includes("`" + href + "`"), href);
@@ -45,7 +54,8 @@ test("permanent detail references cannot silently lose or duplicate their reset"
     [ledgerDetailHref(reset, 2), parseLedgerDetail],
     [transactionDetailHref(reset, 2, hash), parseTransactionDetail],
     [accountDetailHref(reset, account), parseAccountDetail],
-    [contractDetailHref(reset, contract), parseContractDetail]
+    [contractDetailHref(reset, contract), parseContractDetail],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail])
   ]) {
     const fragment = new URL(href, origin).hash;
     assert.throws(() => parse(fragment.replace("reset=" + reset + "&", "")));
@@ -54,4 +64,58 @@ test("permanent detail references cannot silently lose or duplicate their reset"
   const search = new URL(shareDownload(origin, reset, key)).search;
   assert.throws(() => readDownload(search.replace("reset=" + reset + "&", "")));
   assert.throws(() => readDownload(search + "&reset=" + other));
+});
+
+test("permanent downloads exclude temporary provider signatures and page navigation state", () => {
+  const signedPage = origin + "ledger.html?X-Amz-Signature=temporary&X-Amz-Expires=60"
+    + "#reset=2025-08-14&ledger=42";
+  const url = new URL(shareDownload(signedPage, reset, key));
+  assert.equal(url.origin, new URL(origin).origin);
+  assert.equal(url.pathname, "/downloads.html");
+  assert.deepEqual([...url.searchParams], [["reset", reset], ["key", key]]);
+  assert.equal(url.hash, "");
+  assert.equal(readDownload(url.search).key, key);
+  assert.doesNotMatch(url.href, /X-Amz-|Signature|Expires|credential/i);
+  for (const page of ["file:///tmp/explorer.html", "javascript:alert(1)",
+    "https://person:password@example.test/"]) {
+    assert.throws(() => shareDownload(page, reset, key), /HTTP\(S\) explorer page/);
+  }
+});
+
+// Checklist-0312: published references must survive future nested route layouts.
+test("legacy historical download links retain their root route and exact identity", () => {
+  const cases = [
+    "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst",
+    "ffffffff--0-63/fffffffd--2-3.xdr.zstd",
+    "FFFFFFFD--2.xdr.zstd"
+  ];
+  for (const objectKey of cases) {
+    const old = new URL("downloads.html", origin);
+    old.search = new URLSearchParams({reset, key:objectKey}).toString();
+    const expected = historicalDownload(reset, objectKey);
+    assert.deepEqual(readDownload(old.search), expected);
+    assert.equal(originalSourceObject(expected.url, reset, expected.first, expected.last),
+      reset + "/" + objectKey);
+    const nested = shareDownload(origin + "resets/" + reset + "/downloads?tab=history#results",
+      reset, objectKey);
+    const canonical = new URL(nested);
+    assert.equal(canonical.pathname, "/downloads.html");
+    assert.equal(canonical.search, old.search);
+    assert.equal(canonical.hash, "");
+    assert.equal(readDownload(canonical.search).url, expected.url);
+    assert.equal(readDownload(old.search.replace("reset=" + reset, "reset=" + other)).reset, other);
+  }
+});
+
+test("old download URLs accept reordered fields but reject ambiguous identities", () => {
+  const reversed = "?key=" + encodeURIComponent(key) + "&reset=" + reset;
+  assert.equal(readDownload(reversed).key, key);
+  assert.equal(readDownload(reversed).reset, reset);
+  for (const invalid of [
+    reversed + "&key=" + encodeURIComponent(key),
+    reversed + "&reset=" + other,
+    reversed + "&extra=1",
+    "?reset=" + reset,
+    "?key=" + encodeURIComponent(key)
+  ]) assert.throws(() => readDownload(invalid));
 });
