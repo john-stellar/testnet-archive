@@ -279,6 +279,20 @@ export function searchIndexes(indexes, query, reset = "") {
   return matches.sort((a, b) => a.reset.localeCompare(b.reset) || a.sequence - b.sequence);
 }
 
+// Preserve every source observation, but list each matching reset only once.
+export function matchingResets(matches) {
+  const groups = new Map();
+  for (const match of matches) {
+    if (!groups.has(match.reset)) groups.set(match.reset, {reset: match.reset, observations: 0, ledgers: new Set()});
+    const group = groups.get(match.reset);
+    group.observations++;
+    group.ledgers.add(match.sequence);
+  }
+  return [...groups.values()].sort((a, b) => a.reset.localeCompare(b.reset)).map(group => ({
+    reset: group.reset, observations: group.observations, ledgerCount: group.ledgers.size
+  }));
+}
+
 const maxCloseTime = 18446744073709551615n;
 const maxResults = 500;
 
