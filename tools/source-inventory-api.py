@@ -7,15 +7,22 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
+from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
-ROUTE = "/api/v1/source-inventory"
+API_ROOT = "/api/v1"
+ROUTE = API_ROOT + "/source-inventory"
+API_VERSION = "v1"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
@@ -138,6 +145,12 @@ def inventory(database, query):
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
                  for row in rows[:limit]]
+        for item in items:
+            # The API and website expose the same reset-qualified public identity,
+            # independent of object-provider URLs and mutable scan identifiers.
+            item["record_id"] = "downloads.html?" + urlencode([
+                ("reset", item["reset_date"]), ("key", item["relative_key"])
+            ])
         return 200, {
             "source": SOURCE, "scope": SCOPE, "scan_id": scan["id"],
             "observed_at": scan["observed_at"], "objects": items,
@@ -147,7 +160,21 @@ def inventory(database, query):
         }
 
 
-def handler(database):
+def discovery():
+    return {"version": API_VERSION, "endpoints": {
+        "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
+        "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
+        "contracts": CONTRACT_ROUTE,
+    }}
+
+
+def error_response(status, message):
+    codes = {400: "invalid_request", 404: "not_found",
+             405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
+    return status, {"error": {"code": codes[status], "message": message}}
+
+
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -169,20 +196,46 @@ def handler(database):
         def do_GET(self):
             try:
                 url = urlsplit(self.path)
-                if url.path != ROUTE or url.scheme or url.netloc:
-                    self.respond(404, {"error": "Unknown endpoint"})
-                    return
-                status, result = inventory(database, url.query)
+                if url.scheme or url.netloc:
+                    status, result = 404, {"error": "Unknown endpoint"}
+                elif url.path in (API_ROOT, API_ROOT + "/"):
+                    status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
+                elif url.path == ROUTE:
+                    status, result = inventory(database, url.query)
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
+                elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
+                      or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                    status, result = read_endpoint(
+                        database, resets_database, imported_snapshot, url.path, url.query
+                    )
+                elif url.path.startswith(CONTRACT_ROUTE + "/"):
+                    try:
+                        status, result = contract_endpoint(contract_dsn, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        # Never turn database failures into successful empty history.
+                        status, result = 503, {"error": "Imported contract activity unavailable"}
+                else:
+                    status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
-                status, result = 400, {"error": "Invalid inventory query"}
+                status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
-                status, result = 503, {"error": "Source inventory unavailable"}
+                status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
+            if status != 200:
+                status, result = error_response(status, result["error"])
             self.respond(status, result)
 
         do_HEAD = do_GET
 
         def reject_write(self):
-            self.respond(405, {"error": "Read-only endpoint"})
+            self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
 
@@ -192,10 +245,19 @@ def handler(database):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="Existing persistent source-object catalog")
+    parser.add_argument("--resets-database", type=Path,
+                        help="Existing persistent reset discovery catalog")
+    parser.add_argument("--imported-coverage", type=Path,
+                        help="Trusted published imported-coverage JSON snapshot")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database)) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"))
+    ) as server:
         server.serve_forever()
 
 

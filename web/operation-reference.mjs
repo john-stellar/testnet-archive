@@ -1,12 +1,13 @@
 import {transactionDetailHref, parseTransactionDetail} from "./transaction-reference.mjs";
-
-function validPosition(value, max) {
-  return Number.isInteger(value) && value >= 0 && value <= max;
-}
+import {routeInteger, routeFragment} from "./route-parameters.mjs";
 
 // A hash is a consistency check, not a transaction occurrence identifier.
 export function operationDetailHref(reset, sequence, hash, position, operation) {
-  if (!validPosition(position, 4294967295) || !validPosition(operation, 99)) {
+  try {
+    if (typeof position !== "number" || typeof operation !== "number") throw new Error("Invalid route integer.");
+    routeInteger(position);
+    routeInteger(operation, 0, 99);
+  } catch {
     throw new Error("Invalid transaction or operation position.");
   }
   return transactionDetailHref(reset, sequence, hash).replace("transaction.html", "operation.html")
@@ -14,12 +15,15 @@ export function operationDetailHref(reset, sequence, hash, position, operation) 
 }
 
 export function parseOperationDetail(fragment) {
-  const match = /^(#reset=[^&]+&ledger=[^&]+&hash=[^&]+)&position=(0|[1-9][0-9]{0,9})&operation=(0|[1-9][0-9]?)$/.exec(fragment);
-  if (!match || match[0] !== fragment) throw new Error("Invalid operation detail reference. Open an operation from the explorer.");
-  const reference = parseTransactionDetail(match[1]);
-  const position = Number(match[2]), operation = Number(match[3]);
-  operationDetailHref(reference.reset, reference.sequence, reference.hash, position, operation);
-  return {...reference, position, operation};
+  try {
+    const values = routeFragment(fragment, ["reset", "ledger", "hash", "position", "operation"]);
+    const reference = parseTransactionDetail("#reset=" + values.reset +
+      "&ledger=" + values.ledger + "&hash=" + values.hash);
+    const position = routeInteger(values.position), operation = routeInteger(values.operation, 0, 99);
+    return {...reference, position, operation};
+  } catch {
+    throw new Error("Invalid operation detail reference. Open an operation from the explorer.");
+  }
 }
 
 // Retain each covering observation, including disagreement and missing metadata.

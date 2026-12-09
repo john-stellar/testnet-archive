@@ -67,7 +67,7 @@ test("record digest display preserves separate manifest observations and legacy 
 // Minimal DOM double exercises the actual controls without a browser or
 // third-party packages. It records focus and click handlers.
 function fakeDocument() {
-  const doc = {activeElement:null};
+  const doc = {activeElement:null, URL:"https://archive.example.test/search.html?cursor=temporary"};
   doc.createElement = tag => ({
     tag, ownerDocument:doc, children:[], attributes:{}, textContent:"", hidden:false,
     append(...nodes) { this.children.push(...nodes); },
@@ -89,10 +89,12 @@ test("result controls open ledger, transaction, containing and adjacent ledgers 
   const panel = output.children[1];
   const control = label => descendants(panel).find(node => node.tag === "button" && node.textContent === label);
   const heading = () => panel.children[0].textContent;
+  const permanent = () => descendants(panel).find(node => node.tag === "a" && node.textContent === "Open permanent link").href;
   assert.equal(panel.hidden, true);
   navigator.recordButton(reset, 3).click();
   assert.equal(panel.hidden, false);
   assert.equal(heading(), "Ledger 3 · Reset " + reset);
+  assert.equal(permanent(), "https://archive.example.test/ledger.html#reset=" + reset + "&ledger=3");
   assert.equal(doc.activeElement, panel.children[0]);
   control(tx).click();
   assert.equal(heading(), "Transaction " + tx + " · Reset " + reset);
@@ -105,6 +107,7 @@ test("result controls open ledger, transaction, containing and adjacent ledgers 
   assert.equal(doc.activeElement, results);
   navigator.recordButton(other, 3, tx).click();
   assert.equal(heading(), "Transaction " + tx + " · Reset " + other);
+  assert.equal(permanent(), "https://archive.example.test/transaction.html#reset=" + other + "&ledger=3&hash=" + tx);
   navigator.clear();
   assert.equal(panel.hidden, true);
   assert.deepEqual(panel.children, []);
@@ -196,7 +199,7 @@ test("missing neighbors are explicitly labeled without links or cross-reset infe
     batch(reset, "end", [[4294967295, []]])
   ];
   const navigator = createRecordNavigator(output, () => selected);
-  const spans = () => descendants(output).filter(node => node.tag === "span").map(node => node.textContent);
+  const spans = () => descendants(output).filter(node => node.tag === "span" && node.attributes.role !== "status").map(node => node.textContent);
   navigator.recordButton(reset, 4).click();
   assert.deepEqual(spans(), [
     "Previous ledger 3: missing from the selected indexes for this reset.",

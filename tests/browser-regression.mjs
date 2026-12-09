@@ -34,6 +34,27 @@ async function open(page, path) {
 }
 
 
+test("copy permanent links before loading local indexes", async () => {
+  const reset = "2025-06-18", hash = "ab".repeat(32);
+  await withPage(async page => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const href = "ledger.html#reset=" + reset + "&ledger=2";
+    await open(page, "ledger.html?cursor=temporary#reset=" + reset + "&ledger=2");
+    const controls = page.locator("#permanent-record-link");
+    await controls.getByRole("button", {name:"Copy permanent link"}).click();
+    await controls.getByText("Permanent link copied.", {exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), new URL(href, base).href);
+    assert.equal(await controls.getByRole("link", {name:"Open permanent link"}).getAttribute("href"), new URL(href, base).href);
+    await open(page, "transaction.html#reset=" + reset + "&ledger=3&hash=" + hash.toUpperCase());
+    await controls.getByRole("button", {name:"Copy permanent link"}).click();
+    await controls.getByText("Permanent link copied.", {exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      new URL("transaction.html#reset=" + reset + "&ledger=3&hash=" + hash, base).href);
+    await open(page, "ledger.html#invalid");
+    assert.equal(await controls.getByRole("button", {name:"Copy permanent link"}).count(), 0);
+  });
+});
+
 test("download a reset-qualified transaction JSON record locally", async () => {
   const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
   const index = (source, date, details) => ({schema:"stellar-testnet-search-v1", reset_date:date,
@@ -198,6 +219,22 @@ test("a reset-qualified download reference opens and round-trips without fetchin
     assert.equal(await page.locator("#download-result").isVisible(), false);
     assert.equal(await page.locator("#download-status").getAttribute("role"), "status");
     assert.equal(await page.locator("#source-download").getAttribute("href"), null);
+  });
+});
+
+test("published historical download URL still opens with a partitioned legacy suffix", async () => {
+  await withPage(async page => {
+    const old = "downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zstd";
+    await open(page, old);
+    await page.locator("#download-result").waitFor({state:"visible"});
+    assert.equal(await page.getByLabel("Testnet reset date", {exact:true}).inputValue(), "2025-06-18");
+    assert.equal(await page.getByLabel("Relative batch key (including partition if present)").inputValue(),
+      "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zstd");
+    assert.equal(await page.locator("#source-download").getAttribute("href"),
+      "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/" +
+      "2025-06-18/FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zstd");
+    assert.equal(new URL(await page.getByLabel("Shareable reference URL").inputValue()).pathname,
+      "/downloads.html");
   });
 });
 
@@ -546,7 +583,12 @@ test("transaction explorer shows source-specific memos and preconditions offline
       text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
     assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
       text.includes("PreconditionsUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
@@ -709,7 +751,12 @@ test("transaction signatures display opaque hints and bytes without claiming sig
       text.includes("Inner transaction envelope signature 1 bytes (hex)ab") &&
       text.includes("Signer identity, signature validity, and authorization are not established")));
     assert.ok(observations.some(text => text.includes("Envelope signaturesUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
@@ -1257,10 +1304,13 @@ test("contract activity displays recorded event topics and data without live req
     assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
     assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
-    assert.match(await rows.first().locator("td").nth(12).textContent(),/No recorded matching lifecycle changes/);
-    assert.match(await rows.last().locator("td").nth(12).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
+    assert.match(await rows.first().locator("td").nth(13).textContent(),/No recorded matching lifecycle changes/);
+    assert.match(await rows.last().locator("td").nth(13).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
     assert.equal(await rows.first().getByRole("button",{name:/Download event and invocation record/}).count(),0);
+    const eventLink = rows.last().getByRole("link", {name:/Original contract event 0/});
+    assert.equal(await eventLink.getAttribute("href"), "contract-event.html#reset=2025-06-18&ledger=2&hash=" + hash + "&position=0&event=0");
+    assert.equal(await rows.first().getByRole("link", {name:/Original contract event/}).count(), 0);
     const downloadButton = rows.last().getByRole("button",{name:/Download event and invocation record/});
     await downloadButton.focus();
     const [download] = await Promise.all([page.waitForEvent("download"),page.keyboard.press("Enter")]);
