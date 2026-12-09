@@ -31,19 +31,19 @@ HASH = "ab" * 32
 class OperationValidationTest(unittest.TestCase):
     def test_bounded_and_scope_bound_cursors(self):
         filters, limit, position = operations._parameters(
-            "?reset=2025-06-18&ledger=2&type=1&hash=" + HASH.upper() + "&limit=1"
+            "reset=2025-06-18&ledger=2&type=1&hash=" + HASH.upper() + "&limit=1"
         )
         self.assertEqual((filters, limit, position),
                          ((OLD.isoformat(), 2, 1, HASH, None), 1, None))
         token = operations._cursor_encode(filters, (OLD, 2, 0, 1))
         self.assertEqual(operations._cursor_decode(token, filters), (OLD, 2, 0, 1))
-        for query in ("?limit=0", "?limit=101", "?limit=true", "?limit=01",
-                      "?type=-1", "?type=2147483648", "?reset=2025-02-30",
-                      "?ledger=2", "?ledger=1&reset=2025-06-18",
-                      "?hash=123", "?reset=2025-06-18&reset=2025-08-14",
-                      "?unknown=1", "?cursor=%21", "?cursor=" + "A" * 513,
-                      "?cursor=" + token + "&type=2",
-                      "?cursor=" + token + "&reset=2025-08-14"):
+        for query in ("limit=0", "limit=101", "limit=true", "limit=01",
+                      "type=-1", "type=2147483648", "reset=2025-02-30",
+                      "ledger=2", "ledger=1&reset=2025-06-18",
+                      "hash=123", "reset=2025-06-18&reset=2025-08-14",
+                      "unknown=1", "cursor=%21", "cursor=" + "A" * 513,
+                      "cursor=" + token + "&type=2",
+                      "cursor=" + token + "&reset=2025-08-14"):
             with self.subTest(query=query), self.assertRaises(ValueError):
                 operations._parameters(query)
         for path in (operations.ROUTE + "/2025-02-30/2/0/0",
@@ -60,7 +60,7 @@ class OperationValidationTest(unittest.TestCase):
     def test_url_routing_and_unavailable_storage(self):
         self.assertEqual(operations.read_endpoint("/api/v1/unknown")[0], 404)
         with self.assertRaises(ValueError):
-            operations.read_endpoint(operations.ROUTE + "/2025-06-18/2/0/0", "?limit=1")
+            operations.read_endpoint(operations.ROUTE + "/2025-06-18/2/0/0", "limit=1")
         def unavailable(**kwargs):
             raise OSError("unavailable")
         self.assertEqual(operations.read_endpoint(operations.ROUTE, connect=unavailable)[0], 503)
@@ -141,7 +141,7 @@ class PostgresOperationTest(unittest.TestCase):
                     (OLD.isoformat(), 0, 1), (OLD.isoformat(), 0, 0)]
         seen, cursor = [], None
         while True:
-            query = "?limit=1" + ("&cursor=" + cursor if cursor else "")
+            query = "limit=1" + ("&cursor=" + cursor if cursor else "")
             status, page = self.read(operations.ROUTE, query)
             self.assertEqual(status, 200)
             for item in page["operations"]:
@@ -152,11 +152,11 @@ class PostgresOperationTest(unittest.TestCase):
             if not cursor:
                 break
         self.assertEqual(seen, expected)
-        self.assertEqual(len(self.read(operations.ROUTE, "?type=2")[1]["operations"]), 2)
-        self.assertEqual(len(self.read(operations.ROUTE, "?hash=" + HASH)[1]["operations"]), 6)
-        self.assertEqual(len(self.read(operations.ROUTE, "?reset=" + OLD.isoformat())[1]["operations"]), 3)
-        self.assertEqual(self.read(operations.ROUTE, "?reset=2024-01-01")[1]["operations"], [])
-        self.assertEqual(self.read(operations.ROUTE, "?type=999")[1]["operations"], [])
+        self.assertEqual(len(self.read(operations.ROUTE, "type=2")[1]["operations"]), 2)
+        self.assertEqual(len(self.read(operations.ROUTE, "hash=" + HASH)[1]["operations"]), 6)
+        self.assertEqual(len(self.read(operations.ROUTE, "reset=" + OLD.isoformat())[1]["operations"]), 3)
+        self.assertEqual(self.read(operations.ROUTE, "reset=2024-01-01")[1]["operations"], [])
+        self.assertEqual(self.read(operations.ROUTE, "type=999")[1]["operations"], [])
 
     def test_details_are_exact_and_reset_qualified(self):
         path = operations.ROUTE + "/" + OLD.isoformat() + "/2/0/0"
@@ -178,7 +178,7 @@ class PostgresOperationTest(unittest.TestCase):
 
     def test_database_is_not_written_by_api(self):
         before = self.db.execute("SELECT count(*) FROM archive_operations").fetchone()[0]
-        self.read(operations.ROUTE, "?limit=1")
+        self.read(operations.ROUTE, "limit=1")
         self.read(operations.ROUTE + "/2025-06-18/2/0/0")
         self.assertEqual(self.db.execute("SELECT count(*) FROM archive_operations").fetchone()[0],
                          before)
