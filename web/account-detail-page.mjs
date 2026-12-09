@@ -1,4 +1,5 @@
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -70,6 +71,7 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
 
 
 function clear() {
+  el("permanent-record-link").replaceChildren();
   market.clear();
   balances = null;
   balancePage = 0;
@@ -175,6 +177,7 @@ function renderReference() {
     const reference = parseAccountDetail(location.hash);
     reset.value = reference.reset;
     address.value = reference.account;
+    appendPermanentRecordLink(el("permanent-record-link"), accountDetailHref(reference.reset,reference.account));
     title.textContent = "Account " + reference.account + " · Reset " + reference.reset;
     if (!indexes) {
       status.textContent = "Select local search indexes to load this account.";
