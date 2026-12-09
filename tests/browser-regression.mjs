@@ -203,7 +203,7 @@ test("a reset-qualified download reference opens and round-trips without fetchin
 
 test("published historical download URL still opens with a partitioned legacy suffix", async () => {
   await withPage(async page => {
-    const old = "downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFD--2-3.xdr.zstd";
+    const old = "downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zstd";
     await open(page, old);
     await page.locator("#download-result").waitFor({state:"visible"});
     assert.equal(await page.getByLabel("Testnet reset date", {exact:true}).inputValue(), "2025-06-18");
