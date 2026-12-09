@@ -27,8 +27,9 @@ Optional query parameters:
 - reset: an ISO reset date; omitted means all reset dates.
 - status: all (default), listed, or missing. Missing records are retained.
 - limit: 1–1000, default 100.
+- sort: asc (default) or desc by reset date and exact object key.
 - cursor: opaque URL-safe continuation token from next_cursor (null at the end).
-  Keep reset and status unchanged; the page limit may change. The cursor includes
+  Keep reset, status, and sort unchanged; the page limit may change. The cursor includes
   the scan ID, filter scope, and the last returned reset-qualified object key.
   It is a position, not an authorization credential.
 - offset: legacy nonnegative page offset, default zero; cannot be combined

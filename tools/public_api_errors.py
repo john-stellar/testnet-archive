@@ -16,6 +16,7 @@ ERRORS = {
     "operation_not_found": (404, "No imported operation at this reset-qualified position"),
     "method_not_allowed": (405, "Read-only endpoint"),
     "inventory_changed": (409, "Inventory changed; restart pagination"),
+    "collection_changed": (409, "Archive collection changed; restart pagination"),
     "internal_error": (500, "Internal server error"),
     "catalog_unavailable": (503, "Public catalog unavailable"),
     "no_completed_inventory": (503, "No completed source inventory"),

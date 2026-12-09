@@ -35,7 +35,12 @@ Responses have `Cache-Control: no-store`.
 | `GET /api/v1/coverage` | Source-observed and imported ledger ranges for each known reset |
 | `GET /api/v1/coverage/YYYY-MM-DD` | One reset's range assessment |
 
-The collection routes also accept one optional `?reset=YYYY-MM-DD` filter.
+The collection routes accept an optional `?reset=YYYY-MM-DD` filter and
+optional `limit`, `sort`, and `cursor` controls. Existing requests without
+list controls return the complete ascending collection. Paginated requests
+default to 100 results (maximum 1000); follow `next_cursor` until null. Keep
+the route, reset filter, and sort unchanged; changed collections return 409.
+See [public list query conventions](public-list-queries.md).
 Detail routes reject query parameters. Every response identifies its schema,
 source, completed source-object scan ID, UTC scan time, and scope. Collection
 responses put results in `resets`; detail responses use a `reset` object.
@@ -75,7 +80,9 @@ including detail routes that otherwise reject query parameters. Use
 `?reset=YYYY-MM-DD&format=csv` for a filtered collection. JSON preserves
 the entire response envelope; CSV provides one row per reset (or one row
 for a detail route) with stable columns and repeated source-scan provenance.
-Nested ledger ranges are compact JSON in CSV cells; null values are empty
+Collection downloads retain list ordering and page boundaries; CSV includes
+`X-Archive-Next-Cursor` when another page is available. Nested ledger ranges
+are compact JSON in CSV cells; null values are empty
 cells, distinct from the JSON array `[]`. See the
 [source inventory export contract](source-inventory-api.md#download-query-results)
 for shared attachment and error behavior.

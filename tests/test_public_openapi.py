@@ -73,12 +73,13 @@ class OpenAPIContractTest(unittest.TestCase):
                 params = [self.resolve(p) for p in operation["parameters"]]
                 if path == inventory.api.ROUTE:
                     self.assertEqual({p["name"] for p in params},
-                                     {"reset", "status", "limit", "cursor", "offset", "scan_id"})
+                                     {"reset", "status", "limit", "cursor", "offset", "scan_id", "sort"})
                 elif "{reset}" in path:
                     self.assertEqual([(p["name"], p["in"], p["required"]) for p in params],
                                      [("reset", "path", True)])
                 else:
-                    self.assertEqual([(p["name"], p["in"]) for p in params], [("reset", "query")])
+                    self.assertEqual({(p["name"], p["in"]) for p in params},
+                                     {(name, "query") for name in ("reset", "limit", "sort", "cursor")})
 
     def test_inventory_responses(self):
         fixture = inventory.InventoryAPITest()

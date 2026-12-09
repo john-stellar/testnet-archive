@@ -33,7 +33,7 @@ def split_export_query(query):
     if not query:
         return query, None
     pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True,
-                      max_num_fields=7, errors="strict")
+                      max_num_fields=8, errors="strict")
     formats = [value for key, value in pairs if key == "format"]
     if not formats:
         return query, None
@@ -74,6 +74,8 @@ def export_response(path, payload, format_name):
         metadata_fields = RESET_METADATA
         fields = RESET_FIELDS if resource == "resets" else COVERAGE_FIELDS
         items = payload["resets"] if "resets" in payload else [payload["reset"]]
+        if payload.get("next_cursor") is not None:
+            headers["X-Archive-Next-Cursor"] = str(payload["next_cursor"])
     scan = payload.get("scan_id", payload.get("source_scan_id"))
     headers["X-Archive-Scan-Id"] = str(scan)
     output = io.StringIO(newline="")
