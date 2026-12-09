@@ -20,7 +20,9 @@ from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
                                  read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
-ROUTE = "/api/v1/source-inventory"
+API_ROOT = "/api/v1"
+ROUTE = API_ROOT + "/source-inventory"
+API_VERSION = "v1"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
@@ -152,6 +154,20 @@ def inventory(database, query):
         }
 
 
+def discovery():
+    return {"version": API_VERSION, "endpoints": {
+        "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
+        "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
+        "contracts": CONTRACT_ROUTE,
+    }}
+
+
+def error_response(status, message):
+    codes = {400: "invalid_request", 404: "not_found",
+             405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
+    return status, {"error": {"code": codes[status], "message": message}}
+
+
 def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
@@ -175,9 +191,10 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
-                    self.respond(404, {"error": "Unknown endpoint"})
-                    return
-                if url.path == ROUTE:
+                    status, result = 404, {"error": "Unknown endpoint"}
+                elif url.path in (API_ROOT, API_ROOT + "/"):
+                    status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
+                elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
                 elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
                     status, result = read_evidence(evidence_dsn, url.path, url.query)
@@ -205,12 +222,14 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = 503, {"error": "Evidence database unavailable"}
                 else:
                     raise
+            if status != 200:
+                status, result = error_response(status, result["error"])
             self.respond(status, result)
 
         do_HEAD = do_GET
 
         def reject_write(self):
-            self.respond(405, {"error": "Read-only endpoint"})
+            self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
 
