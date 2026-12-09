@@ -83,7 +83,9 @@ class PublicSearchHTTPTest(unittest.TestCase):
         port = self.start(None)
         status, payload, _ = self.request(port, "/api/v1/search?q=2")
         self.assertEqual(status, 503)
-        self.assertIn("not configured", payload["error"])
+        self.assertEqual(payload["error"]["code"], "unavailable")
+        self.assertIn("not configured", payload["error"]["message"])
+        self.assertNotIn("matches", payload)
 
 
 if __name__ == "__main__":
