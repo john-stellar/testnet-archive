@@ -32,12 +32,12 @@ export function historicalDownload(reset, key) {
 export function shareDownload(page, reset, key) {
   historicalDownload(reset, key);
   let url;
-  try { url = new URL("/downloads.html", page); }
+  try { url = new URL("downloads.html", page); }
   catch { throw new Error("A permanent download reference requires an HTTP(S) explorer page."); }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new Error("A permanent download reference requires an HTTP(S) explorer page.");
   }
-  // Keep published downloads.html links at the explorer origin across nested routes.
+  // Keep the explorer deployment subpath in the published reference.
   // Carry only the stable identity, never access tokens from the current page.
   url.search = new URLSearchParams({reset, key}).toString();
   url.hash = "";

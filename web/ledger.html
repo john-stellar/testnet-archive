@@ -36,7 +36,7 @@
       <p><a href="ledgers.html">Back to historical ledgers</a></p>
       <p>View one reset-qualified ledger, its decoded header, original header XDR, and transaction hashes from selected local indexes.</p>
     </section>
-    <aside class="notice">This page describes index observations only. A missing ledger does not establish missing historical data. The browser compares the SHA-256 of indexed header XDR bytes with the recorded ledger hash when both are available; this does not verify chain continuity. Displayed header XDR and decoded fields are index observations; the browser does not verify their correspondence or consensus authenticity. Original artifact bytes can be checked separately against a supplied independent pin. <a href="coverage.html#consensus-authenticity">See the basis and limitations of consensus authenticity assessments</a>.</aside>
+    <aside class="notice">This page describes index observations only. A missing ledger does not establish missing historical data. The browser compares the SHA-256 of indexed header XDR bytes with the recorded ledger hash when both are available; this does not verify chain continuity. Displayed header XDR and decoded fields are index observations; the browser does not verify their correspondence, independent pins, or consensus authenticity from these index observations alone. Original artifact bytes can be checked separately against a supplied independent pin. <a href="coverage.html#consensus-authenticity">See the basis and limitations of consensus authenticity assessments</a>.</aside>
     <section class="panel">
       <form id="ledger-detail-form">
         <fieldset>
