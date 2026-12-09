@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Serve read-only, reset-qualified PostgreSQL ledger metadata over HTTP."""
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from urllib.parse import urlsplit
+
+from public_ledgers import read_endpoint
+
+
+def handler(dsn):
+    class LedgerHandler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
+
+        def respond(self, status, payload):
+            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if status == 405:
+                self.send_header("Allow", "GET, HEAD")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def do_GET(self):
+            try:
+                url = urlsplit(self.path)
+                if url.scheme or url.netloc:
+                    status, payload = 404, {"error": "Unknown endpoint"}
+                else:
+                    status, payload = read_endpoint(dsn, url.path, url.query)
+            except (ValueError, UnicodeError):
+                status, payload = 400, {"error": "Invalid ledger API query"}
+            except OSError:
+                status, payload = 503, {"error": "Ledger database unavailable"}
+            except Exception as exc:
+                # psycopg is optional for other archive tooling.
+                import psycopg
+                if not isinstance(exc, psycopg.Error):
+                    raise
+                status, payload = 503, {"error": "Ledger database unavailable"}
+            self.respond(status, payload)
+
+        do_HEAD = do_GET
+
+        def reject_write(self):
+            self.respond(405, {"error": "Read-only endpoint"})
+
+        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+
+    return LedgerHandler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8081)
+    args = parser.parse_args()
+    # libpq reads runtime connection configuration; no DSN is stored in files.
+    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

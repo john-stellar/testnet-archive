@@ -1,3 +1,5 @@
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
 import {accountDetailHref, parseAccountDetail, accountRecord, accountCoverageMessage} from "./account-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
@@ -6,6 +8,8 @@ import {accountConfigurationRecord, configurationChangeSummary} from "./account-
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {createAccountMarketView} from "./account-market-activity.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const el = id => document.getElementById(id);
 const form = el("account-detail-form"), input = el("account-indexes");
@@ -67,6 +71,7 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
 
 
 function clear() {
+  el("permanent-record-link").replaceChildren();
   market.clear();
   balances = null;
   balancePage = 0;
@@ -172,6 +177,7 @@ function renderReference() {
     const reference = parseAccountDetail(location.hash);
     reset.value = reference.reset;
     address.value = reference.account;
+    appendPermanentRecordLink(el("permanent-record-link"), accountDetailHref(reference.reset,reference.account));
     title.textContent = "Account " + reference.account + " · Reset " + reference.reset;
     if (!indexes) {
       status.textContent = "Select local search indexes to load this account.";
@@ -198,6 +204,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   el("main-content").scrollIntoView();
 });
 window.addEventListener("hashchange",() => {
+  redirectCanonicalArchiveUrl();
   renderReference();
   title.tabIndex = -1;
   title.focus();

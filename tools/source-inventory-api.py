@@ -7,12 +7,17 @@ import binascii
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
+from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
+                                 read_endpoint as read_evidence)
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 ROUTE = "/api/v1/source-inventory"
@@ -147,7 +152,7 @@ def inventory(database, query):
         }
 
 
-def handler(database):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -169,14 +174,37 @@ def handler(database):
         def do_GET(self):
             try:
                 url = urlsplit(self.path)
-                if url.path != ROUTE or url.scheme or url.netloc:
+                if url.scheme or url.netloc:
                     self.respond(404, {"error": "Unknown endpoint"})
                     return
-                status, result = inventory(database, url.query)
+                if url.path == ROUTE:
+                    status, result = inventory(database, url.query)
+                elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
+                    status, result = read_evidence(evidence_dsn, url.path, url.query)
+                elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
+                      or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                    status, result = read_endpoint(
+                        database, resets_database, imported_snapshot, url.path, url.query
+                    )
+                elif url.path.startswith(CONTRACT_ROUTE + "/"):
+                    try:
+                        status, result = contract_endpoint(contract_dsn, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        # Never turn database failures into successful empty history.
+                        status, result = 503, {"error": "Imported contract activity unavailable"}
+                else:
+                    status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
-                status, result = 400, {"error": "Invalid inventory query"}
+                status, result = 400, {"error": "Invalid public API query"}
             except (OSError, sqlite3.Error):
-                status, result = 503, {"error": "Source inventory unavailable"}
+                status, result = 503, {"error": "Public catalog unavailable"}
+            except Exception as error:
+                if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
+                    status, result = 503, {"error": "Evidence database unavailable"}
+                else:
+                    raise
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -192,10 +220,19 @@ def handler(database):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="Existing persistent source-object catalog")
+    parser.add_argument("--resets-database", type=Path,
+                        help="Existing persistent reset discovery catalog")
+    parser.add_argument("--imported-coverage", type=Path,
+                        help="Trusted published imported-coverage JSON snapshot")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database)) as server:
+    with ThreadingHTTPServer(
+        (args.host, args.port),
+        handler(args.database, args.resets_database, args.imported_coverage,
+                evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"))
+    ) as server:
         server.serve_forever()
 
 

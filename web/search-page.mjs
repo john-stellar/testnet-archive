@@ -1,11 +1,12 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
-import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, ledgerFilter, MAX_TOTAL_BYTES} from "./search.mjs";
+import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, ledgerFilter, matchingResets, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "./global-search.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
 import {ledgerPage} from "./ledger-listing.mjs";
 import {transactionPage} from "./transaction-listing.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
 import {accountDetailHref} from "./account-reference.mjs";
+import {resolveLedgerReference} from "./ledger-reference.mjs";
 
 function matchAddress(match) {
   if (!match.address) return "—";
@@ -26,6 +27,8 @@ const to = document.getElementById("ledger-to");
 const status = document.getElementById("search-status");
 const output = document.getElementById("search-output");
 const rows = document.getElementById("search-rows");
+const resetSummary = document.getElementById("matching-resets");
+const resetSummaryRows = document.getElementById("matching-reset-rows");
 let indexes = null;
 const browse = document.getElementById("browse-ledgers");
 const transactionListing = form.hasAttribute("data-transaction-listing");
@@ -42,6 +45,8 @@ const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
   output.hidden = true;
+  if (resetSummary) resetSummary.hidden = true;
+  resetSummaryRows?.replaceChildren();
   if (pagination) pagination.hidden = true;
   heading.textContent = transactionListing ? "Transaction observations" : "Matching ledger records";
   cursors = [];
@@ -65,7 +70,19 @@ try {
   status.textContent = error.message;
 }
 
-function renderMatches(matches) {
+function renderMatches(matches, showResetSummary = false) {
+  if (resetSummary) {
+    const groups = showResetSummary ? matchingResets(matches) : [];
+    const fragment = document.createDocumentFragment();
+    for (const group of groups) {
+      const item = document.createElement("li");
+      item.textContent = group.reset + " — " + group.observations + " observation(s) across "
+        + group.ledgerCount + " distinct ledger(s)";
+      fragment.append(item);
+    }
+    resetSummaryRows.replaceChildren(fragment);
+    resetSummary.hidden = !groups.length;
+  }
   const fragment = document.createDocumentFragment();
   for (const match of matches) {
     const tr = document.createElement("tr");
@@ -165,14 +182,30 @@ async function loadResults(listing) {
     }
     const matches = filtered ? filtered.matches : searchIndexes(scopedIndexes, query.value);
     const scopeLabel = scope ? " for reset " + scope : "";
-    renderMatches(matches);
+    // An unscoped ledger sequence is discovery, never a chosen reset.
+    const ledgerReference = !listing && !transactionListing && parsed?.sequence
+      ? resolveLedgerReference(scopedIndexes, parsed.sequence, scope) : null;
+    renderMatches(matches, !scope && !filtered);
+    const matchedResets = !scope && !filtered ? matchingResets(matches).length : 0;
     status.textContent = matches.length
-      ? matches.length + " match(es) in " + scopedIndexes.length + " loaded index(es)" + scopeLabel + "."
+      ? matches.length + " match(es) in " + scopedIndexes.length + " loaded index(es)" + scopeLabel
+        + (matchedResets ? " across " + matchedResets + " matching reset(s)." : ".")
       : scope && !scopedIndexes.length
         ? "No loaded indexes for reset " + scope + ". Other archived batches may contain this identifier."
         : "No matches in the loaded indexes" + scopeLabel + ". Other archived batches may contain this identifier.";
     if (filtered && filtered.total > matches.length) {
       status.textContent += " Showing the first " + matches.length + " of " + filtered.total + " matching observations; narrow filters or browse pages.";
+    }
+    if (ledgerReference?.status === "ambiguous") {
+      status.textContent += " Ledger " + parsed.sequence + " exists in multiple resets (" +
+        ledgerReference.candidates.join(", ") +
+        "). Select a reset before sharing a ledger reference; no reset was selected automatically.";
+    } else if (ledgerReference?.status === "resolved") {
+      status.textContent += " Canonical ledger link: ";
+      const canonical = document.createElement("a");
+      canonical.href = ledgerReference.href;
+      canonical.textContent = "Ledger " + parsed.sequence + " · Reset " + ledgerReference.reset;
+      status.append(canonical);
     }
     noteMissing(filtered?.missing);
     if (parsed?.address && scopedIndexes.some(index => index.ledgers.some(ledger =>

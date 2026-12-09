@@ -1,24 +1,25 @@
 import {accountLifecycle} from "./account-lifecycle.mjs";
-import {validDate} from "./manifest.mjs";
+import {routeReset, routeAddress, routeFragment} from "./route-parameters.mjs";
 import {addressField, parseQuery, indexesForReset, searchIndexes} from "./search.mjs";
 
 export function accountDetailHref(reset, account) {
-  let parsed;
   try {
-    if (typeof account === "string") parsed = parseQuery(account);
-  } catch { /* use the reference-specific error */ }
-  if (!validDate(reset) || parsed?.address !== account || !/^[GM]/.test(account ?? "")) {
+    routeReset(reset);
+    routeAddress(account, account?.startsWith("G") ? "G" : "M");
+  } catch {
     throw new Error("Enter a valid reset date and Stellar G or M account address.");
   }
   return "account.html#reset=" + reset + "&account=" + account;
 }
 
 export function parseAccountDetail(fragment) {
-  const match = /^#reset=(\d{4}-\d{2}-\d{2})&account=(G[A-Z2-7]{55}|M[A-Z2-7]{68})$/.exec(fragment);
-  if (!match || match[0] !== fragment) throw new Error("Invalid account detail reference. Select a reset and account address.");
-  const [,reset,account] = match;
-  accountDetailHref(reset,account);
-  return {reset,account};
+  try {
+    const {reset, account} = routeFragment(fragment, ["reset", "account"]);
+    accountDetailHref(reset, account);
+    return {reset, account};
+  } catch {
+    throw new Error("Invalid account detail reference. Select a reset and account address.");
+  }
 }
 
 // Match the exact indexed address kind; a muxed ID is not a separate balance
