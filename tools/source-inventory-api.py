@@ -4,7 +4,7 @@
 import argparse
 import base64
 import binascii
-from contextlib import closing
+from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
@@ -16,7 +16,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
 from public_api_errors import api_error, error_payload, error_response
+from database_pool import connect_utc, open_database_pool
+from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
+from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_artifact_downloads import ROUTE as ARTIFACT_ROUTE, serve_artifact
 from public_contract_events import ROUTE as EVENTS_ROUTE, read_endpoint as read_events
 from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
 from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
@@ -169,11 +173,30 @@ def discovery():
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
-        "contract_events": EVENTS_ROUTE,
+        "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
+        "artifact_downloads": ARTIFACT_ROUTE, "accounts": ACCOUNT_ROUTE,
     }}
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None):
+def transaction_response(dsn, path, query):
+    """Use an independent PostgreSQL read-only transaction per public request."""
+    if dsn is None:
+        return read_transactions(None, path, query)
+    try:
+        with connect_utc(dsn) as connection:
+            with connection.transaction():
+                connection.execute("SET TRANSACTION READ ONLY")
+                return read_transactions(connection, path, query)
+    except (OSError, ImportError):
+        return 503, {"error": "Imported transaction database unavailable"}
+    except Exception as exc:
+        # psycopg is an optional dependency for the existing SQLite service.
+        if type(exc).__module__.startswith("psycopg"):
+            return 503, {"error": "Imported transaction database unavailable"}
+        raise
+
+
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, account_pool=None, *, publication_catalog=None, published_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -205,6 +228,12 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
                 elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
                     status, result = read_events(archive_dsn, url.path, url.query)
+                elif (url.path == TRANSACTIONS_ROUTE
+                      or url.path.startswith(TRANSACTIONS_ROUTE + "/")):
+                    status, result = transaction_response(archive_dsn, url.path, url.query)
+                elif url.path == ARTIFACT_ROUTE:
+                    serve_artifact(self, url.query, publication_catalog, published_root)
+                    return
                 elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
                 elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
@@ -227,6 +256,13 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = (read_operation_endpoint(url.path, url.query)
                                       if operations_enabled else
                                       (503, {"error": "Public operation database is not configured"}))
+                elif url.path.startswith(ACCOUNT_ROUTE + "/"):
+                    try:
+                        status, result = account_endpoint(account_pool, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        status, result = 503, {"error": "Imported account activity unavailable"}
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -267,17 +303,25 @@ def main():
     parser.add_argument("--operations", action="store_true",
                         help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
     parser.add_argument("--archive-dsn", help="Existing read-only PostgreSQL archive DSN")
+    parser.add_argument("--publication-catalog", type=Path,
+                        help="Trusted publication allowlist of verified public artifacts")
+    parser.add_argument("--published-root", type=Path,
+                        help="Existing public artifact storage root (never private ingestion)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer(
-        (args.host, args.port),
-        handler(args.database, args.resets_database, args.imported_coverage,
-                evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
-                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
-                operations_enabled=args.operations, archive_dsn=args.archive_dsn)
-    ) as server:
-        server.serve_forever()
+    with ExitStack() as stack:
+        dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
+        account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
+        with ThreadingHTTPServer(
+            (args.host, args.port),
+            handler(args.database, args.resets_database, args.imported_coverage,
+                    evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                    contract_dsn=dsn, account_pool=account_pool,
+                    operations_enabled=args.operations, archive_dsn=args.archive_dsn,
+                    publication_catalog=args.publication_catalog, published_root=args.published_root)
+        ) as server:
+            server.serve_forever()
 
 
 if __name__ == "__main__":

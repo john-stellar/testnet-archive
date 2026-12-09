@@ -15,6 +15,9 @@ major version. Unknown versions return 404 without an implicit fallback.
 | GET, HEAD | `/api/v1/contracts/{contract}/activity` | Reset-qualified contract activity |
 | GET, HEAD | `/api/v1/operations` | Reset-qualified operations |
 | GET, HEAD | `/api/v1/contract-events` | Reset-qualified contract events |
+| GET, HEAD | `/api/v1/transactions` | Reset-qualified transaction listing and retrieval |
+| GET, HEAD | `/api/v1/artifacts/download` | Published artifact bytes and ranges |
+| GET, HEAD | `/api/v1/accounts/{account}/activity` | Reset-qualified account activity |
 
 See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
 

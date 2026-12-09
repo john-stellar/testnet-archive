@@ -28,6 +28,17 @@ ERRORS = {
     "evidence_unavailable": (503, "Evidence database unavailable"),
     "operations_unconfigured": (503, "Public operation database is not configured"),
     "operations_unavailable": (503, "Public operation database unavailable"),
+    "transactions_unconfigured": (503, "Imported transaction database is not configured"),
+    "transactions_unavailable": (503, "Imported transaction database unavailable"),
+    "transaction_not_found": (404, "Transaction not found in retained imported records"),
+    "account_activity_unavailable": (503, "Imported account activity unavailable"),
+    "search_unconfigured": (503, "Public search database is not configured"),
+    "search_unavailable": (503, "Public search database unavailable"),
+    "manifest_unconfigured": (503, "Manifest publication is not configured"),
+    "manifest_not_found": (404, "Manifest not published"),
+    "manifest_catalog_changed": (409, "Manifest catalog changed; restart pagination"),
+    "manifest_unavailable": (503, "Manifest publication unavailable"),
+    "invalid_manifest_query": (400, "Invalid manifest query"),
 }
 DEFAULT_DETAILS = {
     400: "invalid_query", 404: "not_found", 405: "method_not_allowed",
