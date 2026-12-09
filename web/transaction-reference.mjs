@@ -1,18 +1,22 @@
 import {ledgerDetailHref, parseLedgerDetail} from "./ledger-reference.mjs";
+import {routeHash, routeFragment} from "./route-parameters.mjs";
 
 export function transactionDetailHref(reset, sequence, hash) {
-  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/i.test(hash) || hash.length !== 64) {
-    throw new Error("Invalid transaction hash.");
-  }
+  let normalized;
+  try { normalized = routeHash(hash); }
+  catch { throw new Error("Invalid transaction hash."); }
   return ledgerDetailHref(reset, sequence).replace("ledger.html", "transaction.html")
-    + "&hash=" + hash.toLowerCase();
+    + "&hash=" + normalized;
 }
 
 export function parseTransactionDetail(fragment) {
-  const match = /^(#reset=\d{4}-\d{2}-\d{2}&ledger=[1-9][0-9]{0,9})&hash=([0-9a-f]{64})$/i.exec(fragment);
-  if (!match || match[0] !== fragment) {
+  let values, reset, sequence, hash;
+  try {
+    values = routeFragment(fragment, ["reset", "ledger", "hash"]);
+    ({reset, sequence} = parseLedgerDetail("#reset=" + values.reset + "&ledger=" + values.ledger));
+    hash = routeHash(values.hash);
+  } catch {
     throw new Error("Invalid transaction detail reference. Open a transaction from the explorer.");
   }
-  const {reset, sequence} = parseLedgerDetail(match[1]);
-  return {reset, sequence, hash:match[2].toLowerCase()};
+  return {reset, sequence, hash};
 }
