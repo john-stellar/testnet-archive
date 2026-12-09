@@ -153,9 +153,9 @@ def handler(dsn=""):
                 with connect_utc(dsn, connect_timeout=5) as conn:
                     response = query_activity(conn, request)
             except Exception as exc:
-                import psycopg
-                if not isinstance(exc, (psycopg.Error, ValueError, OSError)):
-                    raise
+                if not isinstance(exc, (ValueError, OSError, ModuleNotFoundError)):
+                    if not type(exc).__module__.startswith("psycopg"):
+                        raise
                 return self.respond(503, {"error": "Asset activity unavailable"})
             self.respond(200, response)
 
