@@ -15,8 +15,9 @@ import sqlite3
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
-from public_api_errors import api_error, error_payload, error_response
 from public_query_exports import export_response, split_export_query
+from public_api_errors import api_error, error_payload, error_response
+import public_search as search
 from database_pool import connect_utc, open_database_pool
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
@@ -175,7 +176,8 @@ def discovery():
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
         "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
-        "artifact_downloads": ARTIFACT_ROUTE, "accounts": ACCOUNT_ROUTE,
+        "search": search.SEARCH_ROUTE, "artifact_downloads": ARTIFACT_ROUTE,
+        "accounts": ACCOUNT_ROUTE,
     }}
 
 
@@ -197,7 +199,7 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, account_pool=None, *, publication_catalog=None, published_root=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -239,7 +241,9 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                      OPERATIONS_ROUTE, ARTIFACT_ROUTE)
             prefixes = (RESETS_ROUTE, COVERAGE_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
                         OPERATIONS_ROUTE, CONTRACT_ROUTE, ACCOUNT_ROUTE)
-            if url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes)):
+            if (url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
+                    or url.path == search.SEARCH_ROUTE
+                    or url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
                 return url
             return None
 
@@ -292,6 +296,20 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                         raise
                     except Exception:
                         status, result = 503, {"error": "Imported account activity unavailable"}
+                elif (url.path == search.SEARCH_ROUTE or
+                      url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
+                    if search_pool is None:
+                        status, result = 503, {"error": "Public search database is not configured"}
+                    else:
+                        try:
+                            with search_pool.connection() as connection:
+                                connection.execute("SET TRANSACTION READ ONLY")
+                                status, result = search.read_endpoint(connection, url.path, url.query)
+                        except ValueError:
+                            raise
+                        except Exception:
+                            self.log_error("Public search storage unavailable")
+                            status, result = 503, {"error": "Public search database unavailable"}
                 else:
                     status, result = 404, {"error": "Unknown endpoint"}
             except (ValueError, UnicodeError):
@@ -346,16 +364,21 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
+    # The optional public PostgreSQL connection is separate from source SQLite.
+    # Configure it through the runtime environment, not a repository file.
+    search_dsn = os.getenv("TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN")
     with ExitStack() as stack:
         dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
         account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
+        search_pool = stack.enter_context(open_database_pool(search_dsn)) if search_dsn else None
         with ThreadingHTTPServer(
             (args.host, args.port),
             handler(args.database, args.resets_database, args.imported_coverage,
                     evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
                     contract_dsn=dsn, account_pool=account_pool,
                     operations_enabled=args.operations, archive_dsn=args.archive_dsn,
-                    publication_catalog=args.publication_catalog, published_root=args.published_root)
+                    search_pool=search_pool, publication_catalog=args.publication_catalog,
+                    published_root=args.published_root),
         ) as server:
             server.serve_forever()
 
