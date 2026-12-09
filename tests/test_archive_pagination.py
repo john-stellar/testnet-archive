@@ -96,6 +96,36 @@ class PaginationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             transaction_page(self.db, cursor=first.next_cursor)
 
+    def test_public_ledger_endpoint_against_postgres(self):
+        from contextlib import contextmanager
+        from public_ledgers import read_endpoint
+
+        @contextmanager
+        def connect(_dsn):
+            yield self.db
+
+        def read(path, query=""):
+            return read_endpoint("test-only", path, query, connect=connect)
+
+        route = "/api/v1/ledgers"
+        status, first = read(route, "reset=" + NEW.isoformat() + "&limit=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(first["ledgers"][0]["ledger_sequence"], 4294967295)
+        self.assertEqual(first["ledgers"][0]["close_time"], "0")
+        self.assertNotIn("header_xdr", first["ledgers"][0])
+        status, second = read(route, "reset=" + NEW.isoformat() +
+                              "&limit=2&cursor=" + first["next_cursor"])
+        self.assertEqual(status, 200)
+        self.assertEqual([row["ledger_sequence"] for row in second["ledgers"]], [3, 2])
+        self.assertIsNone(second["next_cursor"])
+        status, detail = read(route + "/" + OLD.isoformat() + "/2")
+        self.assertEqual(status, 200)
+        import base64
+        self.assertEqual(base64.b64decode(detail["ledger"]["header_xdr"]),
+                         f"{OLD}/2".encode())
+        self.assertEqual(detail["ledger"]["previous_ledger_hash"], ID.hex())
+        self.assertEqual(read(route + "/" + OLD.isoformat() + "/4")[0], 404)
+
     def test_activity_scope_and_tie_breaker(self):
         for kind, identity in (("account", ID), ("asset", KEY), ("contract", ID)):
             for transactions in (True, False):
