@@ -5,7 +5,9 @@ import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
 import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
+import {contractEventHref, parseContractEvent} from "../web/contract-event-reference.mjs";
 import {shareDownload, readDownload, historicalDownload, originalSourceObject} from "../web/downloads.mjs";
+import {assetDetailHref, parseAssetDetail} from "../web/asset-reference.mjs";
 import {artifactDetailHref, parseArtifactDetail, artifactObservations} from "../web/artifact-reference.mjs";
 
 const specification = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
@@ -16,6 +18,13 @@ const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";
 const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";
+const pool = "ab".repeat(32);
+const assets = [
+  {reset,type:"native",code:"",issuer:"",id:""},
+  {reset,type:"credit",code:"XLM",issuer:account,id:""},
+  {reset,type:"pool",code:"",issuer:"",id:pool},
+  {reset,type:"contract",code:"",issuer:"",id:contract}
+];
 
 test("published URL examples match the actual builders, parsers, and deployed pages", () => {
   const examples = [
@@ -24,7 +33,10 @@ test("published URL examples match the actual builders, parsers, and deployed pa
     [accountDetailHref(reset, account), parseAccountDetail, {reset, account}],
     [accountDetailHref(reset, muxed), parseAccountDetail, {reset, account: muxed}],
     [contractDetailHref(reset, contract), parseContractDetail, {reset, contract}],
-    [artifactDetailHref(reset, hash.toUpperCase()), parseArtifactDetail, {reset, digest:hash}]
+    [contractEventHref(reset, 2, hash, 0, 0), parseContractEvent,
+      {reset, sequence:2, hash, position:0, event:0}],
+    [artifactDetailHref(reset, hash.toUpperCase()), parseArtifactDetail, {reset, digest:hash}],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail,reference])
   ];
   for (const [href, parse, expected] of examples) {
     assert.ok(specification.includes("`" + href + "`"), href);
@@ -48,7 +60,9 @@ test("permanent detail references cannot silently lose or duplicate their reset"
     [transactionDetailHref(reset, 2, hash), parseTransactionDetail],
     [accountDetailHref(reset, account), parseAccountDetail],
     [contractDetailHref(reset, contract), parseContractDetail],
-    [artifactDetailHref(reset, hash), parseArtifactDetail]
+    [contractEventHref(reset, 2, hash, 0, 0), parseContractEvent],
+    [artifactDetailHref(reset, hash), parseArtifactDetail],
+    ...assets.map(reference => [assetDetailHref(reference),parseAssetDetail])
   ]) {
     const fragment = new URL(href, origin).hash;
     assert.throws(() => parse(fragment.replace("reset=" + reset + "&", "")));
