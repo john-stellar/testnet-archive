@@ -76,7 +76,7 @@ def recorded_changes(stream):
     return {"count": count, "rows": rows}
 
 
-def indexed_operation_trustlines(record, arm):
+def indexedOperationTrustlines(record, arm):
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)
     positions = {digest: i for i, digest in enumerate(hashes) if counts[digest] == 1}

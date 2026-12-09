@@ -31,7 +31,7 @@ def operation_result(result, committed, stream):
             "applied": applied, "effects": effects}
 
 
-def indexed_operation_results(record, arm):
+def indexedOperationResults(record, arm):
     """Join unique envelope hashes and aligned result and metadata vectors."""
     hashes = [processing.result.transaction_hash.hash for processing in arm.tx_processing]
     counts = Counter(hashes)

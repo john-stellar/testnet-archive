@@ -33,7 +33,7 @@ def operation_accounts(envelope, operation):
     return sorted(accounts)
 
 
-def indexed_transaction_operations(record, arm):
+def indexedTransactionOperations(record, arm):
     """Keep repeated operation types; omit missing or ambiguous transactions."""
     counts = Counter(p.result.transaction_hash.hash for p in arm.tx_processing)
     matches = {}

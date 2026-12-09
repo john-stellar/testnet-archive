@@ -8,7 +8,7 @@ from activity_associations import collect_references
 from ledger_order import _envelopes, envelope_hash
 
 
-def indexed_account_activity(record, arm):
+def indexedAccountActivity(record, arm):
     """Index submitted and recorded references, not proof of authorization.
 
     A missing hash denotes unavailable or ambiguous metadata; an empty list
@@ -30,7 +30,7 @@ def indexed_account_activity(record, arm):
         accounts[digest.hex()] = sorted(StrKey.encode_ed25519_public_key(key)
                                        for key in refs.accounts)
         muxed[digest.hex()] = sorted(StrKey.encode_med25519_public_key(
-            key + muxed_id.to_bytes(8, "big")) for key, muxed_id in refs.muxed_accounts)
+            key + muxedId.to_bytes(8, "big")) for key, muxedId in refs.muxed_accounts)
     if not accounts:
         return {}
     return {"transaction_account_addresses": accounts,

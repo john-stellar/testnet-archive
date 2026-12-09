@@ -27,7 +27,7 @@ def configuration(entry):
     }
 
 
-def indexed_account_configuration_changes(record, arm):
+def indexedAccountConfigurationChanges(record, arm):
     """Only compare images of the same account in the same recorded stream.
 
     An update without a prior image is explicitly unknown, not proof of a

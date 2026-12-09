@@ -18,7 +18,7 @@ def snapshot(entry):
             "flags": line.flags.uint32}
 
 
-def indexed_account_balance_changes(record, arm):
+def indexedAccountBalanceChanges(record, arm):
     """Keep original stream positions and only locally observed prior values."""
     accounts = {}
     success = (xdr.TransactionResultCode.txSUCCESS,

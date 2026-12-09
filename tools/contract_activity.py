@@ -8,7 +8,7 @@ from activity_associations import collect_references
 from ledger_order import _envelopes, envelope_hash
 
 
-def indexed_contract_activity(record, arm):
+def indexedContractActivity(record, arm):
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)
     positions = {digest: i for i, digest in enumerate(hashes) if counts[digest] == 1}

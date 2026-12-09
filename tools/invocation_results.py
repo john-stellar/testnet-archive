@@ -17,7 +17,7 @@ def return_value(meta):
     return None if soroban is None else soroban.return_value
 
 
-def indexed_invocation_results(record, arm):
+def indexedInvocationResults(record, arm):
     """Associate transaction-level return metadata with a single applied call.
 
     Never attribute an upload, constructor, internal call, or failed transaction's

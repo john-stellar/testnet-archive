@@ -12,7 +12,7 @@ def event_value(value):
     return {"xdr_hex": value.to_xdr_bytes().hex()}
 
 
-def indexed_contract_events(arm):
+def indexedContractEvents(arm):
     """Keep transaction-local event positions and ordered SCVal topics.
 
     Diagnostic events are a separate stream, not committed event evidence.
@@ -47,7 +47,7 @@ def indexed_contract_events(arm):
     return rows
 
 
-def indexed_contract_diagnostics(arm):
+def indexedContractDiagnostics(arm):
     """Project diagnostic observations separately from committed event evidence."""
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)
@@ -76,7 +76,7 @@ def indexed_contract_diagnostics(arm):
     return rows
 
 
-def indexed_diagnostic_availability(arm):
+def indexedDiagnosticAvailability(arm):
     """Report the entire source diagnostic vector, before contract filtering.
 
     Empty vectors prove only that no diagnostics were recorded in this source,

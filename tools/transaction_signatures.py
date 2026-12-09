@@ -30,7 +30,7 @@ def envelope_signatures(envelope):
     raise ValueError("Unsupported transaction envelope")
 
 
-def indexed_transaction_signatures(record, arm):
+def indexedTransactionSignatures(record, arm):
     """Match unique processing hashes; omit missing or ambiguous envelopes."""
     counts = Counter(tx.result.transaction_hash.hash for tx in arm.tx_processing)
     matches, ambiguous = {}, set()

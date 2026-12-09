@@ -5,7 +5,7 @@ from stellar_sdk import StrKey, xdr
 from ledger_changes import extract_ledger_changes
 
 
-def indexed_account_lifecycle(record, arm):
+def indexedAccountLifecycle(record, arm):
     rows = []
     success = (xdr.TransactionResultCode.txSUCCESS,
                xdr.TransactionResultCode.txFEE_BUMP_INNER_SUCCESS)

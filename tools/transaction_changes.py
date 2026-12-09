@@ -11,7 +11,7 @@ MAX_ROWS = 100
 MAX_KEY_BYTES = 256
 
 
-def indexed_transaction_changes(record, arm):
+def indexedTransactionChanges(record, arm):
     """Preserve processing identity and original vector positions.
 
     Match the effective-change projection: failed operation effects, prior
