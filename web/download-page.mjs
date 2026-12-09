@@ -1,6 +1,9 @@
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {historicalDownload, shareDownload, readDownload} from "./downloads.mjs";
 
 import {checkUpstream, availabilityLabel} from "./data-availability.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const el = id => document.getElementById(id);
 let current = null;
