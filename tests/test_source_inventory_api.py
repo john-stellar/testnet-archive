@@ -216,6 +216,48 @@ class InventoryAPITest(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertNotIn("Content-Disposition", headers)
 
+    def assert_error(self, response, status, code, message):
+        actual, payload, headers = response
+        self.assertEqual(actual, status)
+        categories = {400: "invalid_request", 404: "not_found", 405: "method_not_allowed",
+                      409: "conflict", 500: "internal_error", 503: "unavailable"}
+        self.assertEqual(payload, {"error": {"code": categories[status], "message": message,
+                                             "detail_code": code, "status": status}})
+        self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    def test_standard_error_responses(self):
+        self.assert_error(self.request(), 503, "catalog_unavailable",
+                          "Public catalog unavailable")
+        self.scan(listing())
+        self.assert_error(self.request("?limit=secret"), 400, "invalid_query",
+                          "Invalid public API query")
+        self.assert_error(self.request(route="/unknown"), 404, "not_found",
+                          "Unknown endpoint")
+        self.assert_error(self.request(method="TRACE"), 405, "method_not_allowed",
+                          "Read-only endpoint")
+        self.assert_error(self.request(method="POST"), 405, "method_not_allowed",
+                          "Read-only endpoint")
+        self.assert_error(self.request("?scan_id=999"), 409, "inventory_changed",
+                          "Inventory changed; restart pagination")
+        self.assert_error(self.request(route="/api/v1/resets"), 503,
+                          "reset_catalog_unconfigured", "Reset discovery catalog is not configured")
+        with patch.object(api, "inventory", side_effect=RuntimeError("private database path")):
+            with self.assertLogs(level="ERROR"):
+                self.assert_error(self.request(), 500, "internal_error",
+                                  "Internal server error")
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("DELETE FROM source_scans")
+            db.commit()
+        self.assert_error(self.request(), 503, "no_completed_inventory",
+                          "No completed source inventory")
+
+        get = self.request("?limit=0")
+        status, payload, headers = self.request("?limit=0", method="HEAD")
+        self.assertEqual((status, payload), (400, None))
+        self.assertEqual(headers["Content-Length"], get[2]["Content-Length"])
+
     def test_reject_invalid_queries_and_writes(self):
         self.scan(listing())
         before = self.database.read_bytes()

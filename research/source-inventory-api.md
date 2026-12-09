@@ -73,3 +73,28 @@ pages. CSV uses UTF-8, CRLF record separators, standard CSV escaping, JSON
 booleans and nested values, and empty cells for null. Formula-like text is
 prefixed with an apostrophe for spreadsheet safety. Errors remain ordinary
 JSON responses without an attachment, and HEAD returns download headers only.
+
+## Standard error responses
+
+Public JSON routes retain the v1 nested `error` object: `code` is the
+existing category, `message` is a safe explanatory message, and the additive
+`detail_code` and `status` fields identify the specific reason and HTTP
+status. Successful response formats are unchanged. For example:
+
+```json
+{"error":{"code":"conflict","message":"Inventory changed; restart pagination","detail_code":"inventory_changed","status":409}}
+```
+
+| HTTP status | Category | Example detail codes |
+| --- | --- | --- |
+| 400 | `invalid_request` | `invalid_query`, `unexpected_query` |
+| 404 | `not_found` | `not_found`, `unknown_reset` |
+| 405 | `method_not_allowed` | `method_not_allowed` |
+| 409 | `conflict` | `inventory_changed` |
+| 500 | `internal_error` | `internal_error` |
+| 503 | `unavailable` | `catalog_unavailable`, `no_completed_inventory`, `reset_catalog_unconfigured` |
+
+Other HTTP protocol errors use `http_error` with the applicable status and
+standard phrase. Responses never expose exception text or request input.
+HEAD returns the same status and headers as GET without a body; 405 responses
+include `Allow: GET, HEAD`. Errors are not cached.
