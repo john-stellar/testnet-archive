@@ -5,7 +5,7 @@ import unittest
 from stellar_sdk import StrKey, xdr
 from test_ledger_order import envelope_hash, ordered_fixture, processing
 from ledger_order import _envelopes
-from transaction_operations import indexed_transaction_operations
+from transaction_operations import indexedTransactionOperations
 
 
 def operation(kind, payload):
@@ -35,7 +35,7 @@ class OperationConfigurationTest(unittest.TestCase):
                 first, second = envelope_hash(ordinary), envelope_hash(bump)
                 arm.tx_processing = [processing(second, version), processing(first, version)]
                 meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes())
-                rows = indexed_transaction_operations(meta, getattr(meta, f"v{version}"))[
+                rows = indexedTransactionOperations(meta, getattr(meta, f"v{version}"))[
                     "transaction_operation_configuration"][first.hex()]
                 source = StrKey.encode_ed25519_public_key(bytes([1]) * 32)
                 self.assertEqual(rows, [
