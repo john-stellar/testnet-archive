@@ -72,3 +72,17 @@ not agree. The service does not silently synchronize, infer missing historical
 objects, or promote upstream observations into verified imported coverage.
 The built-in standard-library HTTP server is intended for loopback integration;
 expose it publicly only behind managed TLS, concurrency, and request limits.
+
+## Download query results
+
+All four routes also accept `format=json` or `format=csv` for downloads,
+including detail routes that otherwise reject query parameters. Use
+`?reset=YYYY-MM-DD&format=csv` for a filtered collection. JSON preserves
+the entire response envelope; CSV provides one row per reset (or one row
+for a detail route) with stable columns and repeated source-scan provenance.
+Collection downloads retain list ordering and page boundaries; CSV includes
+`X-Archive-Next-Cursor` when another page is available. Nested ledger ranges
+are compact JSON in CSV cells; null values are empty
+cells, distinct from the JSON array `[]`. See the
+[source inventory export contract](source-inventory-api.md#download-query-results)
+for shared attachment and error behavior.
