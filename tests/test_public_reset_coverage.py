@@ -5,6 +5,10 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import importlib.util
 import json
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 import sqlite3
 import sys
@@ -103,6 +107,34 @@ class ResetCoverageAPITest(unittest.TestCase):
             raw = response.read()
             return (response.status, json.loads(raw) if raw else None,
                     dict(response.getheaders()))
+
+    def run_documented_example(self, language, command):
+        if not shutil.which(command[0]):
+            self.skipTest(f"{command[0]} is not installed")
+        document = (ROOT / "research" / "public-api-examples.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"^```" + language + r"\n(.*?)^```$", document, re.M | re.S)
+        self.assertEqual(len(blocks), 1)
+        environment = dict(os.environ, API_BASE_URL=f"http://127.0.0.1:{self.port}", RESET=RESET)
+        result = subprocess.run(
+            command, input=blocks[0], text=True, capture_output=True,
+            env=environment, timeout=30, check=True,
+        )
+        resets, coverage_result = map(json.loads, result.stdout.splitlines())
+        self.assertEqual([item["reset_date"] for item in resets["resets"]],
+                         [EMPTY, OLDER, RESET])
+        self.assertEqual(coverage_result["reset"]["reset_date"], RESET)
+        self.assertEqual(coverage_result["reset"]["source_ranges"], [[2, 6], [10, 12]])
+
+    def test_documented_python_example(self):
+        self.run_documented_example("python", [sys.executable, "-"])
+
+    def test_documented_javascript_example(self):
+        self.run_documented_example("javascript", ["node", "--input-type=module"])
+
+    def test_documented_curl_example(self):
+        if not shutil.which("curl"):
+            self.skipTest("curl is not installed")
+        self.run_documented_example("bash", ["bash", "-s"])
 
     def test_resets_include_empty_and_disappeared_prefixes(self):
         before = (self.source_db.read_bytes(), self.resets_db.read_bytes())
