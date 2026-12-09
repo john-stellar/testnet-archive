@@ -1288,7 +1288,9 @@
             "type": "object",
             "required": [
               "code",
-              "message"
+              "message",
+              "detail_code",
+              "status"
             ],
             "properties": {
               "code": {
@@ -1298,11 +1300,20 @@
                   "not_found",
                   "method_not_allowed",
                   "conflict",
-                  "unavailable"
+                  "unavailable",
+                  "internal_error",
+                  "http_error"
                 ]
               },
               "message": {
                 "type": "string"
+              },
+              "detail_code": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 400
               }
             }
           }

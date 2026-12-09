@@ -7,6 +7,7 @@ import binascii
 from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,7 @@ import sqlite3
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
+from public_api_errors import api_error, error_payload, error_response
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from database_pool import connect_utc, open_database_pool
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
@@ -145,9 +147,9 @@ def inventory(database, query):
             (SOURCE,),
         ).fetchone()
         if scan is None:
-            return 503, {"error": "No completed source inventory"}
+            return api_error("no_completed_inventory")
         if expected is not None and expected != scan["id"]:
-            return 409, {"error": "Inventory changed; restart pagination"}
+            return api_error("inventory_changed")
         statement, args = page_statement(reset, status, limit, offset, after)
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
@@ -178,12 +180,6 @@ def discovery():
     }}
 
 
-def error_response(status, message):
-    codes = {400: "invalid_request", 404: "not_found",
-             405: "method_not_allowed", 409: "conflict", 503: "unavailable"}
-    return status, {"error": {"code": codes[status], "message": message}}
-
-
 def transaction_response(dsn, path, query):
     """Use an independent PostgreSQL read-only transaction per public request."""
     if dsn is None:
@@ -209,8 +205,10 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             self.connection.settimeout(10)
 
         def respond(self, status, payload):
-            if status >= 400 and isinstance(payload.get("error"), str):
-                status, payload = error_response(status, payload["error"])
+            if status >= 400:
+                error = payload.get("error")
+                payload = error_payload(status, error.get("detail_code") if isinstance(error, dict) else None,
+                                        error if isinstance(error, str) else None)
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -280,7 +278,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
                     status, result = 503, {"error": "Evidence database unavailable"}
                 else:
-                    raise
+                    logging.error("Unexpected public API failure (%s)", type(error).__name__)
+                    status, result = api_error("internal_error")
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -289,6 +288,12 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+
+        def send_error(self, code, message=None, explain=None):
+            # Do not expose request-derived protocol error text.
+            self.close_connection = True
+            status = 405 if code == 501 else code
+            self.respond(status, error_payload(status))
 
     return InventoryHandler
 
