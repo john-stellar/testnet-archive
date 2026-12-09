@@ -6,7 +6,7 @@ import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-
 import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
 import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
 import {contractEventHref, parseContractEvent} from "../web/contract-event-reference.mjs";
-import {shareDownload, readDownload, historicalDownload, originalSourceObject} from "../web/downloads.mjs";
+import {shareDownload, readDownload, historicalDownload, originalSourceObject, retainedDownloadHref} from "../web/downloads.mjs";
 import {assetDetailHref, parseAssetDetail} from "../web/asset-reference.mjs";
 import {artifactDetailHref, parseArtifactDetail, artifactObservations} from "../web/artifact-reference.mjs";
 
@@ -176,4 +176,22 @@ test("old download URLs accept reordered fields but reject ambiguous identities"
     "?reset=" + reset,
     "?key=" + encodeURIComponent(key)
   ]) assert.throws(() => readDownload(invalid));
+});
+
+
+test("retained downloads preserve reset and key across nested routes without leaking temporary URLs", () => {
+  const signedNested = origin + "resets/" + reset + "/downloads?X-Amz-Signature=temporary#section";
+  const retained = new URL(retainedDownloadHref(signedNested, reset, key));
+  assert.equal(retained.origin, new URL(origin).origin);
+  assert.equal(retained.pathname, "/api/download");
+  assert.equal(retained.hash, "");
+  assert.deepEqual([...retained.searchParams], [["reset", reset], ["key", key]]);
+  assert.equal(readDownload(retained.search).key, key);
+  assert.doesNotMatch(retained.href, /X-Amz-|Signature|credential/i);
+  assert.notEqual(retainedDownloadHref(origin, reset, key), retainedDownloadHref(origin, other, key));
+  for (const page of ["file:///tmp/index.html", "javascript:alert(1)", "https://user:pass@example.test/"]) {
+    assert.throws(() => retainedDownloadHref(page, reset, key), /HTTP\(S\) explorer page/);
+  }
+  assert.throws(() => retainedDownloadHref(origin, reset, "../object"), /exact relative/);
+  assert.ok(specification.includes("api/download?reset={reset}&key={encoded-key}"));
 });

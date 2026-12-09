@@ -24,6 +24,7 @@ the corresponding reference without changing its identity.
 | Liquidity-pool shares | `asset.html#reset={reset}&type=pool&id={pool-id}` |
 | Contract-associated asset | `asset.html#reset={reset}&type=contract&id={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Retained batch download | `api/download?reset={reset}&key={encoded-key}` |
 | Content-addressed artifact | `artifact.html#reset={reset}&sha256={sha256}` |
 | Source provenance | `provenance.html#reset={reset}&key={encoded-key}&digest={sha256}` |
 | Verification evidence | `verification.html#reset={reset}&ledger={ledger}&type={type}[&digest={sha256}]` |
@@ -159,8 +160,13 @@ at request time. Deliver that URL only as an ephemeral response, never as a
 bookmark, index identifier, manifest reference, redirect target stored for later,
 or archived record field. Changing buckets, providers, signing keys, or expiry
 must not change the permanent reference. Do not sign private ingestion objects
-or expose their storage locations. The present static download page links to
-the anonymous public Galexie source; it does not implement a signed gateway.
+or expose their storage locations. The static download page retains the original anonymous Galexie source link and
+also offers a separate retained download route. That route validates the same
+reset-qualified key, selects only independently verified published copies from
+a trusted index, and never falls back to the upstream source. It responds 400
+for malformed references, 404 for unpublished objects, and 503 when publication
+metadata or the configured public destination is unavailable. It does not
+implement a signed gateway.
 An upstream object may disappear or change, so independently pinned digests
 and retained bytes remain necessary.
 
