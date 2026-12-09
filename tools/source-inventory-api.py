@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_contract_events import ROUTE as EVENTS_ROUTE, read_endpoint as read_events
 from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
 from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
 from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
@@ -166,6 +167,7 @@ def discovery():
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
         "provenance": PROVENANCE_ROUTE, "verifications": VERIFICATIONS_ROUTE,
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
+        "contract_events": EVENTS_ROUTE,
     }}
 
 
@@ -175,7 +177,7 @@ def error_response(status, message):
     return status, {"error": {"code": codes[status], "message": message}}
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -201,6 +203,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = 404, {"error": "Unknown endpoint"}
                 elif url.path in (API_ROOT, API_ROOT + "/"):
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
+                elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
+                    status, result = read_events(archive_dsn, url.path, url.query)
                 elif url.path == ROUTE:
                     status, result = inventory(database, url.query)
                 elif url.path in (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE):
@@ -257,6 +261,7 @@ def main():
                         help="Trusted published imported-coverage JSON snapshot")
     parser.add_argument("--operations", action="store_true",
                         help="Enable PostgreSQL operation endpoints using private libpq runtime configuration")
+    parser.add_argument("--archive-dsn", help="Existing read-only PostgreSQL archive DSN")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
@@ -265,7 +270,7 @@ def main():
         handler(args.database, args.resets_database, args.imported_coverage,
                 evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
                 contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
-                operations_enabled=args.operations)
+                operations_enabled=args.operations, archive_dsn=args.archive_dsn)
     ) as server:
         server.serve_forever()
 
