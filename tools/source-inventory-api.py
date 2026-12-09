@@ -2,19 +2,18 @@
 """Serve read-only, paginated public source-object observations from SQLite."""
 
 import argparse
-import base64
-import binascii
 from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import os
 from pathlib import Path
-import re
 import sqlite3
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import testnet_archive as archive
+from public_query import (decode_token, encode_token, number, page_limit,
+                          parameters as query_parameters, sort_order)
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
 from database_pool import connect_utc, open_database_pool
@@ -35,32 +34,19 @@ API_VERSION = "v1"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
-def number(value, minimum, maximum):
-    if not re.fullmatch(r"[0-9]{1,19}", value):
-        raise ValueError("invalid numeric parameter")
-    value = int(value)
-    if not minimum <= value <= maximum:
-        raise ValueError("numeric parameter out of range")
-    return value
-
-
-def encode_cursor(scan, reset, status, row):
+def encode_cursor(scan, reset, status, row, sort="asc"):
     payload = [1, scan, reset, status, row["reset_date"], row["object_key"]]
-    return base64.urlsafe_b64encode(
-        json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    ).decode("ascii").rstrip("=")
+    # Preserve existing ascending cursor tokens; descending tokens have a
+    # distinct version and cannot be used in an ascending query.
+    if sort == "desc":
+        payload[0] = 2
+    return encode_token(payload)
 
 
-def decode_cursor(token, reset, status):
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,2048}", token):
-        raise ValueError("invalid inventory cursor")
-    try:
-        payload = json.loads(base64.b64decode(
-            token + "=" * (-len(token) % 4), altchars=b"-_", validate=True))
-    except (ValueError, UnicodeError, binascii.Error) as exc:
-        raise ValueError("invalid inventory cursor") from exc
+def decode_cursor(token, reset, status, sort="asc"):
+    payload = decode_token(token)
     if (not isinstance(payload, list) or len(payload) != 6
-            or type(payload[0]) is not int or payload[0] != 1
+            or type(payload[0]) is not int or payload[0] != (1 if sort == "asc" else 2)
             or type(payload[1]) is not int or not 1 <= payload[1] <= 2**63 - 1
             or payload[2:4] != [reset, status]
             or not isinstance(payload[4], str) or not isinstance(payload[5], str)):
@@ -77,19 +63,16 @@ def decode_cursor(token, reset, status):
 
 
 def parameters(query):
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
-                      max_num_fields=6, errors="strict") if query else {}
-    if any(key not in {"reset", "status", "limit", "offset", "scan_id", "cursor"}
-           or len(value) != 1 for key, value in values.items()):
-        raise ValueError("unknown or repeated parameter")
-    values = {key: value[0] for key, value in values.items()}
+    values = query_parameters(query, {"reset", "status", "limit", "offset",
+                                      "scan_id", "cursor", "sort"})
+    sort = sort_order(values.get("sort", "asc"))
     reset = values.get("reset")
     if reset is not None:
         archive.backref.validate_reset_date(reset)
     status = values.get("status", "all")
     if status not in {"all", "listed", "missing"}:
         raise ValueError("invalid status")
-    limit = number(values.get("limit", "100"), 1, 1000)
+    limit = page_limit(values)
     offset = number(values.get("offset", "0"), 0, 2**63 - 1)
     scan = number(values["scan_id"], 1, 2**63 - 1) if "scan_id" in values else None
     if offset and scan is None:
@@ -98,14 +81,16 @@ def parameters(query):
     if "cursor" in values:
         if "offset" in values:
             raise ValueError("cursor and offset are mutually exclusive")
-        cursor_scan, after = decode_cursor(values["cursor"], reset, status)
+        cursor_scan, after = decode_cursor(values["cursor"], reset, status, sort)
         if scan is not None and scan != cursor_scan:
             raise ValueError("scan_id does not match cursor")
         scan = cursor_scan
-    return reset, status, limit, offset, scan, after
+    return reset, status, limit, offset, scan, after, sort
 
 
-def page_statement(reset, status, limit, offset, after):
+def page_statement(reset, status, limit, offset, after, sort="asc"):
+    direction = sort_order(sort).upper()
+    operator = ">" if direction == "ASC" else "<"
     clauses, args = ["source = ?"], [SOURCE]
     if reset is not None:
         clauses.append("reset_date = ?")
@@ -115,16 +100,16 @@ def page_statement(reset, status, limit, offset, after):
         args.append(int(status == "listed"))
     if after is not None:
         if reset is None:
-            clauses.append("(reset_date, object_key) > (?, ?)")
+            clauses.append(f"(reset_date, object_key) {operator} (?, ?)")
             args.extend(after)
         else:
-            clauses.append("object_key > ?")
+            clauses.append(f"object_key {operator} ?")
             args.append(after[1])
     statement = (
         "SELECT reset_date, object_key, relative_key, first_ledger, last_ledger, "
         "size_bytes, compression, first_seen_at, last_seen_at, listed_in_latest_scan "
         "FROM source_object_status WHERE " + " AND ".join(clauses) +
-        " ORDER BY reset_date, object_key LIMIT ?"
+        f" ORDER BY reset_date {direction}, object_key {direction} LIMIT ?"
     )
     args.append(limit + 1)
     # Retain legacy offset requests without using OFFSET on cursor requests.
@@ -135,7 +120,7 @@ def page_statement(reset, status, limit, offset, after):
 
 
 def inventory(database, query):
-    reset, status, limit, offset, expected, after = parameters(query)
+    reset, status, limit, offset, expected, after, sort = parameters(query)
     uri = Path(database).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
@@ -150,7 +135,7 @@ def inventory(database, query):
             return api_error("no_completed_inventory")
         if expected is not None and expected != scan["id"]:
             return api_error("inventory_changed")
-        statement, args = page_statement(reset, status, limit, offset, after)
+        statement, args = page_statement(reset, status, limit, offset, after, sort)
         rows = connection.execute(statement, args).fetchall()
         items = [dict(row, listed_in_latest_scan=bool(row["listed_in_latest_scan"]))
                  for row in rows[:limit]]
@@ -164,7 +149,7 @@ def inventory(database, query):
             "source": SOURCE, "scope": SCOPE, "scan_id": scan["id"],
             "observed_at": scan["observed_at"], "objects": items,
             "next_offset": offset + limit if after is None and len(rows) > limit else None,
-            "next_cursor": encode_cursor(scan["id"], reset, status, items[-1])
+            "next_cursor": encode_cursor(scan["id"], reset, status, items[-1], sort)
             if len(rows) > limit else None,
         }
 

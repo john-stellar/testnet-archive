@@ -35,7 +35,12 @@ Responses have `Cache-Control: no-store`.
 | `GET /api/v1/coverage` | Source-observed and imported ledger ranges for each known reset |
 | `GET /api/v1/coverage/YYYY-MM-DD` | One reset's range assessment |
 
-The collection routes also accept one optional `?reset=YYYY-MM-DD` filter.
+The collection routes accept an optional `?reset=YYYY-MM-DD` filter and
+optional `limit`, `sort`, and `cursor` controls. Existing requests without
+list controls return the complete ascending collection. Paginated requests
+default to 100 results (maximum 1000); follow `next_cursor` until null. Keep
+the route, reset filter, and sort unchanged; changed collections return 409.
+See [public list query conventions](public-list-queries.md).
 Detail routes reject query parameters. Every response identifies its schema,
 source, completed source-object scan ID, UTC scan time, and scope. Collection
 responses put results in `resets`; detail responses use a `reset` object.
