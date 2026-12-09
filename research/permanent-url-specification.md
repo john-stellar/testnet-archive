@@ -24,6 +24,7 @@ the corresponding reference without changing its identity.
 | Liquidity-pool shares | `asset.html#reset={reset}&type=pool&id={pool-id}` |
 | Contract-associated asset | `asset.html#reset={reset}&type=contract&id={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Content-addressed artifact | `artifact.html#reset={reset}&sha256={sha256}` |
 | Source provenance | `provenance.html#reset={reset}&key={encoded-key}&digest={sha256}` |
 | Verification evidence | `verification.html#reset={reset}&ledger={ledger}&type={type}[&digest={sha256}]` |
 
@@ -61,7 +62,7 @@ record identifier.
 - `id`: the complete lowercase pool ID for `pool`, or the canonical
   checksum-valid C StrKey for `contract`. Emit no `id` for `native` or
   `credit`. A contract-associated asset is not proof of token deployment.
-- `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation.
+- `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation. In a content-addressed artifact URL, it is the SHA-256 of the original compressed bytes, not a manifest, transaction, or ledger hash. The reset scopes an observation of those bytes.
 - `type`: one of `artifact`, `manifest`, `checkpoint`, `ledger-sequences`, or `header-hash`; it identifies the kind of claim, not the verification outcome.
 - `encoded-key`: the percent-encoded exact reset-relative Galexie object
   key, including partition (if any), original case, and compression suffix.
@@ -88,6 +89,7 @@ These are syntactically valid illustrations, not claims of archived records.
 - `asset.html#reset=2025-06-18&type=credit&code=XLM&issuer=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `asset.html#reset=2025-06-18&type=pool&id=abababababababababababababababababababababababababababababababab`
 - `asset.html#reset=2025-06-18&type=contract&id=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
+- `artifact.html#reset=2025-06-18&sha256=abababababababababababababababababababababababababababababababab`
 - `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
 - `provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst&digest=abababababababababababababababababababababababababababababababab`
 - `verification.html#reset=2025-06-18&ledger=2&type=checkpoint&digest=abababababababababababababababababababababababababababababababab`
@@ -115,6 +117,12 @@ balance, activity event, asset existence, or the associated SAC. Preserve
 their canonical field order and case-sensitive identifiers. Do not merge a
 pool-share asset into its reserve assets or treat an arbitrary contract
 address as a classic issued asset.
+
+A content-addressed artifact URL is a digest lookup within a Testnet reset.
+It is independent of a source object name, and does not guarantee hosted bytes,
+upstream retention, independent verification, or consensus authenticity. With
+local indexes, preserve every matching source observation rather than choosing
+the newest. The artifact detail page never silently fetches a source object.
 
 The current transaction hash URL is a lookup, not an application-index
 identifier. If multiple observations or occurrences match, retain the

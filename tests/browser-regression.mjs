@@ -583,7 +583,12 @@ test("transaction explorer shows source-specific memos and preconditions offline
       text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
     assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
       text.includes("PreconditionsUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
@@ -746,7 +751,12 @@ test("transaction signatures display opaque hints and bytes without claiming sig
       text.includes("Inner transaction envelope signature 1 bytes (hex)ab") &&
       text.includes("Signer identity, signature validity, and authorization are not established")));
     assert.ok(observations.some(text => text.includes("Envelope signaturesUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
