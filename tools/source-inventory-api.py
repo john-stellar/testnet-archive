@@ -15,6 +15,7 @@ import testnet_archive as archive
 from public_query import (decode_token, encode_token, number, page_limit,
                           parameters as query_parameters, sort_order)
 from public_query_exports import export_response, split_export_query
+from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
 from database_pool import connect_utc, open_database_pool
@@ -162,7 +163,7 @@ def discovery():
         "contracts": CONTRACT_ROUTE, "operations": OPERATIONS_ROUTE,
         "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
         "search": search.SEARCH_ROUTE, "artifact_downloads": ARTIFACT_ROUTE,
-        "accounts": ACCOUNT_ROUTE,
+        "accounts": ACCOUNT_ROUTE, "manifests": MANIFEST_ROUTE,
     }}
 
 
@@ -184,7 +185,7 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None, manifest_root=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -223,7 +224,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 return None
             exact = (API_ROOT, API_ROOT + "/", ROUTE, RESETS_ROUTE, COVERAGE_ROUTE,
                      PROVENANCE_ROUTE, VERIFICATIONS_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
-                     OPERATIONS_ROUTE, ARTIFACT_ROUTE)
+                     OPERATIONS_ROUTE, ARTIFACT_ROUTE, MANIFEST_ROUTE)
             prefixes = (RESETS_ROUTE, COVERAGE_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
                         OPERATIONS_ROUTE, CONTRACT_ROUTE, ACCOUNT_ROUTE)
             if (url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
@@ -249,6 +250,9 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = transaction_response(archive_dsn, url.path, url.query)
                 elif url.path == ARTIFACT_ROUTE:
                     serve_artifact(self, url.query, publication_catalog, published_root)
+                    return
+                elif url.path == MANIFEST_ROUTE:
+                    serve_manifest(self, url.query, manifest_root)
                     return
                 elif url.path == ROUTE:
                     query, export_format = split_export_query(url.query)
@@ -346,6 +350,8 @@ def main():
                         help="Trusted publication allowlist of verified public artifacts")
     parser.add_argument("--published-root", type=Path,
                         help="Existing public artifact storage root (never private ingestion)")
+    parser.add_argument("--manifest-root", type=Path,
+                        help="Trusted public manifest publication directory")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
@@ -363,7 +369,7 @@ def main():
                     contract_dsn=dsn, account_pool=account_pool,
                     operations_enabled=args.operations, archive_dsn=args.archive_dsn,
                     search_pool=search_pool, publication_catalog=args.publication_catalog,
-                    published_root=args.published_root),
+                    published_root=args.published_root, manifest_root=args.manifest_root),
         ) as server:
             server.serve_forever()
 
