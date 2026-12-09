@@ -94,7 +94,9 @@ a future state-at-ledger URL must include its ledger boundary.
 Keep existing paths, parameter names, identifier semantics, and fragment
 parsing supported indefinitely. The historical download route remains
 `/downloads.html?reset={reset}&key={encoded-key}` at the explorer origin,
-including when newer views live beneath nested paths. Existing links with
+including when newer views live beneath nested paths. When sharing from an
+existing downloads.html page on a mounted static deployment, preserve that
+page's path. Existing links with
 valid query fields in either order remain readable, preserving the original
 partition, case, and `.xdr.zst` or `.xdr.zstd` suffix.
 New routes may be additive; if a route moves,

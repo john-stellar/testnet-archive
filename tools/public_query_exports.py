@@ -29,6 +29,9 @@ RESET_METADATA = (
 
 def split_export_query(query):
     """Remove only the representation selector; leave query validation intact."""
+    # Python 3.10 rejects an empty query with strict parsing enabled.
+    if not query:
+        return query, None
     pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=7, errors="strict")
     formats = [value for key, value in pairs if key == "format"]
