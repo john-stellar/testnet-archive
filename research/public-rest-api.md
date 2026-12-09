@@ -27,9 +27,12 @@ Its data describes upstream listings, not imported or verified archive records.
 
 Responses have `Content-Type: application/json; charset=utf-8` and
 `Cache-Control: no-store`. Errors use a machine-readable v1 object:
-`{"error":{"code":"invalid_request","message":"..."}}`. Codes are
-`invalid_request` (400), `not_found` (404), `method_not_allowed` (405),
-`conflict` (409), and `unavailable` (503). HEAD omits the body; write
+`{"error":{"code":"invalid_request","message":"...","detail_code":"invalid_query","status":400}}`.
+Existing category codes remain stable: `invalid_request` (400), `not_found`
+(404), `method_not_allowed` (405), `conflict` (409), and `unavailable` (503).
+Unexpected server errors use `internal_error` (500); other HTTP errors use
+`http_error`. See [standard error responses](source-inventory-api.md#standard-error-responses)
+for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 
 Run from the repository root with an existing SQLite source catalog:

@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 from urllib.parse import parse_qs
+from public_api_errors import api_error
 
 from import_selection_coverage import difference, merge_ranges, read_imported_coverage
 import testnet_backref as backref
@@ -136,15 +137,15 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     """
     route, reset, detail = route_parameters(path, query)
     if route is None:
-        return 404, {"error": "Unknown endpoint"}
+        return api_error("not_found")
     if resets_database is None:
-        return 503, {"error": "Reset discovery catalog is not configured"}
+        return api_error("reset_catalog_unconfigured")
     resets = _read_catalog(resets_database, reset)
     scan_id, observed_at, objects = _read_source(source_database, reset)
     if scan_id is None:
-        return 503, {"error": "No completed source inventory"}
+        return api_error("no_completed_inventory")
     if reset is not None and not resets:
-        return 404, {"error": "Unknown reset"}
+        return api_error("unknown_reset")
     response = {
         "schema": SCHEMA, "source": SOURCE,
         "source_scan_id": scan_id, "source_observed_at": observed_at,
