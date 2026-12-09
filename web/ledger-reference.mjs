@@ -13,9 +13,12 @@ export function ledgerDetailHref(reset, sequence) {
 
 // A sequence alone is not a permanent Testnet ledger identity.
 export function resolveLedgerReference(indexes, sequence, reset = "") {
-  if (!Number.isInteger(sequence) || sequence < 2 || sequence > 4294967295 ||
-      !Array.isArray(indexes) || typeof reset !== "string" ||
-      (reset !== "" && !validDate(reset))) {
+  try {
+    if (!Array.isArray(indexes) || typeof reset !== "string" ||
+        typeof sequence !== "number") throw new Error("Invalid ledger lookup.");
+    routeInteger(sequence, 2);
+    if (reset !== "") routeReset(reset);
+  } catch {
     throw new Error("Invalid reset-qualified ledger reference.");
   }
   const candidates = [...new Set(indexes.filter(index =>
