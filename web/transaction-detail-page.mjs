@@ -1,11 +1,16 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
-import {parseTransactionDetail} from "./transaction-reference.mjs";
+import {parseTransactionDetail, transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails, appendOriginalArtifact} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const title = document.getElementById("transaction-title");
 const form = document.getElementById("transaction-detail-form");
@@ -14,6 +19,8 @@ const status = document.getElementById("transaction-status");
 const detail = document.getElementById("transaction-detail");
 const actions = document.getElementById("transaction-actions");
 const observations = document.getElementById("transaction-observations");
+const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -24,18 +31,22 @@ function element(tag, value) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
+  permanent.replaceChildren();
   actions.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Transaction details";
   let reference;
   try {
     reference = parseTransactionDetail(location.hash);
+    citation.show("transaction", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
   }
   const {reset, sequence, hash} = reference;
+  appendPermanentRecordLink(permanent, transactionDetailHref(reset, sequence, hash));
   title.textContent = "Transaction " + hash + " · Reset " + reset;
   if (loading) {
     status.textContent = "Reading local indexes…";
@@ -69,6 +80,7 @@ function render() {
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
+    appendObservationCitation(section, "transaction", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;
@@ -86,6 +98,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   main.scrollIntoView();
 });
 window.addEventListener("hashchange", () => {
+  redirectCanonicalArchiveUrl();
   render();
   title.tabIndex = -1;
   title.focus();

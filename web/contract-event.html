@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Contract event details · Stellar Testnet Archive</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="contract-event-detail-page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local"><i aria-hidden="true"></i> Local tools</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <h1 id="event-title">Contract event details</h1>
+      <p><a href="contracts.html">Back to contracts</a></p>
+      <p>View an original committed event index within a reset-qualified transaction occurrence.</p>
+    </section>
+    <aside class="notice">Only committed event observations appear here, not diagnostic events. An absent event in a selected index does not establish missing historical data. Original XDR, independent pins, and consensus authenticity are not checked by the browser.</aside>
+    <section class="panel">
+      <form id="event-detail-form">
+        <fieldset>
+          <label for="event-indexes">Search index JSON files</label>
+          <input id="event-indexes" type="file" accept=".json,application/json" multiple required>
+          <p class="hint">Select local indexes for this reset, up to 100 files, at most 32 MiB each and 128 MiB total. Files stay in this browser and must be selected again after reopening or reloading the page.</p>
+          <button class="primary" type="submit">Load contract event details</button>
+        </fieldset>
+      </form>
+      <p id="event-status" class="status" role="status" aria-live="polite"></p>
+      <section id="event-detail" class="result" aria-label="Contract event observations" hidden>
+        <div id="event-actions" class="record-actions" role="group" aria-label="Related records"></div>
+        <div id="event-observations"></div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Offline tools</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>

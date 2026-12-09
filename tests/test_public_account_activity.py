@@ -102,7 +102,7 @@ class AccountActivityHTTPTest(unittest.TestCase):
     def setUp(self):
         self.pool = FakePool()
         server = ThreadingHTTPServer(
-            ("127.0.0.1", 0), server_module.handler(None, None, None, self.pool)
+            ("127.0.0.1", 0), server_module.handler(None, None, None, account_pool=self.pool)
         )
         self.port = server.server_port
         thread = Thread(target=server.serve_forever, daemon=True)

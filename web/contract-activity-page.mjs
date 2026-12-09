@@ -2,6 +2,7 @@ import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {readIndex, indexesForReset, MAX_TOTAL_BYTES} from "./search.mjs";
 import {contractAddress, contractActivityPage, contractReferenceStatus, contractInvocationSummary, contractArgumentSummary} from "./contract-activity.mjs";
 import {contractEventSummary} from "./contract-events.mjs";
+import {contractEventHref} from "./contract-event-reference.mjs";
 import {contractStorageSummary} from "./contract-storage.mjs";
 import {contractLifecycleSummary} from "./contract-lifecycle.mjs";
 import {createRecordNavigator} from "./record-navigation.mjs";
@@ -55,9 +56,23 @@ function renderPage() {
       });
       download = button;
     }
+    let events = "—";
+    if (row.hash && row.events?.length) {
+      const list = document.createElement("span");
+      for (const event of row.events) {
+        const link = document.createElement("a");
+        link.href = contractEventHref(row.reset,row.sequence,row.hash,row.position,event.event_index);
+        link.textContent = "Event " + event.event_index;
+        link.setAttribute("aria-label","Original contract event " + event.event_index +
+          " in transaction " + row.hash + ", ledger " + row.sequence + ", reset " + row.reset);
+        if (list.childNodes.length) list.append(document.createTextNode(", "));
+        list.append(link);
+      }
+      events = list;
+    }
     for (const value of [detail, navigator.recordButton(row.reset, row.sequence, null, String(row.sequence)),
       row.kind, row.hash ? navigator.recordButton(row.reset, row.sequence, row.hash, row.hash) : "—",
-      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), contractArgumentSummary(row), row.source, row.digest, contractStorageSummary(row), contractEventSummary(row), contractLifecycleSummary(row), download]) {
+      row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row), contractArgumentSummary(row), row.source, row.digest, contractStorageSummary(row), contractEventSummary(row), events, contractLifecycleSummary(row), download]) {
       const td = document.createElement("td");
       if (typeof value === "object") td.append(value);
       else td.textContent = value;

@@ -37,6 +37,10 @@ The public SQLite source-inventory endpoint separately supports
 legacy offset interface. The PostgreSQL migration CI and archive-integrity
 Python matrix exercise both implementations.
 
+See [public ledger listing and retrieval](public-ledger-api.md) for the
+read-only PostgreSQL-backed API, reset-scoped detail lookup, and bounded HTTP
+pagination.
+
 ## Offline historical ledger explorer
 
 On `web/ledgers.html`, select local search index JSON files and choose
@@ -49,7 +53,7 @@ reuse in-memory keyset cursors and do not reload files; selecting new
 files or editing the exact-sequence query clears the listing. No network
 requests, offset scans across all ledger rows, or claims of complete
 archive coverage are involved. The browser does not verify original XDR.
-The PostgreSQL reader above is separate and is not yet a hosted endpoint.
+The offline browser remains separate from the PostgreSQL HTTP service.
 
 ## Individual ledger details
 
