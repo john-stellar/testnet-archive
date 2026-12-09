@@ -104,13 +104,27 @@ underlying artifact and verification report must be inspected independently.
 ## Compatibility and retention
 
 Keep existing paths, parameter names, identifier semantics, and fragment
-parsing supported indefinitely. New routes may be additive; if a route moves,
+parsing supported indefinitely. The historical download route remains
+`/downloads.html?reset={reset}&key={encoded-key}` at the explorer origin,
+including when newer views live beneath nested paths. Existing links with
+valid query fields in either order remain readable, preserving the original
+partition, case, and `.xdr.zst` or `.xdr.zstd` suffix.
+New routes may be additive; if a route moves,
 retain an old-path handler that carries the complete identity, including the
 fragment, to the equivalent route. Do not redirect to a generic home page,
 another reset, or live RPC. HTTP redirects alone cannot inspect fragments.
 Keep public historical download references separate from temporary storage
-URLs; an upstream object may disappear or change, so independently pinned
-digests and retained bytes remain necessary.
+URLs. Permanent references contain only the application-owned route and
+canonical record identity. A gateway may resolve that identity to an approved
+published object and create a short-lived, provider-specific signed download URL
+at request time. Deliver that URL only as an ephemeral response, never as a
+bookmark, index identifier, manifest reference, redirect target stored for later,
+or archived record field. Changing buckets, providers, signing keys, or expiry
+must not change the permanent reference. Do not sign private ingestion objects
+or expose their storage locations. The present static download page links to
+the anonymous public Galexie source; it does not implement a signed gateway.
+An upstream object may disappear or change, so independently pinned digests
+and retained bytes remain necessary.
 
 Search, listing filters, and cursors are navigation state rather than durable
 record identifiers. Local index selection is not encoded into these URLs:
