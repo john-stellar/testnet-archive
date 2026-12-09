@@ -49,6 +49,43 @@ class InventoryAPITest(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_api_v1_discovery_and_error_contract(self):
+        for route in ("/api/v1", "/api/v1/"):
+            status, payload, headers = self.request(route=route)
+            self.assertEqual(status, 200)
+            self.assertEqual(payload, {"version": "v1",
+                                       "endpoints": {"source_inventory": api.ROUTE,
+                                                     "resets": api.RESETS_ROUTE,
+                                                     "coverage": api.COVERAGE_ROUTE,
+                                                     "provenance": api.PROVENANCE_ROUTE,
+                                                     "verifications": api.VERIFICATIONS_ROUTE,
+                                                     "contracts": api.CONTRACT_ROUTE,
+                                                     "operations": api.OPERATIONS_ROUTE,
+                                                     "contract_events": api.EVENTS_ROUTE,
+                                                     "transactions": api.TRANSACTIONS_ROUTE}})
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(self.request(method="HEAD", route=route)[:2], (200, None))
+        self.assertFalse(self.database.exists())
+        for route, query, code, expected in (
+            ("/api/v1", "?test=1", "invalid_request", 400),
+            (api.ROUTE, "?limit=0", "invalid_request", 400),
+            ("/api/v2", "", "not_found", 404),
+            ("/api/v1/nonexistent", "", "not_found", 404),
+            (api.ROUTE, "", "unavailable", 503),
+            (api.RESETS_ROUTE, "", "unavailable", 503),
+            (api.COVERAGE_ROUTE, "", "unavailable", 503),
+        ):
+            with self.subTest(route=route, query=query):
+                status, body, _ = self.request(query, route=route)
+                self.assertEqual(status, expected)
+                self.assertEqual(body["error"]["code"], code)
+                self.assertIsInstance(body["error"]["message"], str)
+        for route in ("/api/v1", api.ROUTE):
+            status, body, headers = self.request(method="POST", route=route)
+            self.assertEqual(status, 405)
+            self.assertEqual(body["error"]["code"], "method_not_allowed")
+            self.assertEqual(headers["Allow"], "GET, HEAD")
+
     def test_missing_database_is_not_created_and_empty_scan_is_distinct(self):
         self.assertEqual(self.request()[0], 503)
         self.assertFalse(self.database.exists())
@@ -70,6 +107,12 @@ class InventoryAPITest(unittest.TestCase):
             status, first, _ = self.request("?limit=1")
             self.assertEqual(status, 200)
             self.assertEqual(first["objects"][0]["reset_date"], OLDER)
+            self.assertEqual(
+                first["objects"][0]["record_id"],
+                "downloads.html?" + urlencode({"reset": OLDER, "key": key}),
+            )
+            self.assertNotIn("scan_id", first["objects"][0]["record_id"])
+            self.assertNotIn("amazonaws", first["objects"][0]["record_id"])
             self.assertFalse(first["objects"][0]["listed_in_latest_scan"])
             self.assertEqual(first["objects"][0]["size_bytes"], 10)
             self.assertEqual(first["objects"][0]["first_seen_at"], first["objects"][0]["last_seen_at"])

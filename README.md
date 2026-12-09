@@ -6,6 +6,12 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
 
+## Public API
+
+See [example API requests in Python, JavaScript, and curl](research/public-api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
+
+See the [public API compatibility and deprecation policy](research/public-api-compatibility.md) for versioning, supported contracts, and migration requirements.
+
 ## Administrator authentication
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator-authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
@@ -13,6 +19,8 @@ The separate server-side administrator API uses a runtime-configured bearer cred
 ## Browser interface
 
 Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
+
+The [public API OpenAPI specification](https://testnet-archive-web.vercel.app/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source-inventory-api.md). The static host does not run the API backend.
 
 The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
 
@@ -92,6 +100,12 @@ See the [permanent URL specification](research/permanent-url-specification.md) f
 ### Permanent historical download references
 
 Open [Historical data downloads](web/downloads.html) from the browser workspace. Enter the reset date and exact relative Galexie key from the inventory or a saved manifest. The page generates a shareable, reset-qualified `downloads.html?reset=...&key=...` reference and the direct anonymous HTTPS URL for the original compressed object. Keep the full key (including partition, case, and suffix); ledger numbers alone are ambiguous across resets.
+
+Retained copies use a separate permanent `api/download?reset=...&key=...`
+route. This route resolves through a public, independently verified publication
+index, returns unavailable for unpublished objects, and never falls back to
+upstream storage. Publishing the index and bytes is an operator task, not
+proof of archive completeness or consensus authenticity.
 
 These references do not expire or require signatures. Keep the page path and query parameter names stable when deploying the browser interface. The public object is still subject to upstream retention and modification: this repository does not yet host an independent public mirror, and the links do not establish availability, immutable bytes, or consensus authenticity. Use the collector to retain original bytes and separately pin the artifact and manifest SHA-256. The page performs no background network requests or uploads.
 

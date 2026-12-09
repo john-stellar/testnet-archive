@@ -55,6 +55,14 @@ export function readDownload(search) {
   return historicalDownload(params.get("reset"), params.get("key"));
 }
 
+// Reuse the canonical download reference so nested routes, fragments, signed
+// page parameters, and malformed schemes cannot leak into retained links.
+export function retainedDownloadHref(page, reset, key) {
+  const url = new URL(shareDownload(page, reset, key));
+  url.pathname = "/api/download";
+  return url.href;
+}
+
 // Recover the original object identifier only from an exact canonical public
 // source URI whose reset and batch bounds agree with the index. Do not guess
 // keys from ledger sequences, filenames, digests, or replica locations.

@@ -1,13 +1,20 @@
+import {showCoverage} from "./hosted-coverage.mjs";
+import {lookupAvailability, lookupAvailabilityMessage} from "./record-availability.mjs";
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
+import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails, appendOriginalArtifact} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails, appendOriginalArtifact, appendArtifactReference} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
 import {ledgerChainDetails} from "./ledger-chain-display.mjs";
+
+redirectCanonicalArchiveUrl();
 
 const title = document.getElementById("ledger-title");
 const form = document.getElementById("ledger-detail-form");
@@ -16,8 +23,11 @@ const status = document.getElementById("ledger-status");
 const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
+const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
+let importedCoverage = {state: "loading"};
 
 function element(tag, value) {
   const node = document.createElement(tag);
@@ -32,18 +42,22 @@ function link(reset, sequence, label) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
+  permanent.replaceChildren();
   adjacent.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Ledger details";
   let reference;
   try {
     reference = parseLedgerDetail(location.hash);
+    citation.show("ledger", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
   }
   const {reset, sequence} = reference;
+  appendPermanentRecordLink(permanent, ledgerDetailHref(reset, sequence));
   title.textContent = "Ledger " + sequence + " · Reset " + reset;
   if (loading) {
     status.textContent = "Reading local indexes…";
@@ -55,7 +69,9 @@ function render() {
   }
   const record = relatedRecord(indexes, reset, sequence);
   if (!record.observations.length) {
-    status.textContent = "Ledger not found in the selected indexes for reset " + reset + ". Other archived batches may contain it.";
+    const state = lookupAvailability(importedCoverage, reset, sequence);
+    status.textContent = lookupAvailabilityMessage(state, "Ledger") +
+      " No ledger evidence was found in the selected indexes.";
     return;
   }
   if (record.previous !== null) adjacent.append(link(reset, record.previous, "Previous ledger"));
@@ -85,6 +101,7 @@ function render() {
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     appendOriginalArtifact(document, metadata, observation);
+    appendArtifactReference(document, metadata, reset, observation.digest);
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
@@ -103,6 +120,7 @@ function render() {
       }
       section.append(list);
     }
+    appendObservationCitation(section, "ledger", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;
@@ -122,6 +140,7 @@ document.querySelector('.skip-link[href="#main-content"]').addEventListener("cli
   main.scrollIntoView();
 });
 window.addEventListener("hashchange", () => {
+  redirectCanonicalArchiveUrl();
   render();
   title.tabIndex = -1;
   title.focus();
@@ -159,3 +178,7 @@ form.addEventListener("submit", async event => {
   }
 });
 render();
+void showCoverage(result => {
+  importedCoverage = result;
+  if (!loading) render();
+});

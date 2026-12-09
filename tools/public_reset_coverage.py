@@ -138,7 +138,8 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     if route is None:
         return 404, {"error": "Unknown endpoint"}
     values = parameters(query, {"reset", "limit", "sort", "cursor"})
-    limit = page_limit(values)
+    # Preserve the existing complete-list default when no new controls are used.
+    limit = page_limit(values) if any(k in values for k in ("limit", "sort", "cursor")) else None
     sort = sort_order(values.get("sort", "asc"))
     cursor = None
     if "cursor" in values:
@@ -191,6 +192,6 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
         response["resets"] = items[:limit]
         response["next_cursor"] = (
             encode_token([1, [route, reset, sort], snapshot, items[limit - 1]["reset_date"]])
-            if len(items) > limit else None
+            if limit is not None and len(items) > limit else None
         )
     return 200, response
