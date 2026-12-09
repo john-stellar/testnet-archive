@@ -201,6 +201,22 @@ test("a reset-qualified download reference opens and round-trips without fetchin
   });
 });
 
+test("published historical download URL still opens with a partitioned legacy suffix", async () => {
+  await withPage(async page => {
+    const old = "downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zstd";
+    await open(page, old);
+    await page.locator("#download-result").waitFor({state:"visible"});
+    assert.equal(await page.getByLabel("Testnet reset date", {exact:true}).inputValue(), "2025-06-18");
+    assert.equal(await page.getByLabel("Relative batch key (including partition if present)").inputValue(),
+      "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zstd");
+    assert.equal(await page.locator("#source-download").getAttribute("href"),
+      "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/testnet/" +
+      "2025-06-18/FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zstd");
+    assert.equal(new URL(await page.getByLabel("Shareable reference URL").inputValue()).pathname,
+      "/downloads.html");
+  });
+});
+
 test("local manifest capture, download, and verification work with labeled controls and no upload", async () => {
   await withPage(async page => {
     await open(page, "local.html");
