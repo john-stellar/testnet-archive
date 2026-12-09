@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
+from public_contract_activity import ROUTE as CONTRACT_ROUTE, read_endpoint as contract_endpoint
 from public_operations import ROUTE as OPERATIONS_ROUTE, read_endpoint as read_operation_endpoint
 from public_evidence_api import (PROVENANCE_ROUTE, VERIFICATIONS_ROUTE,
                                  read_endpoint as read_evidence)
@@ -152,7 +153,7 @@ def inventory(database, query):
         }
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, operations_enabled=False):
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -186,6 +187,14 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     status, result = read_endpoint(
                         database, resets_database, imported_snapshot, url.path, url.query
                     )
+                elif url.path.startswith(CONTRACT_ROUTE + "/"):
+                    try:
+                        status, result = contract_endpoint(contract_dsn, url.path, url.query)
+                    except (ValueError, UnicodeError):
+                        raise
+                    except Exception:
+                        # Never turn database failures into successful empty history.
+                        status, result = 503, {"error": "Imported contract activity unavailable"}
                 elif (url.path == OPERATIONS_ROUTE
                       or url.path.startswith(OPERATIONS_ROUTE + "/")):
                     status, result = (read_operation_endpoint(url.path, url.query)
@@ -230,6 +239,7 @@ def main():
         (args.host, args.port),
         handler(args.database, args.resets_database, args.imported_coverage,
                 evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                contract_dsn=os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN"),
                 operations_enabled=args.operations)
     ) as server:
         server.serve_forever()

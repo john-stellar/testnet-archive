@@ -1,3 +1,5 @@
+import {createCitationView} from "./research-citation.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {assetDetailHref,parseAssetDetail,assetIdentity} from "./asset-reference.mjs";
 import {accountDetailHref} from "./account-reference.mjs";
 import {contractDetailHref} from "./contract-reference.mjs";
@@ -7,6 +9,7 @@ const form = el("asset-detail-form"), reset = el("asset-reset"), type = el("asse
 const code = el("asset-code"), issuer = el("asset-issuer"), id = el("asset-id");
 const title = el("asset-title"), status = el("asset-status"), detail = el("asset-detail");
 const fields = el("asset-fields");
+const citation = createCitationView(title.parentElement);
 
 function updateFields() {
   const credit = type.value === "credit";
@@ -21,6 +24,8 @@ function updateFields() {
 }
 
 function clear() {
+  citation.clear();
+  el("permanent-record-link").replaceChildren();
   title.textContent = "Asset details";
   status.textContent = "";
   detail.hidden = true;
@@ -37,12 +42,14 @@ function renderReference() {
   }
   try {
     const reference = parseAssetDetail(location.hash);
+    citation.show("asset", reference);
     reset.value = reference.reset;
     type.value = reference.type;
     code.value = reference.code;
     issuer.value = reference.issuer;
     id.value = reference.id;
     updateFields();
+    appendPermanentRecordLink(el("permanent-record-link"), assetDetailHref(reference));
     const identity = assetIdentity(reference);
     title.textContent = identity.label + " · Reset " + identity.reset;
     for (const [label,value,href] of [

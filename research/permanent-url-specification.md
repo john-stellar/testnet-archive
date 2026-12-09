@@ -18,6 +18,11 @@ the corresponding reference without changing its identity.
 | Transaction lookup | `transaction.html#reset={reset}&ledger={ledger}&hash={hash}` |
 | Account history | `account.html#reset={reset}&account={account}` |
 | Contract history | `contract.html#reset={reset}&contract={contract}` |
+| Contract event | `contract-event.html#reset={reset}&ledger={ledger}&hash={hash}&position={position}&event={event}` |
+| Native XLM | `asset.html#reset={reset}&type=native` |
+| Issued asset | `asset.html#reset={reset}&type=credit&code={code}&issuer={issuer}` |
+| Liquidity-pool shares | `asset.html#reset={reset}&type=pool&id={pool-id}` |
+| Contract-associated asset | `asset.html#reset={reset}&type=contract&id={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
 | Source provenance | `provenance.html#reset={reset}&key={encoded-key}&digest={sha256}` |
 | Verification evidence | `verification.html#reset={reset}&ledger={ledger}&type={type}[&digest={sha256}]` |
@@ -43,6 +48,19 @@ record identifier.
   Preserve a muxed account's complete identifier, not just the underlying G
   address.
 - `contract`: canonical uppercase, checksum-valid C StrKey.
+- `position`: the zero-based application transaction index in the ledger, an unsigned 32-bit integer. Its transaction hash must match `hash`.
+- `event`: the zero-based original committed event index in the transaction, an unsigned 32-bit integer; never renumber after filtering by emitter. Diagnostics use a different index and cannot use this route.
+- `type`: exactly `native`, `credit`, `pool`, or `contract` for asset
+  detail URLs. The type is part of the identity and is never inferred.
+- `code`: an issued asset's exact case-sensitive alphanumeric code, 1–12
+  characters. Emit only for `credit`, alongside a checksum-valid G issuer.
+  Codes of length 1–4 use the alphanum4 encoding, and 5–12 use alphanum12.
+  Do not confuse issued `XLM` with native XLM.
+- `pool-id`: exactly 64 lowercase hexadecimal characters, representing
+  a liquidity-pool share asset; never infer its reserve assets from the ID.
+- `id`: the complete lowercase pool ID for `pool`, or the canonical
+  checksum-valid C StrKey for `contract`. Emit no `id` for `native` or
+  `credit`. A contract-associated asset is not proof of token deployment.
 - `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation.
 - `type`: one of `artifact`, `manifest`, `checkpoint`, `ledger-sequences`, or `header-hash`; it identifies the kind of claim, not the verification outcome.
 - `encoded-key`: the percent-encoded exact reset-relative Galexie object
@@ -65,6 +83,11 @@ These are syntactically valid illustrations, not claims of archived records.
 - `account.html#reset=2025-06-18&account=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `account.html#reset=2025-06-18&account=MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG`
 - `contract.html#reset=2025-06-18&contract=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
+- `contract-event.html#reset=2025-06-18&ledger=2&hash=abababababababababababababababababababababababababababababababab&position=0&event=0`
+- `asset.html#reset=2025-06-18&type=native`
+- `asset.html#reset=2025-06-18&type=credit&code=XLM&issuer=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
+- `asset.html#reset=2025-06-18&type=pool&id=abababababababababababababababababababababababababababababababab`
+- `asset.html#reset=2025-06-18&type=contract&id=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
 - `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
 - `provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst&digest=abababababababababababababababababababababababababababababababab`
 - `verification.html#reset=2025-06-18&ledger=2&type=checkpoint&digest=abababababababababababababababababababababababababababababababab`
@@ -74,8 +97,8 @@ ledger sequence, transaction hash, address, or relative object key is equal.
 
 ## Extending the contract
 
-The following identity requirements apply to future permanent detail routes.
-They are not implemented URLs. Assign concrete paths and add compatibility
+The following identity requirements apply to additional permanent detail routes.
+Except for contract events (implemented above), they are not implemented URLs. Assign concrete paths and add compatibility
 tests before publishing them.
 
 | Resource | Required identity |
@@ -83,10 +106,15 @@ tests before publishing them.
 | Reset | Reset date |
 | Transaction occurrence | Reset date, ledger sequence, zero-based application index; hash as a consistency check |
 | Operation | Transaction occurrence identity, zero-based envelope operation index |
-| Contract event | Transaction occurrence identity, original event index (not filtered display position) |
+| Contract event | Implemented above: transaction occurrence identity, original event index (not filtered display position) |
 | Diagnostic event | Transaction occurrence identity, original diagnostic index, distinct from contract events |
-| Asset | Reset date, asset kind, exact asset code and issuer for issued assets; distinct native asset identity |
 
+
+The asset URLs above identify an exact type and reset-scoped asset, not a
+balance, activity event, asset existence, or the associated SAC. Preserve
+their canonical field order and case-sensitive identifiers. Do not merge a
+pool-share asset into its reserve assets or treat an arbitrary contract
+address as a classic issued asset.
 
 The current transaction hash URL is a lookup, not an application-index
 identifier. If multiple observations or occurrences match, retain the
@@ -162,3 +190,15 @@ redirected. They remain subject to the existing invalid-reference handling.
 No normalization redirects to a different reset, to the current network, or to
 the explorer home page. The browser replaces its current history entry without
 reloading a selected local index.
+
+## Research citations
+
+The detail pages and source batch page offer selectable plain-text citations
+with the published reset-qualified URL and UTC access date. Ledger,
+transaction, and operation index observations also offer separate citations
+with the recorded artifact digest and validated original source object when
+available. A digest copied from an index is not independent verification.
+The reference-only citations do not assert that a record exists or is hosted.
+For account and contract history, retain the particular observation evidence
+separately when citing a specific finding. Citation text deliberately excludes
+local paths, arbitrary index source URIs, temporary URLs, and browser origins.
