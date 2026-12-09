@@ -1,3 +1,4 @@
+import {indexedLedgerPresent} from "./record-availability.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {artifactDetailHref} from "./artifact-reference.mjs";
@@ -287,7 +288,10 @@ export function createRecordNavigator(output, getIndexes) {
       ? ledgerDetailHref(reset, sequence) : transactionDetailHref(reset, sequence, record.hash),
       {doc});
     if (!record.observations.length) {
-      panel.append(element("p", "Record not found in the selected indexes."));
+      const examined = record.hash !== null && indexedLedgerPresent(getIndexes() ?? [], reset, sequence);
+      panel.append(element("p", examined
+        ? "Transaction is absent from the selected indexed ledger. Other imported observations may differ."
+        : "No matching ledger in the selected indexes. Import coverage and archive-wide absence are unknown."));
     }
     for (const observation of record.observations) {
       const group = doc.createElement("section");
