@@ -8,6 +8,10 @@ major version. Unknown versions return 404 without an implicit fallback.
 | --- | --- | --- |
 | GET, HEAD | `/api/v1` | JSON discovery of version and endpoints |
 | GET, HEAD | `/api/v1/source-inventory` | Paginated source observations |
+| GET, HEAD | `/api/v1/resets` | Reset discovery records |
+| GET, HEAD | `/api/v1/coverage` | Source-observed and imported ledger ranges |
+
+See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
 
 The source inventory endpoint retains the existing `reset`, `status`,
 `limit`, `offset`, `scan_id`, and `cursor` parameters and success responses.

@@ -13,6 +13,7 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import testnet_archive as archive
+from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
 
 SOURCE = archive.BUCKET + "/" + archive.PREFIX
 API_ROOT = "/api/v1"
@@ -150,7 +151,9 @@ def inventory(database, query):
 
 
 def discovery():
-    return {"version": API_VERSION, "endpoints": {"source_inventory": ROUTE}}
+    return {"version": API_VERSION, "endpoints": {
+        "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
+    }}
 
 
 def error_response(status, message):
@@ -159,7 +162,7 @@ def error_response(status, message):
     return status, {"error": {"code": codes[status], "message": message}}
 
 
-def handler(database):
+def handler(database, resets_database=None, imported_snapshot=None):
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -190,12 +193,19 @@ def handler(database):
                     status, result = inventory(database, url.query)
                     if status != 200:
                         status, result = error_response(status, result["error"])
+                elif (url.path in (RESETS_ROUTE, COVERAGE_ROUTE)
+                      or url.path.startswith((RESETS_ROUTE + "/", COVERAGE_ROUTE + "/"))):
+                    status, result = read_endpoint(
+                        database, resets_database, imported_snapshot, url.path, url.query
+                    )
+                    if status != 200:
+                        status, result = error_response(status, result["error"])
                 else:
                     status, result = error_response(404, "Unknown endpoint")
             except (ValueError, UnicodeError):
-                status, result = error_response(400, "Invalid inventory query")
+                status, result = error_response(400, "Invalid public API query")
             except (OSError, sqlite3.Error):
-                status, result = error_response(503, "Source inventory unavailable")
+                status, result = error_response(503, "Public catalog unavailable")
             self.respond(status, result)
 
         do_HEAD = do_GET
@@ -211,10 +221,14 @@ def handler(database):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="Existing persistent source-object catalog")
+    parser.add_argument("--resets-database", type=Path,
+                        help="Existing persistent reset discovery catalog")
+    parser.add_argument("--imported-coverage", type=Path,
+                        help="Trusted published imported-coverage JSON snapshot")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler(args.database)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler(args.database, args.resets_database, args.imported_coverage)) as server:
         server.serve_forever()
 
 

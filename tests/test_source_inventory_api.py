@@ -54,7 +54,9 @@ class InventoryAPITest(unittest.TestCase):
             status, payload, headers = self.request(route=route)
             self.assertEqual(status, 200)
             self.assertEqual(payload, {"version": "v1",
-                                       "endpoints": {"source_inventory": api.ROUTE}})
+                                       "endpoints": {"source_inventory": api.ROUTE,
+                                                     "resets": api.RESETS_ROUTE,
+                                                     "coverage": api.COVERAGE_ROUTE}})
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertEqual(self.request(method="HEAD", route=route)[:2], (200, None))
         self.assertFalse(self.database.exists())
@@ -64,6 +66,8 @@ class InventoryAPITest(unittest.TestCase):
             ("/api/v2", "", "not_found", 404),
             ("/api/v1/nonexistent", "", "not_found", 404),
             (api.ROUTE, "", "unavailable", 503),
+            (api.RESETS_ROUTE, "", "unavailable", 503),
+            (api.COVERAGE_ROUTE, "", "unavailable", 503),
         ):
             with self.subTest(route=route, query=query):
                 status, body, _ = self.request(query, route=route)
