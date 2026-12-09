@@ -430,7 +430,7 @@ test("individual ledger detail links reopen a reset-qualified ledger without upl
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
     assert.equal(await page.locator("#ledger-adjacent").locator("span").count(), 0);
     await load.click();
-    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("not found"));
+    await page.waitForFunction(() => document.querySelector("#ledger-status").textContent === "Published import coverage is unavailable. This ledger cannot be classified as not yet imported or absent from the archive. No ledger evidence was found in the selected indexes.");
     assert.equal(await page.locator("#ledger-detail").isVisible(), false);
     await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1"; });
     await page.waitForFunction(() => document.querySelector("#ledger-status").textContent.includes("Invalid"));
@@ -547,7 +547,7 @@ test("transaction detail pages retain reset and ledger identity without uploadin
     await input.setInputFiles(files[3]);
     assert.equal(await detail.isVisible(), false);
     await load.click();
-    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("not found"));
+    await page.waitForFunction(() => document.querySelector("#transaction-status").textContent === "Published import coverage is unavailable. This transaction cannot be classified as not yet imported or absent from the archive.");
     assert.equal(await detail.isVisible(), false);
     await page.evaluate(() => { location.hash = "reset=2025-06-18&ledger=1&hash=" + "ab".repeat(32); });
     await page.waitForFunction(() => document.querySelector("#transaction-status").textContent.includes("Invalid"));
@@ -583,7 +583,12 @@ test("transaction explorer shows source-specific memos and preconditions offline
       text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
     assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
       text.includes("PreconditionsUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
@@ -746,7 +751,12 @@ test("transaction signatures display opaque hints and bytes without claiming sig
       text.includes("Inner transaction envelope signature 1 bytes (hex)ab") &&
       text.includes("Signer identity, signature validity, and authorization are not established")));
     assert.ok(observations.some(text => text.includes("Envelope signaturesUnavailable in this index")));
-    assert.equal(await panel.locator("dd a").count(), 0);
+    const artifactLinks = panel.locator("dd a");
+    assert.equal(await artifactLinks.count(), 2);
+    for (const link of await artifactLinks.all()) {
+      assert.equal(await link.textContent(), "View artifact by SHA-256");
+      assert.equal(await link.getAttribute("href"), "artifact.html#reset=2025-06-18&sha256=" + "cd".repeat(32));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }, {width:375,height:800});
 });
