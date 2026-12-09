@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 from wsgiref.validate import validator
 
@@ -96,6 +97,24 @@ class AdminAuthenticationTest(unittest.TestCase):
         response = request(self.app, REQUEST_METHOD="POST", **auth)
         self.assertEqual(response["status"], "405 Method Not Allowed")
         self.assertEqual(response["headers"]["Allow"], "GET")
+
+    def test_public_namespace_never_enters_privileged_middleware(self):
+        paths = ("/", "/api/v1/source-inventory", "/api/v1/resets",
+                 "/api/v1/coverage", "/administrator", "/admin-other",
+                 "/%61dmin/imports")
+        with patch.object(admin_auth.AuditLog, "request",
+                          side_effect=AssertionError("privileged audit reached")):
+            for path in paths:
+                for method in ("GET", "HEAD", "POST", "DELETE"):
+                    for credentials in ({}, {"HTTP_AUTHORIZATION": "Bearer " + TOKEN}):
+                        with self.subTest(path=path, method=method, auth=bool(credentials)):
+                            response = request(self.app, PATH_INFO=path,
+                                               REQUEST_METHOD=method, **credentials)
+                            self.assertEqual(response["status"], "404 Not Found")
+                            self.assertNotIn("WWW-Authenticate", response["headers"])
+                            self.assertEqual(response["headers"]["Cache-Control"], "no-store")
+        self.assertEqual(request(self.app, PATH_INFO="/admin/imports")["status"],
+                         "401 Unauthorized")
 
     def test_wrapped_handler_receives_only_verified_identity_and_no_cache(self):
         calls = []

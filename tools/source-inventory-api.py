@@ -221,10 +221,28 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             if self.command != "HEAD":
                 self.wfile.write(body)
 
+        def public_url(self):
+            # Reject targets outside the published public routes before dispatch.
+            if not self.path.startswith("/") or self.path.startswith("//"):
+                return None
+            url = urlsplit(self.path)
+            if url.scheme or url.netloc or url.fragment:
+                return None
+            exact = (API_ROOT, API_ROOT + "/", ROUTE, RESETS_ROUTE, COVERAGE_ROUTE,
+                     PROVENANCE_ROUTE, VERIFICATIONS_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
+                     OPERATIONS_ROUTE, ARTIFACT_ROUTE)
+            prefixes = (RESETS_ROUTE, COVERAGE_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
+                        OPERATIONS_ROUTE, CONTRACT_ROUTE, ACCOUNT_ROUTE)
+            if (url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
+                    or url.path == search.SEARCH_ROUTE
+                    or url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
+                return url
+            return None
+
         def do_GET(self):
             try:
-                url = urlsplit(self.path)
-                if url.scheme or url.netloc:
+                url = self.public_url()
+                if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
                 elif url.path in (API_ROOT, API_ROOT + "/"):
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
@@ -296,6 +314,13 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
         do_HEAD = do_GET
 
         def reject_write(self):
+            try:
+                url = self.public_url()
+            except (ValueError, UnicodeError):
+                url = None
+            if url is None:
+                self.respond(*error_response(404, "Unknown endpoint"))
+                return
             self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
