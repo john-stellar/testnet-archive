@@ -46,7 +46,7 @@ test("pinned historical permalinks keep their paths, parameter order, and identi
 
 test("published download permalink retains exact encoded key without storage credentials", () => {
   const pinned = "https://testnet-archive-web.vercel.app/downloads.html" +
-    "?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFD--2-3.xdr.zst";
+    "?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst";
   assert.equal(shareDownload(origin, reset, key), pinned);
   const url = new URL(pinned);
   assert.equal(url.hash, "");
