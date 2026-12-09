@@ -10,6 +10,8 @@ Use the [separate development and testing databases](deploy/postgres/README.md) 
 
 See [example API requests in Python, JavaScript, and curl](research/public-api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
 
+See the [public API compatibility and deprecation policy](research/public-api-compatibility.md) for versioning, supported contracts, and migration requirements.
+
 ## Administrator authentication
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator-authentication.md) for provisioning, HTTPS requirements, and the authentication contract.

@@ -1,3 +1,4 @@
+import {createCitationView} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {accountLifecycleSummary} from "./account-lifecycle.mjs";
@@ -17,6 +18,7 @@ const reset = el("account-reset"), address = el("account-address"), title = el("
 const status = el("account-status"), detail = el("account-detail"), rows = el("account-rows");
 const previous = el("previous-account-ledgers"), next = el("next-account-ledgers");
 const heading = detail.querySelector("h2"), pageSize = 50;
+const citation = createCitationView(title.parentElement);
 const coverage = el("account-coverage");
 let indexes = null, record = null, page = 0, loading = false;
 const config = el("account-configuration-history"), configRows = el("account-configuration-rows");
@@ -71,6 +73,7 @@ for (const [button, direction] of [[configPrevious, -1], [configNext, 1]]) {
 
 
 function clear() {
+  citation.clear();
   el("permanent-record-link").replaceChildren();
   market.clear();
   balances = null;
@@ -175,6 +178,7 @@ function renderReference() {
   }
   try {
     const reference = parseAccountDetail(location.hash);
+    citation.show("account", reference);
     reset.value = reference.reset;
     address.value = reference.account;
     appendPermanentRecordLink(el("permanent-record-link"), accountDetailHref(reference.reset,reference.account));

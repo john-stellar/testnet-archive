@@ -1,3 +1,4 @@
+import {createCitationView} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {historicalDownload, shareDownload, readDownload, retainedDownloadHref} from "./downloads.mjs";
 
@@ -6,9 +7,11 @@ import {checkUpstream, availabilityLabel} from "./data-availability.mjs";
 redirectCanonicalArchiveUrl();
 
 const el = id => document.getElementById(id);
+const citation = createCitationView(el("download-result"));
 let current = null;
 let generation = 0;
 function clear() {
+  citation.clear();
   generation++;
   current = null;
   el("check-upstream").disabled = false;
@@ -22,6 +25,7 @@ function clear() {
   el("download-status").textContent = "";
 }
 function show(record) {
+  citation.show("batch", record);
   current = record;
   el("reset-date").value = record.reset;
   el("batch-key").value = record.key;

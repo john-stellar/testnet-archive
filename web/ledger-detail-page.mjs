@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
@@ -5,7 +6,7 @@ import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
 import {formatCloseTime, readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
-import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails, appendOriginalArtifact} from "./record-navigation.mjs";
+import {relatedRecord, ledgerActivityDetails, ledgerCommitmentDetails, ledgerTransactionOutcomeDetails, missingAdjacentLedgerMessage, sourceObjectDetails, archiveDigestDetails, recordVerificationDetails, appendOriginalArtifact, appendArtifactReference} from "./record-navigation.mjs";
 import {restoreFormFocus} from "./accessibility.mjs";
 import {appendLedgerHeader} from "./ledger-header-display.mjs";
 import {ledgerSorobanDetails} from "./ledger-soroban.mjs";
@@ -21,6 +22,7 @@ const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
 const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -37,6 +39,7 @@ function link(reset, sequence, label) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   permanent.replaceChildren();
   adjacent.replaceChildren();
@@ -45,6 +48,7 @@ function render() {
   let reference;
   try {
     reference = parseLedgerDetail(location.hash);
+    citation.show("ledger", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -92,6 +96,7 @@ function render() {
     metadata.append(element("dt", "Protocol version"),
       element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));
     appendOriginalArtifact(document, metadata, observation);
+    appendArtifactReference(document, metadata, reset, observation.digest);
     section.append(metadata);
     appendCompressedArtifactCheck(section, observation.digest);
     appendIndependentArtifactCheck(section, observation, reset);
@@ -110,6 +115,7 @@ function render() {
       }
       section.append(list);
     }
+    appendObservationCitation(section, "ledger", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;

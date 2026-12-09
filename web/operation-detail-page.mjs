@@ -1,3 +1,4 @@
+import {createCitationView, appendObservationCitation} from "./research-citation.mjs";
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {parseOperationDetail, operationDetailHref, operationObservations} from "./operation-reference.mjs";
 import {transactionDetailHref} from "./transaction-reference.mjs";
@@ -13,6 +14,7 @@ const detail = document.getElementById("operation-detail");
 const actions = document.getElementById("operation-actions");
 const observations = document.getElementById("operation-observations");
 const permanent = document.getElementById("permanent-record-link");
+const citation = createCitationView(title.parentElement);
 let indexes = null;
 let loading = false;
 
@@ -23,6 +25,7 @@ function element(tag, value) {
 }
 
 function render() {
+  citation.clear();
   detail.hidden = true;
   permanent.replaceChildren();
   actions.replaceChildren();
@@ -31,6 +34,7 @@ function render() {
   let reference;
   try {
     reference = parseOperationDetail(location.hash);
+    citation.show("operation", reference);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -69,6 +73,7 @@ function render() {
       ["Cryptographic verification", "Not checked — index only"]
     ]) metadata.append(element("dt", label), element("dd", value));
     section.append(metadata);
+    appendObservationCitation(section, "operation", reference, observation);
     observations.append(section);
   }
   detail.hidden = false;
