@@ -1,4 +1,5 @@
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {parseLedgerDetail, ledgerDetailHref} from "./ledger-reference.mjs";
@@ -19,6 +20,7 @@ const status = document.getElementById("ledger-status");
 const detail = document.getElementById("ledger-detail");
 const adjacent = document.getElementById("ledger-adjacent");
 const observations = document.getElementById("ledger-observations");
+const permanent = document.getElementById("permanent-record-link");
 let indexes = null;
 let loading = false;
 
@@ -36,6 +38,7 @@ function link(reset, sequence, label) {
 
 function render() {
   detail.hidden = true;
+  permanent.replaceChildren();
   adjacent.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Ledger details";
@@ -47,6 +50,7 @@ function render() {
     return;
   }
   const {reset, sequence} = reference;
+  appendPermanentRecordLink(permanent, ledgerDetailHref(reset, sequence));
   title.textContent = "Ledger " + sequence + " · Reset " + reset;
   if (loading) {
     status.textContent = "Reading local indexes…";

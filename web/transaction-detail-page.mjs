@@ -1,8 +1,9 @@
 import {redirectCanonicalArchiveUrl} from "./canonical-redirects.mjs";
+import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
-import {parseTransactionDetail} from "./transaction-reference.mjs";
+import {parseTransactionDetail, transactionDetailHref} from "./transaction-reference.mjs";
 import {ledgerDetailHref} from "./ledger-reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "./search.mjs";
 import {relatedRecord, sourceObjectDetails, archiveDigestDetails, transactionSourceDetails, appendOriginalArtifact} from "./record-navigation.mjs";
@@ -17,6 +18,7 @@ const status = document.getElementById("transaction-status");
 const detail = document.getElementById("transaction-detail");
 const actions = document.getElementById("transaction-actions");
 const observations = document.getElementById("transaction-observations");
+const permanent = document.getElementById("permanent-record-link");
 let indexes = null;
 let loading = false;
 
@@ -28,6 +30,7 @@ function element(tag, value) {
 
 function render() {
   detail.hidden = true;
+  permanent.replaceChildren();
   actions.replaceChildren();
   observations.replaceChildren();
   title.textContent = "Transaction details";
@@ -39,6 +42,7 @@ function render() {
     return;
   }
   const {reset, sequence, hash} = reference;
+  appendPermanentRecordLink(permanent, transactionDetailHref(reset, sequence, hash));
   title.textContent = "Transaction " + hash + " · Reset " + reset;
   if (loading) {
     status.textContent = "Reading local indexes…";
