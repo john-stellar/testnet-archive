@@ -1,5 +1,6 @@
 import {appendPermanentRecordLink} from "./permanent-record-link.mjs";
 import {transactionDetails} from "./transaction-details.mjs";
+import {artifactDetailHref} from "./artifact-reference.mjs";
 import {appendIndependentArtifactCheck} from "./independent-artifact.mjs";
 import {appendCompressedArtifactCheck} from "./compressed-artifact-integrity.mjs";
 import {validDate} from "./manifest.mjs";
@@ -161,6 +162,17 @@ export function appendOriginalArtifact(doc, metadata, observation) {
   metadata.append(term, value);
 }
 
+export function appendArtifactReference(doc, metadata, reset, digest) {
+  const term = doc.createElement("dt");
+  term.textContent = "Content-addressed artifact";
+  const value = doc.createElement("dd");
+  const anchor = doc.createElement("a");
+  anchor.textContent = "View artifact by SHA-256";
+  anchor.href = artifactDetailHref(reset, digest);
+  value.append(anchor);
+  metadata.append(term, value);
+}
+
 export function archiveDigestDetails(observation) {
   return [
     ["Recorded artifact SHA-256", observation.digest],
@@ -309,6 +321,7 @@ export function createRecordNavigator(output, getIndexes) {
         ])
       ]) details.append(element("dt", label), element("dd", value));
       appendOriginalArtifact(doc, details, observation);
+      appendArtifactReference(doc, details, reset, observation.digest);
       if (record.hash === null) {
         details.append(element("dt", "Protocol version"),
           element("dd", observation.protocolVersion ?? "Unavailable — regenerate this index"));

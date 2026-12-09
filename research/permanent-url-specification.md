@@ -24,6 +24,8 @@ the corresponding reference without changing its identity.
 | Liquidity-pool shares | `asset.html#reset={reset}&type=pool&id={pool-id}` |
 | Contract-associated asset | `asset.html#reset={reset}&type=contract&id={contract}` |
 | Source batch | `downloads.html?reset={reset}&key={encoded-key}` |
+| Retained batch download | `api/download?reset={reset}&key={encoded-key}` |
+| Content-addressed artifact | `artifact.html#reset={reset}&sha256={sha256}` |
 | Source provenance | `provenance.html#reset={reset}&key={encoded-key}&digest={sha256}` |
 | Verification evidence | `verification.html#reset={reset}&ledger={ledger}&type={type}[&digest={sha256}]` |
 
@@ -61,7 +63,7 @@ record identifier.
 - `id`: the complete lowercase pool ID for `pool`, or the canonical
   checksum-valid C StrKey for `contract`. Emit no `id` for `native` or
   `credit`. A contract-associated asset is not proof of token deployment.
-- `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation.
+- `sha256`: exactly 64 lowercase hexadecimal characters identifying the exact recorded artifact or verification report bytes; a digest alone is not an attestation. In a content-addressed artifact URL, it is the SHA-256 of the original compressed bytes, not a manifest, transaction, or ledger hash. The reset scopes an observation of those bytes.
 - `type`: one of `artifact`, `manifest`, `checkpoint`, `ledger-sequences`, or `header-hash`; it identifies the kind of claim, not the verification outcome.
 - `encoded-key`: the percent-encoded exact reset-relative Galexie object
   key, including partition (if any), original case, and compression suffix.
@@ -88,6 +90,7 @@ These are syntactically valid illustrations, not claims of archived records.
 - `asset.html#reset=2025-06-18&type=credit&code=XLM&issuer=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF`
 - `asset.html#reset=2025-06-18&type=pool&id=abababababababababababababababababababababababababababababababab`
 - `asset.html#reset=2025-06-18&type=contract&id=CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4`
+- `artifact.html#reset=2025-06-18&sha256=abababababababababababababababababababababababababababababababab`
 - `downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst`
 - `provenance.html#reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst&digest=abababababababababababababababababababababababababababababababab`
 - `verification.html#reset=2025-06-18&ledger=2&type=checkpoint&digest=abababababababababababababababababababababababababababababababab`
@@ -116,6 +119,12 @@ their canonical field order and case-sensitive identifiers. Do not merge a
 pool-share asset into its reserve assets or treat an arbitrary contract
 address as a classic issued asset.
 
+A content-addressed artifact URL is a digest lookup within a Testnet reset.
+It is independent of a source object name, and does not guarantee hosted bytes,
+upstream retention, independent verification, or consensus authenticity. With
+local indexes, preserve every matching source observation rather than choosing
+the newest. The artifact detail page never silently fetches a source object.
+
 The current transaction hash URL is a lookup, not an application-index
 identifier. If multiple observations or occurrences match, retain the
 ambiguity instead of claiming a unique occurrence. An eventual occurrence URL
@@ -129,12 +138,42 @@ or assert a passing cryptographic or consensus check. Verification links with no
 digest are method-scoped lookups rather than unique report identifiers. The
 underlying artifact and verification report must be inspected independently.
 
+## Public API record identifiers
+
+Public JSON record identifiers use the same canonical, origin-independent
+relative references as the website. The shared browser module
+`web/public-api-identifiers.mjs` provides `publicRecordId(kind, reference)`
+and `parsePublicRecordId(kind, id)`. For example, ledger ID
+`ledger.html#reset=2025-06-18&ledger=2` identifies exactly the same
+reset-scoped ledger as that website link. Supported kinds are `ledger`,
+`transaction`, `operation`, `account`, `contract`, `asset`, and
+`source-object`. The source-object kind uses the stable
+`downloads.html?reset=...&key=...` reference. Its
+`record_id` is now included in the existing read-only source inventory API's
+object entries; no new hosted record-resolution endpoint is implied.
+
+Use the complete canonical reference as the machine-readable ID, not a
+database primary key, unqualified hash, scan ID, pagination cursor, or signed
+storage URL. The transaction ID remains a reset-and-ledger-qualified hash
+lookup, which may match multiple occurrences; it is not a unique transaction
+application ID. An operation ID includes the zero-based transaction and
+operation positions. Account and contract IDs describe reset-scoped history,
+not immutable state at a particular ledger. The asset type, including native
+versus issued assets, is part of its identity.
+
+API clients must preserve the exact identifier string and record kind.
+Invalid or noncanonical encodings, unknown kinds, and ambiguous repeated
+fields are rejected. Adding an API representation does not establish that
+its record has been imported, verified, or retained.
+
 ## Compatibility and retention
 
 Keep existing paths, parameter names, identifier semantics, and fragment
 parsing supported indefinitely. The historical download route remains
 `/downloads.html?reset={reset}&key={encoded-key}` at the explorer origin,
-including when newer views live beneath nested paths. Existing links with
+including when newer views live beneath nested paths. When sharing from an
+existing downloads.html page on a mounted static deployment, preserve that
+page's path. Existing links with
 valid query fields in either order remain readable, preserving the original
 partition, case, and `.xdr.zst` or `.xdr.zstd` suffix.
 New routes may be additive; if a route moves,
@@ -149,8 +188,13 @@ at request time. Deliver that URL only as an ephemeral response, never as a
 bookmark, index identifier, manifest reference, redirect target stored for later,
 or archived record field. Changing buckets, providers, signing keys, or expiry
 must not change the permanent reference. Do not sign private ingestion objects
-or expose their storage locations. The present static download page links to
-the anonymous public Galexie source; it does not implement a signed gateway.
+or expose their storage locations. The static download page retains the original anonymous Galexie source link and
+also offers a separate retained download route. That route validates the same
+reset-qualified key, selects only independently verified published copies from
+a trusted index, and never falls back to the upstream source. It responds 400
+for malformed references, 404 for unpublished objects, and 503 when publication
+metadata or the configured public destination is unavailable. It does not
+implement a signed gateway.
 An upstream object may disappear or change, so independently pinned digests
 and retained bytes remain necessary.
 
