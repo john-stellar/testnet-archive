@@ -15,9 +15,9 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
+from test_inventory import RESET, OLDER, batch, listing
 from archive_pagination import _statement
 from public_query import MAX_QUERY_LENGTH, parameters
-from test_inventory import RESET, OLDER, batch, listing
 from test_source_objects import catalog
 
 spec = importlib.util.spec_from_file_location(
