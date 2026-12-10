@@ -26,7 +26,7 @@ changes = discover()  # Pass changes["snapshot"] on the next complete scan.
   ledger payloads, claim complete reset coverage, or verify consensus. An explicitly
   injected sample reader may measure verified samples for storage estimates.
   Listing errors propagate to the caller; an empty result is not an error.
-- Existing `testnet_archive.py` imports and CLI commands, as well as
-  `testnet-gaps.py`, `estimate-storage.py`, and `discover-batches.py`, retain
+- Existing `archive.py` imports and CLI commands, as well as
+  `gaps.py`, `storage.py`, and `discover-batches.py`, retain
   their existing interfaces and current JSON report formats. No server framework or
   HTTP endpoint is introduced by this refactor.

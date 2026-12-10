@@ -7,7 +7,7 @@ import urllib.parse
 from email.utils import formatdate
 from unittest.mock import patch
 
-from test_inventory import RESET, batch, listing, archive
+from tests.test_inventory import RESET, batch, listing, archive
 
 
 class Response(io.BytesIO):

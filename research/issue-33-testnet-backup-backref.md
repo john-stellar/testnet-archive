@@ -18,9 +18,9 @@ The original request is “I need round 44 references for the impossibility of C
 
 ### Findings and evidence
 
-- The [dated public inventory](galexie-reset-inventory.md) observed four reset prefixes (2025-06-18, 2025-08-14, 2025-12-17, and 2025-12-18). This is prefix discovery, not complete ledger coverage; use the [gap discovery procedure](historical-gaps.md) for a target range.
-- The [historical regression fixtures](../tests/live_historical_regression.py) pin two previously downloaded public single-ledger objects: reset 2025-06-18, ledger 983500, and reset 2025-12-17, ledger 14926. Their original capture is recorded in [Historical samples run 47557497420](https://github.com/john-stellar/testnet-archive/actions/runs/47557497420). The regression checks compressed digests, decoded records, and recomputed header hashes; these samples are not evidence of a Cassandra transaction or proof of coverage between them.
-- The [checkpoint source survey](historical-checkpoint-hashes.md) obtained no independently trusted historical checkpoint for the four listed resets. The [validator archive probe](validator-history-archives.md) recorded HTTP 403 on all three state documents and six checkpoint-63 ledger/SCP requests on December 5. This is inconclusive about retention, not proof of destruction. The [older-reset limitations](older-reset-verification-limitations.md) describe the distinction between byte integrity, chain consistency, and consensus authenticity.
+- The [dated public inventory](galexie-reset-inventory.md) observed four reset prefixes (2025-06-18, 2025-08-14, 2025-12-17, and 2025-12-18). This is prefix discovery, not complete ledger coverage; use the [gap discovery procedure](historical/gaps.md) for a target range.
+- The [historical regression fixtures](../tests/live/historical_regression.py) pin two previously downloaded public single-ledger objects: reset 2025-06-18, ledger 983500, and reset 2025-12-17, ledger 14926. Their original capture is recorded in [Historical samples run 47557497420](https://github.com/john-stellar/testnet-archive/actions/runs/47557497420). The regression checks compressed digests, decoded records, and recomputed header hashes; these samples are not evidence of a Cassandra transaction or proof of coverage between them.
+- The [checkpoint source survey](historical/checkpoint-hashes.md) obtained no independently trusted historical checkpoint for the four listed resets. The [validator archive probe](validator-history-archives.md) recorded HTTP 403 on all three state documents and six checkpoint-63 ledger/SCP requests on December 5. This is inconclusive about retention, not proof of destruction. The [older-reset limitations](older-reset-verification-limitations.md) describe the distinction between byte integrity, chain consistency, and consensus authenticity.
 - SCF Round 44 is a plausible interpretation of “round 44,” not an established identification. Stellar Raven's Scout round-coverage lookup reported that the [SCF Round 44 award page](https://communityfund.stellar.org/awards/rec4FnYypcsKpBRB4) was ended, with 46 listed awards as of its December 3 source read. On December 5, Raven's Lumenloop funding searches for Cassandra (with and without the round-44 filter) returned no matching records; its project search returned only unverified semantic matches. Scout's Cassandra contract query returned no rows in its **mainnet** contract registry, which cannot rule out a historical Testnet contract. These are source-scoped negative results, not proof that Cassandra does not exist or that SCF is the intended round.
 
 ### Outstanding limitations and next evidence
@@ -55,18 +55,18 @@ Pin both the artifact SHA-256 and the exact manifest SHA-256 somewhere independe
 After obtaining an export from a **verified reset-specific path**, make a manifest for the exact compressed bytes you saved:
 
 ```sh
-python3 tools/testnet_backref.py capture ./batch.xdr.zst \
+python3 tools/testnet/backref.py capture ./batch.xdr.zst \
   --reset-date YYYY-MM-DD \
   --source-uri 's3://aws-public-blockchain/v1.1/stellar/ledgers/testnet/YYYY-MM-DD/<partition>/<batch>.xdr.zst' \
   --first-ledger 2 --last-ledger 63 \
   --out ./batch.backref.json
 
-python3 tools/testnet_backref.py verify ./batch.xdr.zst \
+python3 tools/testnet/backref.py verify ./batch.xdr.zst \
   --manifest ./batch.backref.json \
   --expected-sha256 '<digest-pinned-independently>' \
   --expected-manifest-sha256 '<manifest-digest-pinned-independently>'
 
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -t . -v
 ```
 
 The ledger numbers and file name in this **illustrative** command are placeholders; derive them from the actual selected batch and configuration. The helper never downloads an object, decodes XDR, validates the ledger coverage, authenticates the source, signs the manifest, checks S3 versioning, or asserts a canonical chain. A successful run only verifies that locally stored file bytes agree with the manifest (and, if supplied, an independently obtained SHA-256).

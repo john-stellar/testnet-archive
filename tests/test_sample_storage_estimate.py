@@ -9,11 +9,11 @@ from pathlib import Path
 import zstandard
 from stellar_sdk import xdr
 
-from test_verify_ledger_records import batch as xdr_batch, record
+from tests.verify.test_ledger_records import batch as xdr_batch, record
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
-estimator = runpy.run_path(str(TOOLS / "estimate-storage.py"))
+estimator = runpy.run_path(str(TOOLS / "estimate/storage.py"))
 
 
 class SampleStorageTest(unittest.TestCase):

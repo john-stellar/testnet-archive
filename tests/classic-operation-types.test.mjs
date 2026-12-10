@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {decodeOperationType, operationTypeContext} from "../web/classic-operation-types.mjs";
-import {operationPage} from "../web/operation-listing.mjs";
-import {validateIndex} from "../web/search.mjs";
+import {operationPage} from "../web/operation/listing.mjs";
+import {validateIndex} from "../web/search/search.mjs";
 
 test("every classic discriminant retains its canonical name and introduction boundary", () => {
   const names = [

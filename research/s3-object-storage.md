@@ -21,7 +21,7 @@ compatible provider. Path-style addressing is the default; virtual or auto
 addressing may be selected. Credentials are supplied by the standard SDK chain
 at runtime, not stored in this adapter or passed through the portable protocol.
 Use least-privilege credentials for list, head/get, and put in the dedicated
-namespace; see [storage credential policies](storage-credentials.md) for
+namespace; see [storage credential policies](storage/credentials.md) for
 separate reader and publisher identities. The adapter does not create buckets, delete objects, set ACLs, or
 configure bucket-wide object lock or retention policies.
 
@@ -101,6 +101,6 @@ credentials are used in CI; validate conditional-write support against your
 selected provider before production deployment.
 
 For separate worker, publication, and public-download permissions, see
-[storage permissions](storage-permissions.md). Use different execution identities
+[storage permissions](storage/permissions.md). Use different execution identities
 and dedicated private and published buckets; never reuse ingestion credentials
 for public downloads.

@@ -52,9 +52,9 @@ test("observation controls display independent results and discard stale selecti
 });
 
 test("ledger, transaction, and related-record displays attach a check to each observation", () => {
-  for (const name of ["ledger-detail-page", "transaction-detail-page", "record-navigation"]) {
+  for (const name of ["ledger/detail-page", "transaction/detail-page", "record/navigation"]) {
     const source = readFileSync(new URL("../web/" + name + ".mjs", import.meta.url), "utf8");
-    assert.match(source, /import \{appendCompressedArtifactCheck\} from "\.\/compressed-artifact-integrity\.mjs"/);
+    assert.match(source, /import \{appendCompressedArtifactCheck\} from "\.\.\/compressed-artifact-integrity\.mjs"/);
     assert.match(source, /appendCompressedArtifactCheck\((?:section|group), observation\.digest\)/);
   }
 });

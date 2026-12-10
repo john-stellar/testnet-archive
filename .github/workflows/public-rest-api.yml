@@ -4,27 +4,29 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
-      - 'tools/public_cors.py'
-      - 'tools/archive-statistics-api.py'
+      - 'tools/public/cors.py'
+      - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public-ledger-api.py'
-      - 'tools/public-contract-activity-api.py'
-      - 'tests/test_public_cors.py'
-      - 'tests/test_source_inventory_api.py'
-      - 'research/public-rest-api.md'
+      - 'tools/public/ledger-api.py'
+      - 'tools/public/contract-activity-api.py'
+      - 'tests/public/test_cors.py'
+      - 'tests/source/test_inventory_api.py'
+      - 'research/public/rest-api.md'
       - '.github/workflows/public-rest-api.yml'
   pull_request:
     paths:
+      - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
-      - 'tools/public_cors.py'
-      - 'tools/archive-statistics-api.py'
+      - 'tools/public/cors.py'
+      - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public-ledger-api.py'
-      - 'tools/public-contract-activity-api.py'
-      - 'tests/test_public_cors.py'
-      - 'tests/test_source_inventory_api.py'
-      - 'research/public-rest-api.md'
+      - 'tools/public/ledger-api.py'
+      - 'tools/public/contract-activity-api.py'
+      - 'tests/public/test_cors.py'
+      - 'tests/source/test_inventory_api.py'
+      - 'research/public/rest-api.md'
       - '.github/workflows/public-rest-api.yml'
   workflow_dispatch:
 
@@ -39,9 +41,9 @@ jobs:
         python-version: ['3.10', '3.12', '3.14']
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -p 'test_source_inventory_api.py' -v
-      - run: python -m unittest discover -s tests -p 'test_public_cors.py' -v
+          dependencies: base
+      - run: python -m unittest discover -s tests/source -t . -p 'test_inventory_api.py' -v
+      - run: python -m unittest discover -s tests/public -t . -p 'test_cors.py' -v

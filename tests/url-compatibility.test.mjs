@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
 import test from "node:test";
-import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger-reference.mjs";
-import {transactionDetailHref, parseTransactionDetail} from "../web/transaction-reference.mjs";
-import {accountDetailHref, parseAccountDetail} from "../web/account-reference.mjs";
-import {contractDetailHref, parseContractDetail} from "../web/contract-reference.mjs";
+import {ledgerDetailHref, parseLedgerDetail} from "../web/ledger/reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "../web/transaction/reference.mjs";
+import {accountDetailHref, parseAccountDetail} from "../web/account/reference.mjs";
+import {contractDetailHref, parseContractDetail} from "../web/contract/reference.mjs";
 import {historicalDownload, shareDownload, readDownload} from "../web/downloads.mjs";
 
 // These are independently pinned published URL shapes. Do not derive expected

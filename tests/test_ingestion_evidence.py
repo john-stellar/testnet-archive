@@ -10,8 +10,8 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ledger_ingestion as ingestion
 import testnet_backref as backref
-import test_ledger_ingestion as fixtures
-from test_verify_checkpoint import ledger
+import tests.ledger.test_ingestion as fixtures
+from tests.verify.test_checkpoint import ledger
 
 RESET = "2025-06-18"
 

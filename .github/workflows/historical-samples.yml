@@ -3,24 +3,25 @@ name: Historical samples
 on:
   pull_request:
     paths:
-      - 'tools/testnet_archive.py'
-      - 'tools/testnet_backref.py'
-      - 'tools/testnet_samples.py'
-      - 'tests/test_testnet_samples.py'
-      - 'tests/live_historical_regression.py'
-      - 'tests/live_historical_import.py'
-      - 'tools/ledger_ingestion.py'
-      - 'tools/ledger_headers.py'
-      - 'tools/ledger_order.py'
-      - 'tools/archive_statistics.py'
-      - 'tools/database_pool.py'
+      - '.github/actions/setup-python/**'
+      - 'tools/testnet/archive.py'
+      - 'tools/testnet/backref.py'
+      - 'tools/testnet/samples.py'
+      - 'tests/testnet/test_samples.py'
+      - 'tests/live/historical_regression.py'
+      - 'tests/live/historical_import.py'
+      - 'tools/ledger/ingestion.py'
+      - 'tools/ledger/headers.py'
+      - 'tools/ledger/order.py'
+      - 'tools/archive/statistics.py'
+      - 'tools/database/pool.py'
       - 'tools/ingestion_evidence.py'
-      - 'tools/publish-coverage.py'
-      - 'tools/import_selection_coverage.py'
+      - 'tools/publish/coverage.py'
+      - 'tools/imports/selection_coverage.py'
       - 'requirements-postgres.txt'
-      - 'tools/verify_ledger_records.py'
-      - 'tools/ledger_header_hash.py'
-      - 'tools/ledger_chain.py'
+      - 'tools/verify/ledger_records.py'
+      - 'tools/ledger/header_hash.py'
+      - 'tools/ledger/chain.py'
       - 'requirements.txt'
       - '.github/workflows/historical-samples.yml'
   workflow_dispatch:
@@ -34,14 +35,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt
+          dependencies: base
       - name: Download and validate historical exports
-        run: python tools/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
+        run: python tools/testnet/samples.py --archive "$RUNNER_TEMP/historical-samples"
       - name: Run pinned historical ledger regressions
-        run: python tests/live_historical_regression.py -v
+        run: python -m tests.live.historical_regression -v
 
   historical-import:
     runs-on: ubuntu-latest
@@ -64,9 +65,9 @@ jobs:
       ARCHIVE_INGESTION_TEST_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt -r requirements-postgres.txt
+          dependencies: base-postgres
       - name: Import complete pinned upstream exports and verify committed coverage
-        run: python tests/live_historical_import.py -v
+        run: python -m tests.live.historical_import -v

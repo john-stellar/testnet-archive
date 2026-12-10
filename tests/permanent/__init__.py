@@ -1,0 +1,1 @@
+"""Permanent test suites."""

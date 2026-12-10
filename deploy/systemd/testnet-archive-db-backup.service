@@ -10,4 +10,4 @@ StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=true
 TimeoutStartSec=12h
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/database_backup.py --output %S/testnet-archive-db-backups
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/database/backup.py --output %S/testnet-archive-db-backups

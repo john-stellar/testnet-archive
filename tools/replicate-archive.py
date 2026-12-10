@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Copy a pinned archive into a new local recovery or replication directory."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 import importlib.util
 import json
@@ -12,7 +17,7 @@ from object_storage import LocalObjectStorage, copy_objects
 
 # Reuse the existing verifier and its reset-specific path rules.
 spec = importlib.util.spec_from_file_location(
-    "archive_pins", Path(__file__).with_name("archive-pins.py"))
+    "archive_pins", (Path(__file__).resolve().parents[0] / "archive/pins.py"))
 pins = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pins)
 

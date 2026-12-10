@@ -1,0 +1,28 @@
+name: Set up archive Python
+description: Select Python and install the requested archive dependency profile.
+inputs:
+  python-version:
+    description: Python version to install.
+    required: true
+  dependencies:
+    description: Dependency profile (none, base, postgres, pool, base-postgres, or base-psycopg).
+    default: none
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - shell: bash
+      env:
+        ARCHIVE_DEPENDENCIES: ${{ inputs.dependencies }}
+      run: |
+        case "$ARCHIVE_DEPENDENCIES" in
+          none) ;;
+          base) python -m pip install -r requirements.txt ;;
+          postgres) python -m pip install -r requirements-postgres.txt ;;
+          pool) python -m pip install -r requirements-pool.txt ;;
+          base-postgres) python -m pip install -r requirements.txt -r requirements-postgres.txt ;;
+          base-psycopg) python -m pip install -r requirements.txt 'psycopg[binary]==3.3.2' ;;
+          *) echo "Unknown archive dependency profile: $ARCHIVE_DEPENDENCIES" >&2; exit 1 ;;
+        esac

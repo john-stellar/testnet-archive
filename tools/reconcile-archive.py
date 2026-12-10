@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Reconcile checkpointed import jobs with immutable archive storage."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 from contextlib import closing
 import json

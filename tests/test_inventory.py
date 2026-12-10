@@ -108,7 +108,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_cli_inventory_dispatch(self):
         output = io.StringIO()
-        with patch.object(sys, "argv", ["testnet_archive.py", "inventory", RESET, "--limit", "7"]), \
+        with patch.object(sys, "argv", ["archive.py", "inventory", RESET, "--limit", "7"]), \
                 patch.object(archive, "inventory", return_value={"resets": {}}) as scan, \
                 redirect_stdout(output):
             self.assertEqual(archive.main(), 0)

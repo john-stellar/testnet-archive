@@ -3,16 +3,18 @@ name: Asset activity API
 on:
   pull_request:
     paths:
+      - ".github/actions/setup-python/**"
       - "tools/asset-activity-api.py"
-      - "tests/test_asset_activity_api.py"
-      - "research/public-asset-activity-api.md"
+      - "tests/asset/test_activity_api.py"
+      - "research/public/asset-activity-api.md"
       - ".github/workflows/asset-activity-api.yml"
   push:
     branches: [main]
     paths:
+      - ".github/actions/setup-python/**"
       - "tools/asset-activity-api.py"
-      - "tests/test_asset_activity_api.py"
-      - "research/public-asset-activity-api.md"
+      - "tests/asset/test_activity_api.py"
+      - "research/public/asset-activity-api.md"
       - ".github/workflows/asset-activity-api.yml"
   workflow_dispatch:
 
@@ -28,12 +30,11 @@ jobs:
         python-version: ["3.10", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install PostgreSQL client
-        run: python -m pip install -r requirements-postgres.txt
+          dependencies: postgres
       - name: Test asset activity HTTP contracts
-        run: python -m unittest discover -s tests -p test_asset_activity_api.py -v
+        run: python -m unittest discover -s tests/asset -t . -p test_activity_api.py -v
       - name: Compile public API
         run: python -m py_compile tools/asset-activity-api.py

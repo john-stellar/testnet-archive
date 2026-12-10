@@ -1,9 +1,9 @@
-import {ledgerDetailHref, parseLedgerDetail} from "./ledger-reference.mjs";
-import {transactionDetailHref, parseTransactionDetail} from "./transaction-reference.mjs";
-import {operationDetailHref, parseOperationDetail} from "./operation-reference.mjs";
-import {accountDetailHref, parseAccountDetail} from "./account-reference.mjs";
-import {contractDetailHref, parseContractDetail} from "./contract-reference.mjs";
-import {assetDetailHref, parseAssetDetail} from "./asset-reference.mjs";
+import {ledgerDetailHref, parseLedgerDetail} from "./ledger/reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "./transaction/reference.mjs";
+import {operationDetailHref, parseOperationDetail} from "./operation/reference.mjs";
+import {accountDetailHref, parseAccountDetail} from "./account/reference.mjs";
+import {contractDetailHref, parseContractDetail} from "./contract/reference.mjs";
+import {assetDetailHref, parseAssetDetail} from "./asset/reference.mjs";
 import {historicalDownload, readDownload} from "./downloads.mjs";
 
 // The API identifier is the site's origin-independent permanent reference.

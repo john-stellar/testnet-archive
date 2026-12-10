@@ -24,7 +24,7 @@ and closes as the worker exits.
 Inspect the same database from the trusted operator host:
 
 ```sh
-python tools/worker_registry.py --database /path/to/jobs.sqlite
+python tools/worker/registry.py --database /path/to/jobs.sqlite
 ```
 
 The read-only command returns up to 100 recent registrations (use `--limit`

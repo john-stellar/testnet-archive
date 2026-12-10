@@ -1,6 +1,6 @@
 # Transaction event ordering
 
-The ordered ledger projection in `tools/ledger_order.py` now also returns
+The ordered ledger projection in `tools/ledger/order.py` now also returns
 committed and diagnostic events for each transaction. The event helper accepts
 TransactionMeta v0 through v4. Older metadata and missing Soroban metadata
 produce empty streams; unsupported versions fail explicitly.

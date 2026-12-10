@@ -1,4 +1,4 @@
-import {parseQuery} from "./search.mjs";
+import {parseQuery} from "./search/search.mjs";
 
 // A fragment keeps the query in the browser rather than sending it to the hosting server.
 export function searchTarget(value) {

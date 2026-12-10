@@ -18,7 +18,7 @@ the exact serialized backreference manifest to a reset date and object key.
    verify against the independent catalog:
 
 ```sh
-python3 tools/archive-pins.py ./backups --pins /trusted/pins.json \
+python3 tools/archive/pins.py ./backups --pins /trusted/pins.json \
   --expected-pins-sha256 '<independently retained catalog SHA-256>'
 ```
 

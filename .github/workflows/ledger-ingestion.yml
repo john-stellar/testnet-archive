@@ -28,14 +28,14 @@ jobs:
       ARCHIVE_INGESTION_TEST_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt 'psycopg[binary]==3.3.2'
-      - run: python -m unittest discover -s tests -p test_ledger_ingestion.py -v
+          dependencies: base-psycopg
+      - run: python -m unittest discover -s tests/ledger -t . -p test_ingestion.py -v
 
-      - run: python -m unittest discover -s tests -p test_ledger_order.py -v
-      - run: python -m unittest discover -s tests -p test_event_order.py -v
-      - run: python -m unittest discover -s tests -p test_activity_associations.py -v
-      - run: python -m unittest discover -s tests -p test_ingestion_evidence.py -v
-      - run: python -m unittest discover -s tests -p test_public_contract_events.py -v
+      - run: python -m unittest discover -s tests/ledger -t . -p test_order.py -v
+      - run: python -m unittest discover -s tests -t . -p test_event_order.py -v
+      - run: python -m unittest discover -s tests -t . -p test_activity_associations.py -v
+      - run: python -m unittest discover -s tests -t . -p test_ingestion_evidence.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_contract_events.py -v

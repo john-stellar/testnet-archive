@@ -1,0 +1,9 @@
+name: Install browser test dependencies
+description: Install the pinned Playwright package and Chromium with system dependencies.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npm install --no-save --no-package-lock playwright@1.56.1
+    - shell: bash
+      run: npx playwright install --with-deps chromium

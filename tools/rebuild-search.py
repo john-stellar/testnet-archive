@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Rebuild portable search indexes offline from independently pinned original exports."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 import importlib.util
 import json
@@ -15,7 +20,7 @@ import testnet_backref as backref
 
 def load_tool(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"),
-                                                  Path(__file__).with_name(name + ".py"))
+                                                  _tools.tool_path(name + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

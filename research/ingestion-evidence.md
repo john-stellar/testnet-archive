@@ -3,7 +3,7 @@
 The PostgreSQL ingestion command accepts optional independent evidence:
 
 ```sh
-python tools/ledger_ingestion.py --artifact PATH --manifest PATH \
+python tools/ledger/ingestion.py --artifact PATH --manifest PATH \
   --pin-catalog TRUSTED_CATALOG --pin-catalog-sha256 TRUSTED_CATALOG_DIGEST \
   --checkpoint-reset YYYY-MM-DD --checkpoint-ledger NUMBER --checkpoint-hash TRUSTED_HASH
 ```

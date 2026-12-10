@@ -11,7 +11,7 @@ from stellar_sdk import xdr
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from event_order import ordered_events
 from ledger_order import ordered_transactions
-from test_ledger_order import ordered_fixture
+from tests.ledger.test_order import ordered_fixture
 
 
 def words(*values):

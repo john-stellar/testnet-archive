@@ -8,4 +8,4 @@ EnvironmentFile=%h/.config/testnet-archive/object-audit.conf
 UMask=0077
 NoNewPrivileges=true
 TimeoutStartSec=12h
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/object-storage-audit.py --pins ${ARCHIVE_AUDIT_PINS} --expected-pins-sha256 ${ARCHIVE_AUDIT_PINS_SHA256}
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/object/storage-audit.py --pins ${ARCHIVE_AUDIT_PINS} --expected-pins-sha256 ${ARCHIVE_AUDIT_PINS_SHA256}

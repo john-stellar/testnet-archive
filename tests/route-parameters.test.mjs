@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {routeReset,routeInteger,routeHash,routeAddress,routeFragment} from "../web/route-parameters.mjs";
-import {ledgerDetailHref,parseLedgerDetail} from "../web/ledger-reference.mjs";
-import {transactionDetailHref,parseTransactionDetail} from "../web/transaction-reference.mjs";
-import {accountDetailHref,parseAccountDetail} from "../web/account-reference.mjs";
-import {contractDetailHref,parseContractDetail} from "../web/contract-reference.mjs";
-import {operationDetailHref,parseOperationDetail} from "../web/operation-reference.mjs";
+import {ledgerDetailHref,parseLedgerDetail} from "../web/ledger/reference.mjs";
+import {transactionDetailHref,parseTransactionDetail} from "../web/transaction/reference.mjs";
+import {accountDetailHref,parseAccountDetail} from "../web/account/reference.mjs";
+import {contractDetailHref,parseContractDetail} from "../web/contract/reference.mjs";
+import {operationDetailHref,parseOperationDetail} from "../web/operation/reference.mjs";
 
 const reset = "2025-06-18", hash = "AB".repeat(32);
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";

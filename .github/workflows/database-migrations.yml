@@ -28,15 +28,15 @@ jobs:
       ARCHIVE_TEST_MIGRATION_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements-postgres.txt
-      - run: python -m unittest discover -s tests -p 'test_database_migrations*.py' -v
-      - run: python -m unittest discover -s tests -p test_account_activity_schema.py -v
-      - run: python -m unittest discover -s tests -p test_asset_activity_schema.py -v
-      - run: python -m unittest discover -s tests -p test_contract_activity_schema.py -v
-      - run: python -m unittest discover -s tests -p test_transaction_schema.py -v
-      - run: python -m unittest discover -s tests -p test_archive_pagination.py -v
-      - run: python -m unittest discover -s tests -p test_public_account_activity.py -v
-      - run: python -m unittest discover -s tests -p test_public_search.py -v
+          dependencies: postgres
+      - run: python -m unittest discover -s tests/database -t . -p 'test_migrations*.py' -v
+      - run: python -m unittest discover -s tests/account -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/asset -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/contract -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/transaction -t . -p test_schema.py -v
+      - run: python -m unittest discover -s tests/archive -t . -p test_pagination.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_account_activity.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_search.py -v

@@ -59,11 +59,11 @@ Choose the retention policy and test it on a small pilot before production.
 
 ```sh
 rclone copy --immutable "hot:archive/snapshots/$PIN" /mnt/recovery/hot-candidate
-python3 tools/archive-pins.py /mnt/recovery/hot-candidate \
+python3 tools/archive/pins.py /mnt/recovery/hot-candidate \
   --pins /trusted/pins.json --expected-pins-sha256 "$PIN"
 
 rclone copy --immutable "secondary:archive/snapshots/$PIN" /mnt/recovery/secondary-candidate
-python3 tools/archive-pins.py /mnt/recovery/secondary-candidate \
+python3 tools/archive/pins.py /mnt/recovery/secondary-candidate \
   --pins /trusted/pins.json --expected-pins-sha256 "$PIN"
 ```
 
@@ -88,7 +88,7 @@ or delete the only verified copy.
 ```sh
 python3 tools/replicate-archive.py /mnt/recovery/hot-candidate ./restored-backups \
   --pins /trusted/pins.json --expected-pins-sha256 "$PIN"
-python3 tools/testnet_archive.py audit ./restored-backups --verify-sequences
+python3 tools/testnet/archive.py audit ./restored-backups --verify-sequences
 ```
 
 Check both exit statuses. Compare coverage with the retained inventory,
