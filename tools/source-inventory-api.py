@@ -17,6 +17,7 @@ from public_query import (decode_token, encode_token, number, page_limit,
 from public_query_exports import export_response, split_export_query
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
+from public_cors import PublicCors
 import public_search as search
 from database_pool import connect_utc, open_database_pool
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
@@ -186,7 +187,7 @@ def transaction_response(dsn, path, query):
 
 
 def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None, manifest_root=None):
-    class InventoryHandler(BaseHTTPRequestHandler):
+    class InventoryHandler(PublicCors, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -232,6 +233,12 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     or url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
                 return url
             return None
+
+        def cors_route(self):
+            try:
+                return self.public_url() is not None
+            except (ValueError, UnicodeError):
+                return False
 
         def do_GET(self):
             export_format = None
@@ -325,7 +332,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 return
             self.respond(*error_response(405, "Read-only endpoint"))
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+        do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
 
         def send_error(self, code, message=None, explain=None):
             # Do not expose request-derived protocol error text.

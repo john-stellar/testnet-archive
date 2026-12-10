@@ -10,6 +10,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from database_pool import connect_utc
+from public_cors import PublicCors, public_route
 import testnet_backref as backref
 
 PREFIX = "/api/v1/assets/"
@@ -121,7 +122,7 @@ def query_activity(connection, request):
 
 
 def handler(dsn=""):
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(PublicCors, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -138,6 +139,9 @@ def handler(dsn=""):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+
+        def cors_route(self):
+            return public_route(self.path, prefixes=(PREFIX,))
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -164,7 +168,7 @@ def handler(dsn=""):
         def reject_write(self):
             self.respond(405, {"error": "Read-only endpoint"})
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+        do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
 
     return Handler
 

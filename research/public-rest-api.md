@@ -37,6 +37,29 @@ Unexpected server errors use `internal_error` (500); other HTTP errors use
 for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 
+## Browser cross-origin policy
+
+All published read-only HTTP API services return a fixed
+`Access-Control-Allow-Origin: *` on GET and HEAD responses to their public
+route namespaces, including errors and published artifact/manifest responses.
+The data is public and must not depend on cookies or authorization headers.
+Browser clients should use `credentials: "omit"`; the services never advertise
+`Access-Control-Allow-Credentials` or allow authorization in preflight.
+
+A valid OPTIONS preflight with an Origin and a requested GET or HEAD method
+returns 204 without accessing storage. Only the Range request header is
+explicitly permitted in addition to browser-safelisted headers. ETag,
+Accept-Ranges, Content-Range, and Content-Disposition are exposed for browser
+download and verification clients. Other methods and non-public routes do not
+gain CORS permissions; ordinary OPTIONS without a preflight remains rejected.
+
+Do not apply wildcard CORS at a shared reverse proxy or to administrator,
+import, or session endpoints. Those routes remain same-origin and retain their
+authentication and CSRF controls. The permanent download redirect is a
+navigation endpoint; any cross-origin byte fetch from its destination depends
+on the separately deployed publication origin's policy. CORS is not an access
+control or a substitute for rate limiting or authorization.
+
 Run from the repository root with an existing SQLite source catalog:
 
 ```sh

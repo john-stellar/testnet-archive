@@ -6,11 +6,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from urllib.parse import urlsplit
 
-from public_contract_activity import read_endpoint
+from public_contract_activity import ROUTE, read_endpoint
+from public_cors import PublicCors, public_route
 
 
 def handler(dsn):
-    class ContractActivityHandler(BaseHTTPRequestHandler):
+    class ContractActivityHandler(PublicCors, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -27,6 +28,9 @@ def handler(dsn):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+
+        def cors_route(self):
+            return public_route(self.path, prefixes=(ROUTE + "/",))
 
         def do_GET(self):
             try:
@@ -55,7 +59,7 @@ def handler(dsn):
         def reject_write(self):
             self.respond(405, {"error": "Read-only endpoint"})
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+        do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
 
     return ContractActivityHandler
 
