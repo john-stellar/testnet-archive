@@ -240,7 +240,7 @@ missing data explicitly.
 
 The reference builders and parsers in `web/` implement the existing forms.
 The URL specification regression test runs with the existing Archive
-integrity web suite. See also [reset-scoped identifiers](../reset/reset-scoped-identifiers.md)
+integrity web suite. See also [reset-scoped identifiers](../reset/scoped-identifiers.md)
 and [transaction schema](../transaction-schema.md).
 
 ## Canonical URL redirects

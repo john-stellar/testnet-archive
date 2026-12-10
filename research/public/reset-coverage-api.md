@@ -1,7 +1,7 @@
 # Public reset and coverage endpoints
 
 The read-only HTTP service exposes two additional versioned endpoints alongside
-[the source inventory API](../source/source-inventory-api.md). These use existing durable
+[the source inventory API](../source/inventory-api.md). These use existing durable
 catalogs and never contact Galexie, download artifacts, or initiate imports.
 
 Prepare both discovery catalogs on the collection host using complete, successful
@@ -41,7 +41,7 @@ controls return at most 1000 ascending results, preserving the previous complete
 response for smaller collections. Requests with list controls default to 100
 results (maximum 1000); follow `next_cursor` until null. Keep
 the route, reset filter, and sort unchanged; changed collections return 409.
-See [public list query conventions](public-list-queries.md).
+See [public list query conventions](list-queries.md).
 Detail routes reject query parameters. Every response identifies its schema,
 source, completed source-object scan ID, UTC scan time, and scope. Collection
 responses put results in `resets`; detail responses use a `reset` object.
@@ -85,5 +85,5 @@ Collection downloads retain list ordering and page boundaries; CSV includes
 `X-Archive-Next-Cursor` when another page is available. Nested ledger ranges
 are compact JSON in CSV cells; null values are empty
 cells, distinct from the JSON array `[]`. See the
-[source inventory export contract](../source/source-inventory-api.md#download-query-results)
+[source inventory export contract](../source/inventory-api.md#download-query-results)
 for shared attachment and error behavior.

@@ -1,7 +1,7 @@
 # PostgreSQL reset and source inventory schema
 
 Migration 0002 adds the hosted equivalents of the SQLite discovery catalogs.
-Apply it using [the migration runner](../database/database-migrations.md). Existing
+Apply it using [the migration runner](../database/migrations.md). Existing
 SQLite files, collection commands, and the source inventory API are unchanged;
 this migration does not copy or invent source observations.
 

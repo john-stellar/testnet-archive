@@ -8,19 +8,19 @@ Use the [separate development and testing databases](deploy/postgres/README.md) 
 
 ## Public API
 
-See [example API requests in Python, JavaScript, and curl](research/public/public-api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
+See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
 
-See the [public API compatibility and deprecation policy](research/public/public-api-compatibility.md) for versioning, supported contracts, and migration requirements.
+See the [public API compatibility and deprecation policy](research/public/api-compatibility.md) for versioning, supported contracts, and migration requirements.
 
 ## Administrator authentication
 
-The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/administrator-authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
+The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
 
 ## Browser interface
 
 Open the [public browser interface](https://testnet-archive-web.vercel.app/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
-The [public API OpenAPI specification](https://testnet-archive-web.vercel.app/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/source-inventory-api.md). The static host does not run the API backend.
+The [public API OpenAPI specification](https://testnet-archive-web.vercel.app/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/inventory-api.md). The static host does not run the API backend.
 
 The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
 
@@ -102,13 +102,13 @@ reset-qualified results and bounded cursor pagination. The primary route is
 require `TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN` and a reader database role in the
 API service's runtime environment. The static website does not automatically
 host or proxy the API. An unconfigured database returns 503 rather than an
-invented empty search. See the [public search API contract](research/public/public-search-api.md)
+invented empty search. See the [public search API contract](research/public/search-api.md)
 for routes, parameters, and response semantics.
 
 
 ### Permanent archive URLs
 
-See the [permanent URL specification](research/permanent/permanent-url-specification.md) for reset-qualified historical links, canonical identifiers, and compatibility requirements. A valid reference does not imply that the corresponding record is hosted or verified.
+See the [permanent URL specification](research/permanent/url-specification.md) for reset-qualified historical links, canonical identifiers, and compatibility requirements. A valid reference does not imply that the corresponding record is hosted or verified.
 
 ### Permanent historical download references
 
@@ -234,7 +234,7 @@ It enumerates reset prefixes, excludes the newest listed reset, and selects a sm
 
 ## Reproducible research evidence
 
-Use the offline [evidence package exporter](research/historical/historical-evidence-packages.md) to preserve an exact compressed batch, its provenance manifest, and a reproducible verification report in a deterministic ZIP. Independently retain the package digest and verify the package before relying on it.
+Use the offline [evidence package exporter](research/historical/evidence-packages.md) to preserve an exact compressed batch, its provenance manifest, and a reproducible verification report in a deterministic ZIP. Independently retain the package digest and verify the package before relying on it.
 
 ## Record and verify an export
 

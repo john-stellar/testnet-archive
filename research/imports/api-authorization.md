@@ -17,7 +17,7 @@ No actual HTTP import job handlers exist yet; without an import application the
 factory returns 404 for authorized import requests. Existing operator-only CLI
 collection commands remain unchanged. Future import job implementations must use
 this boundary and add endpoint-specific tests. See
-[administrator authentication](../administrator/administrator-authentication.md) and
-[account authorization](../admin/admin-authorization.md) for deployment configuration.
+[administrator authentication](../administrator/authentication.md) and
+[account authorization](../admin/authorization.md) for deployment configuration.
 
-Unsafe browser import requests also pass the [CSRF guard](../admin/admin-csrf.md) before dispatch. Reserve GET and HEAD for read-only operations; use the configured `ARCHIVE_ADMIN_ORIGIN` and `X-CSRF-Protection: 1` for browser mutations.
+Unsafe browser import requests also pass the [CSRF guard](../admin/csrf.md) before dispatch. Reserve GET and HEAD for read-only operations; use the configured `ARCHIVE_ADMIN_ORIGIN` and `X-CSRF-Protection: 1` for browser mutations.

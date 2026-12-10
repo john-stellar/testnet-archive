@@ -4,7 +4,7 @@ The read-only `/api/v1/operations` HTTP resources return records retained in
 PostgreSQL `archive_operations`, with optional recorded
 `archive_operation_results`. They never contact an upstream archive, parse
 untrusted source objects, initiate imports, or alter retained data. The
-operation schema is described in [archive operations](../archive/archive-operations.md).
+operation schema is described in [archive operations](../archive/operations.md).
 
 Enable the routes on the existing inventory server with `--operations`:
 

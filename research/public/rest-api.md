@@ -21,7 +21,7 @@ major version. Unknown versions return 404 without an implicit fallback.
 | GET, HEAD | `/api/v1/accounts/{account}/activity` | Reset-qualified account activity |
 | GET, HEAD | `/api/v1/manifests` | Published archive manifest listing and original bytes |
 
-See [reset and coverage endpoints](public-reset-coverage-api.md) for detail routes and catalog configuration.
+See [reset and coverage endpoints](reset-coverage-api.md) for detail routes and catalog configuration.
 
 The source inventory endpoint retains the existing `reset`, `status`,
 `limit`, `offset`, `scan_id`, and `cursor` parameters and success responses.
@@ -42,7 +42,7 @@ attachment or continuation headers. Original published manifest bytes and
 verified artifact downloads retain their separate 256 KiB and 1 GiB ceilings.
 
 Unexpected server errors use `internal_error` (500); other HTTP errors use
-`http_error`. See [standard error responses](../source/source-inventory-api.md#standard-error-responses)
+`http_error`. See [standard error responses](../source/inventory-api.md#standard-error-responses)
 for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 

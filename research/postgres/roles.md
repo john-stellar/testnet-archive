@@ -91,8 +91,8 @@ of `archive_internal,pg_catalog`, and the public API DSN with
 `archive,pg_catalog`. Do not invoke the catalog's standalone initializer
 from a runtime login. Future private tables need explicit reviewed grants,
 including sequence USAGE when needed. See
-[database migrations](../database/database-migrations.md) and
-[PostgreSQL storage location catalog](postgres-storage-catalog.md).
+[database migrations](../database/migrations.md) and
+[PostgreSQL storage location catalog](storage-catalog.md).
 
 For an existing installation, inventory ownership, existing grants and
 memberships, and migrate objects to the appropriate schema under the migration

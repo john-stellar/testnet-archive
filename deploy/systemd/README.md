@@ -109,6 +109,6 @@ For offline verification, use the same CLI with `--local-root`.
 
 The separate persistent database-backup timer creates private daily logical
 snapshots, independent of raw Galexie collection. See the [database backup
-runbook](../../research/database/database-backups.md) for configuration, verification,
+runbook](../../research/database/backups.md) for configuration, verification,
 offsite preservation, and recovery. Enable this timer only after configuring
 an authorized backup identity and durable private storage.

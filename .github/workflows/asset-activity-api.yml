@@ -6,7 +6,7 @@ on:
       - ".github/actions/setup-python/**"
       - "tools/asset-activity-api.py"
       - "tests/asset/test_asset_activity_api.py"
-      - "research/public-asset-activity-api.md"
+      - "research/public/asset-activity-api.md"
       - ".github/workflows/asset-activity-api.yml"
   push:
     branches: [main]
@@ -14,7 +14,7 @@ on:
       - ".github/actions/setup-python/**"
       - "tools/asset-activity-api.py"
       - "tests/asset/test_asset_activity_api.py"
-      - "research/public-asset-activity-api.md"
+      - "research/public/asset-activity-api.md"
       - ".github/workflows/asset-activity-api.yml"
   workflow_dispatch:
 

@@ -1,6 +1,6 @@
 # Public API request examples
 
-These examples use the [read-only HTTP API](public-reset-coverage-api.md), not
+These examples use the [read-only HTTP API](reset-coverage-api.md), not
 the static explorer. Start the catalog service as described there first. Its
 default address is `http://127.0.0.1:8080`; no administrator token is required.
 For a deployed API, set `API_BASE_URL` to its HTTPS origin (without an API path).
@@ -79,7 +79,7 @@ printf '\n'
 ## Source inventory and pagination
 
 To inspect the observed source objects for the same reset, request a bounded
-page using the [source inventory API](../source/source-inventory-api.md):
+page using the [source inventory API](../source/inventory-api.md):
 
 ```sh
 curl --silent --show-error --fail-with-body --max-time 10 --get \

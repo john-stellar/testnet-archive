@@ -35,7 +35,7 @@ cross-environment access at the provider, including reads, writes, and listing.
 Do not reuse production credentials in development or CI. Supply credentials
 outside the repository via the standard SDK credential chain. Generate
 separate policies for each environment's bucket and fixed namespace using
-[the least-privilege credential configuration](storage-credentials.md).
+[the least-privilege credential configuration](credentials.md).
 Use HTTPS endpoints supporting atomic conditional writes, as described in
 [the S3 adapter notes](../s3-object-storage.md).
 

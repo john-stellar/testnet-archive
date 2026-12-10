@@ -31,7 +31,7 @@ or a claim about execution ordering across metadata scopes.
 The projections assume the normalized records have been populated from
 validated canonical XDR, as required by the
 [transaction schema](../transaction-schema.md) and
-[ledger-entry change schema](ledger-entry-change-schema.md).
+[ledger-entry change schema](entry-change-schema.md).
 They do not validate full XDR, decode or populate the raw archive, or
 grant API privileges. Incomplete normalized records are not evidence of
 absence; operation-scope changes without confirmed success remain

@@ -33,11 +33,11 @@ read-only repeatable-read transaction; do not hold transactions across HTTP
 requests. The cursor is not a snapshot ID or authentication token.
 
 The public SQLite source-inventory endpoint separately supports
-[scan-pinned continuation tokens](source/source-inventory-api.md) and retains its
+[scan-pinned continuation tokens](source/inventory-api.md) and retains its
 legacy offset interface. The PostgreSQL migration CI and archive-integrity
 Python matrix exercise both implementations.
 
-See [public ledger listing and retrieval](public/public-ledger-api.md) for the
+See [public ledger listing and retrieval](public/ledger-api.md) for the
 read-only PostgreSQL-backed API, reset-scoped detail lookup, and bounded HTTP
 pagination.
 

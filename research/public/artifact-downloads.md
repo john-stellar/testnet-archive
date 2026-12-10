@@ -53,5 +53,5 @@ Deploy behind a trusted ingress with per-client request and byte limits,
 connection and transfer timeouts, and aggregate egress limits across replicas.
 Do not trust client-supplied forwarding headers for client identity. Monitor
 429s, resource utilization, and egress, and adjust limits to available capacity.
-See also [permanent download redirects](../permanent/permanent-download-redirects.md) for
+See also [permanent download redirects](../permanent/download-redirects.md) for
 the separate public publication origin.

@@ -5,13 +5,13 @@ enabled by this evaluation.
 
 ## Existing contracts
 
-The [source inventory API](source/source-inventory-api.md) returns bounded JSON
+The [source inventory API](source/inventory-api.md) returns bounded JSON
 pages with scan-pinned continuation tokens (up to 1,000 objects per page).
-The [reset and coverage API](public/public-reset-coverage-api.md) distinguishes
+The [reset and coverage API](public/reset-coverage-api.md) distinguishes
 source observations from imported coverage. The
 [PostgreSQL keyset readers](cursor-pagination.md) are not hosted HTTP routes;
 their cursors are positions, not immutable snapshot identifiers. Existing
-[historical evidence packages](historical/historical-evidence-packages.md) preserve
+[historical evidence packages](historical/evidence-packages.md) preserve
 original compressed XDR, exact manifest bytes, and verification reports.
 The static explorer is not a bulk database service.
 
