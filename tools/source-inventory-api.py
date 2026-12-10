@@ -2,13 +2,17 @@
 """Serve read-only, paginated public source-object observations from SQLite."""
 
 import argparse
+from collections import OrderedDict
 from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import sqlite3
+from threading import Lock
+from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 import testnet_archive as archive
@@ -185,13 +189,50 @@ def transaction_response(dsn, path, query):
         raise
 
 
-def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None, manifest_root=None):
+class PublicRateLimiter:
+    """Bounded, thread-safe fixed windows keyed by the direct peer address."""
+
+    def __init__(self, limit=120, window=60, max_clients=10000, clock=monotonic):
+        if limit < 1 or window <= 0 or max_clients < 1:
+            raise ValueError("Rate limit settings must be positive")
+        self.limit = limit
+        self.window = window
+        self.max_clients = max_clients
+        self.clock = clock
+        self.clients = OrderedDict()
+        self.lock = Lock()
+
+    def retry_after(self, peer):
+        """Consume a request; return zero on admission or retry seconds."""
+        with self.lock:
+            now = self.clock()
+            while self.clients:
+                first = next(iter(self.clients.values()))
+                if first[0] > now:
+                    break
+                self.clients.popitem(last=False)
+            if peer not in self.clients:
+                if len(self.clients) >= self.max_clients:
+                    return max(1, math.ceil(next(iter(self.clients.values()))[0] - now))
+                self.clients[peer] = (now + self.window, 1)
+                return 0
+            expires, count = self.clients[peer]
+            if count >= self.limit:
+                return max(1, math.ceil(expires - now))
+            self.clients[peer] = (expires, count + 1)
+            return 0
+
+
+def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None, manifest_root=None, rate_limiter=None):
+    if rate_limiter is None:
+        rate_limiter = PublicRateLimiter()
+
     class InventoryHandler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
 
-        def respond(self, status, payload, path=None, export_format=None):
+        def respond(self, status, payload, path=None, export_format=None, retry_after=None):
             if status >= 400:
                 error = payload.get("error")
                 payload = error_payload(status, error.get("detail_code") if isinstance(error, dict) else None,
@@ -209,6 +250,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if retry_after is not None:
+                self.send_header("Retry-After", str(retry_after))
             if status == 405:
                 self.send_header("Allow", "GET, HEAD")
             self.end_headers()
@@ -233,6 +276,14 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 return url
             return None
 
+        def admit(self):
+            # Forwarded client identity is not trusted by this service.
+            retry = rate_limiter.retry_after(self.client_address[0])
+            if retry:
+                self.respond(*api_error("rate_limited"), retry_after=retry)
+                return False
+            return True
+
         def do_GET(self):
             export_format = None
             path = None
@@ -241,6 +292,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 path = url.path if url is not None else None
                 if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
+                elif not self.admit():
+                    return
                 elif url.path in (API_ROOT, API_ROOT + "/"):
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
                 elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
@@ -323,7 +376,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             if url is None:
                 self.respond(*error_response(404, "Unknown endpoint"))
                 return
-            self.respond(*error_response(405, "Read-only endpoint"))
+            if self.admit():
+                self.respond(*error_response(405, "Read-only endpoint"))
 
         do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
 
@@ -354,7 +408,11 @@ def main():
                         help="Trusted public manifest publication directory")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--rate-limit", type=int, default=120,
+                        help="Maximum public requests per peer per 60 seconds (default: 120)")
     args = parser.parse_args()
+    if args.rate_limit < 1:
+        parser.error("--rate-limit must be positive")
     # The optional public PostgreSQL connection is separate from source SQLite.
     # Configure it through the runtime environment, not a repository file.
     search_dsn = os.getenv("TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN")
@@ -369,7 +427,8 @@ def main():
                     contract_dsn=dsn, account_pool=account_pool,
                     operations_enabled=args.operations, archive_dsn=args.archive_dsn,
                     search_pool=search_pool, publication_catalog=args.publication_catalog,
-                    published_root=args.published_root, manifest_root=args.manifest_root),
+                    published_root=args.published_root, manifest_root=args.manifest_root,
+                    rate_limiter=PublicRateLimiter(limit=args.rate_limit)),
         ) as server:
             server.serve_forever()
 
