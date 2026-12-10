@@ -22,3 +22,5 @@ archive, subject to storage limits and operator review. Do not publish these
 directories or treat their contents as canonical history. Scheduled missing-only
 collection is not a continuous upstream revalidation service: use a bulk or
 queued re-import to check previously imported objects.
+
+Follow the [administrator conflict-resolution procedure](administrator/conflict-resolution.md) for evidence review, disposition, and verified recovery.
