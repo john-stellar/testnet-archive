@@ -4,6 +4,8 @@ import csv
 import json
 from urllib.parse import parse_qsl, urlencode
 
+from public_query import validate_query_encoding
+
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
@@ -58,6 +60,7 @@ RESET_METADATA = (
 
 def split_export_query(query):
     """Remove only the representation selector; leave query validation intact."""
+    validate_query_encoding(query)
     # Python 3.10 rejects an empty query with strict parsing enabled.
     if not query:
         return query, None

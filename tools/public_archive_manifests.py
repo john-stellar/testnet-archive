@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 from datalake_discovery import object_key
 import testnet_backref as backref
@@ -53,7 +53,7 @@ def read_public(root, name, limit):
 
 
 def parameters(query):
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=6, errors="strict") if query else {}
     if any(k not in {"reset", "key", "sha256", "limit", "offset", "catalog_sha256"}
            or len(v) != 1 for k, v in values.items()):

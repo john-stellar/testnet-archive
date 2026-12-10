@@ -158,6 +158,42 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -302,6 +338,35 @@
                     "nosniff"
                   ]
                 }
+              }
+            }
+          },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
               }
             }
           },
@@ -495,6 +560,42 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -655,6 +756,35 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -807,6 +937,42 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -933,6 +1099,35 @@
                     "nosniff"
                   ]
                 }
+              }
+            }
+          },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
               }
             }
           },
@@ -1126,6 +1321,42 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -1286,6 +1517,35 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -1438,6 +1698,42 @@
               }
             }
           },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Catalog missing, unusable, or no completed scan.",
             "headers": {
@@ -1564,6 +1860,35 @@
                     "nosniff"
                   ]
                 }
+              }
+            }
+          },
+          "429": {
+            "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the request may be retried."
               }
             }
           },
@@ -1737,7 +2062,8 @@
                   "unavailable",
                   "internal_error",
                   "http_error",
-                  "response_too_large"
+                  "response_too_large",
+                  "rate_limited"
                 ]
               },
               "message": {

@@ -57,3 +57,15 @@ Neither error case falls back to upstream data.
 Run the offline Python tests with `python -m unittest discover -s tests -v`
 and browser URL contract tests with `node --test tests/*.test.mjs`.
 Both are included in the existing Archive integrity workflow.
+
+## Redirect and publication-origin limits
+
+The redirect gateway applies a process-local request budget and returns 429
+with Retry-After when exhausted. It cannot account for bytes transferred by
+the separate publication origin or enforce a quota across serverless instances.
+Before enabling anonymous publication, configure trusted ingress rate limits
+and aggregate bandwidth, per-client download quotas, and connection and
+transfer timeouts on the publication origin itself. Monitor origin egress and
+rejections; configure budget alerts and an emergency suspension procedure.
+Direct artifact delivery has additional application-level verification and
+concurrency limits described in [public artifact downloads](public-artifact-downloads.md).

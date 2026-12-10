@@ -5,7 +5,7 @@ import binascii
 from datetime import date
 import json
 import re
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 from archive_pagination import Cursor, Page, MAX_PAGE_SIZE, UINT32_MAX, activity_page
 import testnet_backref as backref
@@ -96,7 +96,7 @@ def parameters(path, query):
     address = parts[4]
     identity = decode_account(address)
     transactions = len(parts) == 6 or parts[6] == "transactions"
-    params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    params = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=3, errors="strict") if query else {}
     if any(key not in ("reset", "limit", "cursor") or len(values) != 1
            for key, values in params.items()):
