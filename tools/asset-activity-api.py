@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Read-only indexed asset activity for a single Stellar Testnet reset."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 import base64
 import binascii

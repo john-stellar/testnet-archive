@@ -12,7 +12,7 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
 import testnet_backref as backref
 
-spec = importlib.util.spec_from_file_location("archive_pins", TOOLS / "archive-pins.py")
+spec = importlib.util.spec_from_file_location("archive_pins", TOOLS / "archive/archive-pins.py")
 pins = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pins)
 
@@ -111,7 +111,7 @@ class ArchivePinsTest(unittest.TestCase):
 
     def test_cli_exit_codes(self):
         digest = self.write_catalog([self.entry])
-        args = [sys.executable, str(TOOLS / "archive-pins.py"), str(self.root),
+        args = [sys.executable, str(TOOLS / "archive/archive-pins.py"), str(self.root),
                 "--pins", str(self.catalog), "--expected-pins-sha256", digest]
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

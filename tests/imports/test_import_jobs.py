@@ -325,7 +325,7 @@ class ImportJobsTest(unittest.TestCase):
         from tests.test_bulk_download import Source, RESET, KEYS, PAYLOADS, archive
 
         spec = importlib.util.spec_from_file_location(
-            "import_job_worker", Path(__file__).resolve().parents[2] / "tools" / "import-job-worker.py")
+            "import_job_worker", Path(__file__).resolve().parents[2] / "tools" / "imports/import-job-worker.py")
         worker = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(worker)
         obj = {"reset_date": RESET, "object_key": archive.PREFIX + RESET + "/" + KEYS[0],

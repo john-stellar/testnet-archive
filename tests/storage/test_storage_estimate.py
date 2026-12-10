@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-estimate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools" / "estimate-storage.py"))["estimate"]
+estimate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools" / "estimate/estimate-storage.py"))["estimate"]
 
 
 def page(entries, token=None):

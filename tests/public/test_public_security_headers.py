@@ -56,9 +56,9 @@ class PublicSecurityHeadersTest(unittest.TestCase):
                     self.check_response(handler, method, route, status)
 
     def test_standalone_public_services_and_download_gateway(self):
-        for path in ("tools/public-ledger-api.py",
-                     "tools/public-contract-activity-api.py",
-                     "tools/archive-statistics-api.py",
+        for path in ("tools/public/public-ledger-api.py",
+                     "tools/public/public-contract-activity-api.py",
+                     "tools/archive/archive-statistics-api.py",
                      "tools/asset-activity-api.py"):
             with self.subTest(path=path):
                 handler = load(path).handler("")

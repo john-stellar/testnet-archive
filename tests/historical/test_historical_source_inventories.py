@@ -15,8 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 from tests.test_inventory import archive, listing
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
-estimate = runpy.run_path(str(TOOLS / "estimate-storage.py"))["estimate"]
-discover_gaps = runpy.run_path(str(TOOLS / "testnet-gaps.py"))["discover_gaps"]
+estimate = runpy.run_path(str(TOOLS / "estimate/estimate-storage.py"))["estimate"]
+discover_gaps = runpy.run_path(str(TOOLS / "testnet/testnet-gaps.py"))["discover_gaps"]
 
 DATES = ("2025-06-18", "2025-08-14", "2025-12-17", "2025-12-18")
 OLD, NEW = DATES[0], DATES[2]

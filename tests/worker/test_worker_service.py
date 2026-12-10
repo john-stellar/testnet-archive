@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from import_jobs import JobStore, run_next, run_parallel
 
 SPEC = importlib.util.spec_from_file_location(
-    "persistent_worker", ROOT / "tools/import-job-worker.py")
+    "persistent_worker", ROOT / "tools/imports/import-job-worker.py")
 worker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(worker)
 

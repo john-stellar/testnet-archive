@@ -1,6 +1,6 @@
 # Administrator sessions
 
-The public static explorer remains anonymous. The separate administrator WSGI service can exchange fresh administrator authentication for an opaque session via `tools/admin_sessions.py`. Mount this wrapper around the entire dedicated administrator application, not around individual privileged routes.
+The public static explorer remains anonymous. The separate administrator WSGI service can exchange fresh administrator authentication for an opaque session via `tools/admin/admin_sessions.py`. Mount this wrapper around the entire dedicated administrator application, not around individual privileged routes.
 
 Once the administrator authentication and authorization components are installed, compose the application on the server:
 

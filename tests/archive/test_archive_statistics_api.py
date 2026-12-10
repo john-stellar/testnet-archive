@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import sys
 sys.path.insert(0, str(ROOT / "tools"))
 spec = importlib.util.spec_from_file_location("archive_statistics_api",
-                                             ROOT / "tools" / "archive-statistics-api.py")
+                                             ROOT / "tools" / "archive/archive-statistics-api.py")
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
 

@@ -3,24 +3,24 @@ name: Historical samples
 on:
   pull_request:
     paths:
-      - 'tools/testnet_archive.py'
-      - 'tools/testnet_backref.py'
-      - 'tools/testnet_samples.py'
+      - 'tools/testnet/testnet_archive.py'
+      - 'tools/testnet/testnet_backref.py'
+      - 'tools/testnet/testnet_samples.py'
       - 'tests/testnet/test_testnet_samples.py'
       - 'tests/live/live_historical_regression.py'
       - 'tests/live/live_historical_import.py'
-      - 'tools/ledger_ingestion.py'
-      - 'tools/ledger_headers.py'
-      - 'tools/ledger_order.py'
-      - 'tools/archive_statistics.py'
-      - 'tools/database_pool.py'
+      - 'tools/ledger/ledger_ingestion.py'
+      - 'tools/ledger/ledger_headers.py'
+      - 'tools/ledger/ledger_order.py'
+      - 'tools/archive/archive_statistics.py'
+      - 'tools/database/database_pool.py'
       - 'tools/ingestion_evidence.py'
-      - 'tools/publish-coverage.py'
-      - 'tools/import_selection_coverage.py'
+      - 'tools/publish/publish-coverage.py'
+      - 'tools/imports/import_selection_coverage.py'
       - 'requirements-postgres.txt'
-      - 'tools/verify_ledger_records.py'
-      - 'tools/ledger_header_hash.py'
-      - 'tools/ledger_chain.py'
+      - 'tools/verify/verify_ledger_records.py'
+      - 'tools/ledger/ledger_header_hash.py'
+      - 'tools/ledger/ledger_chain.py'
       - 'requirements.txt'
       - '.github/workflows/historical-samples.yml'
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - name: Download and validate historical exports
-        run: python tools/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
+        run: python tools/testnet/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
       - name: Run pinned historical ledger regressions
         run: python -m tests.live.live_historical_regression -v
 

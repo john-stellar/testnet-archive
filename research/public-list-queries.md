@@ -27,4 +27,4 @@ history rather than a pinned multi-request snapshot; newly published records
 may be visible depending on their position.
 
 New collection handlers should use the shared validation and token helpers in
-`tools/public_query.py` and bind cursors to their resource and filter scope.
+`tools/public/public_query.py` and bind cursors to their resource and filter scope.

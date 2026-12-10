@@ -18,7 +18,7 @@ consensus authenticity.
 
 The schema intentionally permits sparse historical coverage and does not
 require a previous row to exist. Raw close metadata and object provenance
-remain separate concerns. `tools/ledger_headers.py` extracts the exact
+remain separate concerns. `tools/ledger/ledger_headers.py` extracts the exact
 header fields from LedgerCloseMeta v0, v1, and v2 and verifies the embedded
 header digest. `read_ledger_header(connection, reset_date, ledger_sequence)`
 projects a retained ingestion row, checking canonical encoding and agreement

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 spec = importlib.util.spec_from_file_location(
-    "collection_alerts", Path(sys.path[0]) / "collection-alerts.py")
+    "collection_alerts", Path(sys.path[0]) / "collection/collection-alerts.py")
 alerts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(alerts)
 

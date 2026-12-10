@@ -72,7 +72,7 @@ through the private runtime environment:
 
 ```sh
 PGOPTIONS='-c role=archive_migration -c search_path=archive_internal,pg_catalog' \
-  python tools/database_migrations.py
+  python tools/database/database_migrations.py
 ```
 
 The baseline creates both the storage location table and the migration

@@ -1,5 +1,6 @@
 """Integration tests for the PostgreSQL batch transaction boundary."""
 
+from tools import tool_path
 import json
 import os
 from pathlib import Path
@@ -71,8 +72,7 @@ class TransactionTest(unittest.TestCase):
         import runpy
         from unittest.mock import patch
 
-        publish = runpy.run_path(str(Path(ingestion.__file__).with_name(
-            "publish-coverage.py")))["build_committed_coverage"]
+        publish = runpy.run_path(str(tool_path("publish-coverage.py")))["build_committed_coverage"]
         with psycopg.connect(DSN) as reader:
             self.assertEqual(publish(reader)["resets"], [])
             verify = ingestion.archive.verify_sequences

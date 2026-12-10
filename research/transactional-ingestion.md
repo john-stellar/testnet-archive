@@ -6,8 +6,8 @@ Install the archive dependencies and psycopg, then run:
 
 ```sh
 python -m pip install -r requirements.txt 'psycopg[binary]==3.3.2'
-python tools/ledger_ingestion.py --initialize
-python tools/ledger_ingestion.py --artifact /archive/path/FFFFFFFD--2-3.xdr.zst --manifest /archive/path/manifest.json
+python tools/ledger/ledger_ingestion.py --initialize
+python tools/ledger/ledger_ingestion.py --artifact /archive/path/FFFFFFFD--2-3.xdr.zst --manifest /archive/path/manifest.json
 ```
 
 One reset-qualified Galexie batch is one database transaction. A bounded
@@ -53,7 +53,7 @@ Use the same database connection configuration to export the public coverage
 snapshot from completed ingestion transactions:
 
 ```sh
-python tools/publish-coverage.py --committed-database
+python tools/publish/publish-coverage.py --committed-database
 ```
 
 This read-only snapshot uses the reset-qualified `ingested_batches` ranges,
@@ -82,7 +82,7 @@ independently. A rollback leaves the previous totals unchanged. Re-run
 `--initialize` to backfill existing rows from canonical retained XDR; an
 invalid or incomplete projection aborts initialization instead of guessing.
 
-Run `python tools/ledger_ingestion.py --summary` against the initialized
+Run `python tools/ledger/ledger_ingestion.py --summary` against the initialized
 PostgreSQL database to obtain the public `stellar-testnet-import-totals-v1`
 JSON snapshot. A single SQL statement reads all four counts and its UTC
 observation timestamp consistently from the maintained per-reset statistics,
@@ -98,8 +98,8 @@ Re-run initialization when upgrading a database, then read the committed
 reset-qualified totals without scanning source rows:
 
 ```sh
-python tools/ledger_ingestion.py --initialize
-python tools/ledger_ingestion.py --statistics
+python tools/ledger/ledger_ingestion.py --initialize
+python tools/ledger/ledger_ingestion.py --statistics
 ```
 
 The statistics table contains one row per ingested reset. A batch contributes

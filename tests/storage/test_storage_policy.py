@@ -53,7 +53,7 @@ class StoragePolicyTest(unittest.TestCase):
             storage_policy("archive-bucket", "testnet", "admin")
 
     def test_cli_outputs_only_policy_and_fails_closed(self):
-        script = Path(__file__).resolve().parents[2] / "tools" / "storage_policy.py"
+        script = Path(__file__).resolve().parents[2] / "tools" / "storage/storage_policy.py"
         command = [sys.executable, str(script), "--bucket", "archive-bucket",
                    "--role", "reader", "--prefix"]
         result = subprocess.run(command + ["testnet"], capture_output=True,

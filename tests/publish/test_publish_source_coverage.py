@@ -7,7 +7,7 @@ from pathlib import Path
 from tests.test_inventory import RESET, OLDER, batch, listing
 
 build_source_coverage = runpy.run_path(
-    str(Path(__file__).resolve().parents[2] / "tools" / "publish-source-coverage.py")
+    str(Path(__file__).resolve().parents[2] / "tools" / "publish/publish-source-coverage.py")
 )["build_source_coverage"]
 
 

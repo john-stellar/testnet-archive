@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const context = vm.createContext({});
-vm.runInContext(readFileSync(new URL("../../tools/import-batch-selection.js", import.meta.url), "utf8"), context);
+vm.runInContext(readFileSync(new URL("../../tools/imports/import-batch-selection.js", import.meta.url), "utf8"), context);
 const batch = (reset, key = "FFFFFFFD--2.xdr.zst") => ({
   reset_date: reset, relative_key: key,
   object_key: "v1.1/stellar/ledgers/testnet/" + reset + "/" + key

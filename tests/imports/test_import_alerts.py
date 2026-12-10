@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("import_alerts", ROOT / "tools/import-alerts.py")
+SPEC = importlib.util.spec_from_file_location("import_alerts", ROOT / "tools/imports/import-alerts.py")
 alerts = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(alerts)
 

@@ -4,18 +4,18 @@ on:
   push:
     paths:
       - 'migrations/postgresql/**'
-      - 'tools/database_benchmark.py'
-      - 'tools/database_migrations.py'
-      - 'tools/database_pool.py'
+      - 'tools/database/database_benchmark.py'
+      - 'tools/database/database_migrations.py'
+      - 'tools/database/database_pool.py'
       - 'tests/database/test_database_benchmark.py'
       - 'requirements-postgres.txt'
       - '.github/workflows/database-benchmarks.yml'
   pull_request:
     paths:
       - 'migrations/postgresql/**'
-      - 'tools/database_benchmark.py'
-      - 'tools/database_migrations.py'
-      - 'tools/database_pool.py'
+      - 'tools/database/database_benchmark.py'
+      - 'tools/database/database_migrations.py'
+      - 'tools/database/database_pool.py'
       - 'tests/database/test_database_benchmark.py'
       - 'requirements-postgres.txt'
       - '.github/workflows/database-benchmarks.yml'
@@ -56,7 +56,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements-postgres.txt
       - run: python -m unittest discover -s tests -t . -p test_database_benchmark.py -v
-      - run: python tools/database_benchmark.py --synthetic --rows 10000 --repeats 20 > query-benchmarks.json
+      - run: python tools/database/database_benchmark.py --synthetic --rows 10000 --repeats 20 > query-benchmarks.json
       - uses: actions/upload-artifact@v4
         with:
           name: query-benchmarks

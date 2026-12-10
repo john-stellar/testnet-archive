@@ -3,16 +3,16 @@ name: Public archive statistics API
 on:
   push:
     paths:
-      - "tools/archive-statistics-api.py"
-      - "tools/archive_statistics.py"
-      - "tools/ledger_ingestion.py"
+      - "tools/archive/archive-statistics-api.py"
+      - "tools/archive/archive_statistics.py"
+      - "tools/ledger/ledger_ingestion.py"
       - "tests/archive/test_archive_statistics_api.py"
       - ".github/workflows/archive-statistics-api.yml"
   pull_request:
     paths:
-      - "tools/archive-statistics-api.py"
-      - "tools/archive_statistics.py"
-      - "tools/ledger_ingestion.py"
+      - "tools/archive/archive-statistics-api.py"
+      - "tools/archive/archive_statistics.py"
+      - "tools/ledger/ledger_ingestion.py"
       - "tests/archive/test_archive_statistics_api.py"
       - ".github/workflows/archive-statistics-api.yml"
   workflow_dispatch:

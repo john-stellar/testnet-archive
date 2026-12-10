@@ -110,7 +110,7 @@ class WorkerRegistryTest(unittest.TestCase):
 
     @staticmethod
     def load_worker():
-        path = Path(__file__).resolve().parents[2] / "tools" / "import-job-worker.py"
+        path = Path(__file__).resolve().parents[2] / "tools" / "imports/import-job-worker.py"
         spec = importlib.util.spec_from_file_location("registered_import_worker", path)
         worker = importlib.util.module_from_spec(spec)
         # Other import-worker tests already put tools on sys.path through the

@@ -7,7 +7,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
-gaps = runpy.run_path(str(TOOLS / "testnet-gaps.py"))
+gaps = runpy.run_path(str(TOOLS / "testnet/testnet-gaps.py"))
 
 RESET = "2026-08-14"
 OLDER = "2026-05-15"

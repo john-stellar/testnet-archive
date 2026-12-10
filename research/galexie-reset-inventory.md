@@ -14,7 +14,7 @@ The [live discovery CI job](https://github.com/john-stellar/testnet-archive/acti
 Refresh the inventory without credentials from the repository root:
 
 ```sh
-python3 tools/testnet_archive.py resets --all
+python3 tools/testnet/testnet_archive.py resets --all
 ```
 
 The command follows continuation tokens until the final page and returns sorted dates. Check the live result rather than treating this dated observation as permanently current.

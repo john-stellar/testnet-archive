@@ -1,5 +1,6 @@
 """Live upstream-to-PostgreSQL import using complete, independently pinned exports."""
 
+from tools import tool_path
 import io
 import os
 from pathlib import Path
@@ -25,8 +26,7 @@ class HistoricalImportTest(unittest.TestCase):
         dsn = os.environ["ARCHIVE_INGESTION_TEST_DSN"]
         schema = "live_import_" + uuid4().hex
         identifier = sql.Identifier(schema)
-        publish = runpy.run_path(str(Path(ingestion.__file__).with_name(
-            "publish-coverage.py")))
+        publish = runpy.run_path(str(tool_path("publish-coverage.py")))
         with psycopg.connect(dsn, autocommit=True) as admin:
             admin.execute(sql.SQL("CREATE SCHEMA {}").format(identifier))
             try:

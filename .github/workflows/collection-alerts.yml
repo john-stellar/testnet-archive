@@ -18,4 +18,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check public reset coverage
-        run: python tools/collection-alerts.py
+        run: python tools/collection/collection-alerts.py

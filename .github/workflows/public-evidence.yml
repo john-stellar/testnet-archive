@@ -17,6 +17,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile public evidence modules
-        run: python -m py_compile tools/public_evidence_api.py tools/source-inventory-api.py tests/public/test_public_evidence_api.py
+        run: python -m py_compile tools/public/public_evidence_api.py tools/source-inventory-api.py tests/public/test_public_evidence_api.py
       - name: Exercise public evidence HTTP contract
         run: python -m unittest discover -s tests -t . -p test_public_evidence_api.py -v

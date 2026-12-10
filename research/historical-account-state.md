@@ -1,6 +1,6 @@
 # Historical account state
 
-Use `tools/account_state.py` to reconstruct classic account-owned ledger
+Use `tools/account/account_state.py` to reconstruct classic account-owned ledger
 entries at a specific ledger close within one Testnet reset. The result
 contains exact, canonical LedgerEntry XDR for the account (including balance,
 sequence, thresholds, signers, and flags), its trustlines, offers, and data

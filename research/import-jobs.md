@@ -17,7 +17,7 @@ authentication and browser CSRF protections for every request.
 
 Run one queued job on the persistent archive host:
 
-    python tools/import-job-worker.py --database /path/to/jobs.sqlite --archive /path/to/archive
+    python tools/imports/import-job-worker.py --database /path/to/jobs.sqlite --archive /path/to/archive
 
 Invoke again to process the next queued job, or enable the persistent worker
 service described below. The worker uses the existing
@@ -55,7 +55,7 @@ The same CLI can continuously drain the FIFO queue and wait interruptibly
 when there is no eligible job. It does not accept HTTP job submissions;
 submission still requires the administrator's existing authorization.
 
-    python tools/import-job-worker.py --continuous --poll-seconds 5 --database /path/to/jobs.sqlite --archive /path/to/archive
+    python tools/imports/import-job-worker.py --continuous --poll-seconds 5 --database /path/to/jobs.sqlite --archive /path/to/archive
 
 Install the user unit on a persistent Linux host with the repository
 and virtual environment in the same locations as the existing systemd

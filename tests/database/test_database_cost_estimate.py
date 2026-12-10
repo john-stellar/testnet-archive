@@ -1,5 +1,6 @@
 """Offline database cost scenario tests using the sampled estimator's contract."""
 
+from tools import tool_path
 import copy
 import importlib.util
 import json
@@ -13,7 +14,7 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools"
 
 
 def load(name, filename):
-    spec = importlib.util.spec_from_file_location(name, TOOLS / filename)
+    spec = importlib.util.spec_from_file_location(name, tool_path(filename))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -109,7 +110,7 @@ class DatabaseCostsTest(unittest.TestCase):
     def test_cli_json_and_fail_closed(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sample.json"
-            command = [sys.executable, str(TOOLS / "estimate-database-costs.py"), str(path),
+            command = [sys.executable, str(TOOLS / "estimate/estimate-database-costs.py"), str(path),
                        "--storage-usd-per-unit-month", "0.25",
                        "--processing-usd-per-hour", "0.60", "--decoded-units-per-hour", "2"]
             path.write_text(json.dumps(report()), encoding="utf-8")

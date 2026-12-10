@@ -55,13 +55,13 @@ Pin both the artifact SHA-256 and the exact manifest SHA-256 somewhere independe
 After obtaining an export from a **verified reset-specific path**, make a manifest for the exact compressed bytes you saved:
 
 ```sh
-python3 tools/testnet_backref.py capture ./batch.xdr.zst \
+python3 tools/testnet/testnet_backref.py capture ./batch.xdr.zst \
   --reset-date YYYY-MM-DD \
   --source-uri 's3://aws-public-blockchain/v1.1/stellar/ledgers/testnet/YYYY-MM-DD/<partition>/<batch>.xdr.zst' \
   --first-ledger 2 --last-ledger 63 \
   --out ./batch.backref.json
 
-python3 tools/testnet_backref.py verify ./batch.xdr.zst \
+python3 tools/testnet/testnet_backref.py verify ./batch.xdr.zst \
   --manifest ./batch.backref.json \
   --expected-sha256 '<digest-pinned-independently>' \
   --expected-manifest-sha256 '<manifest-digest-pinned-independently>'

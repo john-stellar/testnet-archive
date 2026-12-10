@@ -2,7 +2,7 @@
 
 The PostgreSQL migration defines `archive_contract_events` and
 `archive_contract_event_topics`. Apply the ordered migrations with
-`python tools/database_migrations.py`.
+`python tools/database/database_migrations.py`.
 
 An event's natural identity is reset date, ledger sequence, zero-based
 transaction application index (NULL for ledger-level events), event stream,

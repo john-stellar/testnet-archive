@@ -13,8 +13,8 @@ identity policies with the actual bucket and the same prefix configured in
 `S3ObjectStorage.connect`:
 
 ```sh
-python3 tools/storage_policy.py --bucket archive-bucket --prefix testnet --role reader > reader-policy.json
-python3 tools/storage_policy.py --bucket archive-bucket --prefix testnet --role publisher > publisher-policy.json
+python3 tools/storage/storage_policy.py --bucket archive-bucket --prefix testnet --role reader > reader-policy.json
+python3 tools/storage/storage_policy.py --bucket archive-bucket --prefix testnet --role publisher > publisher-policy.json
 ```
 
 The generator is offline and accepts only literal bucket and namespace names;

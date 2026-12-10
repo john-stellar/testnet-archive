@@ -17,7 +17,7 @@ decoder failure, or a database error must fail explicitly; none is evidence
 that a field is absent. Do not infer an unavailable field from contemporary
 network state. An empty result set is distinct from an unavailable field.
 
-`tools/historical_fields.py` defines the typed Python projection contract and
+`tools/historical/historical_fields.py` defines the typed Python projection contract and
 demonstrates it with the recorded eviction-key vector. The
 `read_eviction_keys(connection, reset_date, ledger_sequence)` reader uses
 the existing raw PostgreSQL ledger store, distinguishing missing ledgers,

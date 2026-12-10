@@ -40,7 +40,7 @@ The landing page counts distinct reset dates in `web/archive-catalog.json`. Its 
 
 The homepage displays the total number of imported ledgers, transactions, operations, and contract events from the same-origin `web/archive-summary.json` snapshot. The static deployment has no hosted import database yet, so the initial snapshot explicitly marks totals as unpublished rather than inventing zero counts.
 
-The PostgreSQL ingestion writer updates persisted counts atomically with each batch. Run `python tools/ledger_ingestion.py --summary` to export a consistent snapshot, then atomically publish it on the host after successful imports (see [transactional ingestion](research/transactional-ingestion.md)), with schema `stellar-testnet-import-totals-v1`, an ISO UTC `as_of` timestamp, and a `totals` object containing nonnegative safe integers for `ledgers`, `transactions`, `operations`, and `contract_events`. Count persisted records across all resets, using reset-qualified identities so retries do not inflate counts. A real zero is valid; unknown or incomplete totals must not be represented as zero. Publish the snapshot atomically with respect to the imported counts; the UI displays its timestamp and never derives totals from public source ranges or local manifest claims.
+The PostgreSQL ingestion writer updates persisted counts atomically with each batch. Run `python tools/ledger/ledger_ingestion.py --summary` to export a consistent snapshot, then atomically publish it on the host after successful imports (see [transactional ingestion](research/transactional-ingestion.md)), with schema `stellar-testnet-import-totals-v1`, an ISO UTC `as_of` timestamp, and a `totals` object containing nonnegative safe integers for `ledgers`, `transactions`, `operations`, and `contract_events`. Count persisted records across all resets, using reset-qualified identities so retries do not inflate counts. A real zero is valid; unknown or incomplete totals must not be represented as zero. Publish the snapshot atomically with respect to the imported counts; the UI displays its timestamp and never derives totals from public source ranges or local manifest claims.
 
 ### Recently imported ledgers and transactions
 
@@ -73,7 +73,7 @@ does not fall back to invented examples or live RPC data.
 Generate a small public JSON summary from the persistent archive's retained batches:
 
 ```bash
-python3 tools/testnet_archive.py timestamps ./backups > archive-timestamps.json.tmp &&
+python3 tools/testnet/testnet_archive.py timestamps ./backups > archive-timestamps.json.tmp &&
   mv archive-timestamps.json.tmp web/archive-timestamps.json
 ```
 
@@ -130,13 +130,13 @@ The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/b
 
 ```sh
 python3 -m pip install -r requirements.txt
-python3 tools/testnet_archive.py resets --all
-python3 tools/testnet_archive.py list YYYY-MM-DD --limit 100
-python3 tools/testnet_archive.py inventory > inventory.json
-python3 tools/testnet_archive.py inventory YYYY-MM-DD
-python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups
-python3 tools/testnet_archive.py audit ./backups
-python3 tools/testnet_archive.py audit ./backups --verify-sequences
+python3 tools/testnet/testnet_archive.py resets --all
+python3 tools/testnet/testnet_archive.py list YYYY-MM-DD --limit 100
+python3 tools/testnet/testnet_archive.py inventory > inventory.json
+python3 tools/testnet/testnet_archive.py inventory YYYY-MM-DD
+python3 tools/testnet/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups
+python3 tools/testnet/testnet_archive.py audit ./backups
+python3 tools/testnet/testnet_archive.py audit ./backups --verify-sequences
 ```
 
 The `inventory` command exhausts all S3 listing pages for every discovered reset (or one explicitly selected reset), without fetching batch payloads. It reports each valid batch key, declared ledger range, compressed size, total batch count and bytes, merged ranges, unique ledger count, internal gaps, and any gap from ledger 2 to the first available ledger. Both `list` and `inventory` expose `key` (reset-relative, for existing collector commands), `source_key` (the exact complete S3 object key, including the reset prefix), `first` and `last` (inclusive bounds), `size_bytes` (listed compressed object size), `compression` (`zstd`), and `compression_suffix` (`.zst` or legacy `.zstd`). Compression is inferred from the recognized filename, not verified against the payload; unsupported object names are not ledger batches in these reports. Coverage is the unique ledger count divided by the number of ledgers from 2 through the last available ledger, not the entire reset lifetime. Empty listings have null bounds and coverage; the true terminal ledger and any trailing gap are unknown. The listing is a point-in-time observation, not an atomic snapshot or proof that objects can be downloaded or decoded. A failed page or repeated token/key aborts the inventory rather than returning a misleading partial report. `--limit` sets the S3 page size, not an overall cap. Save reports locally; they can be large.
@@ -145,7 +145,7 @@ Each reset inventory also reports `overlapping_batch_keys` (exact relative keys 
 
 The `resets --all` command follows every S3 continuation token and returns all valid reset-date prefixes in chronological order. It fails rather than printing a partial result if pagination fails or repeats a token or reset. This inventories prefixes currently exposed by the public bucket, not every reset in Testnet history or proof of complete ledger coverage within a prefix. Omit `--all` to inspect a single page. See the [dated reset inventory](research/galexie-reset-inventory.md) for the observed prefixes.
 
-Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. Transient network failures and incomplete responses are retried from byte zero (three attempts by default; use `--attempts`). Collection requires a complete identity-encoded HTTP response with a valid Content-Length, verifies any supplied `--expected-sha256`, checks available S3 metadata, and saves ETag/version/last-modified headers as observations, not independent proof. It validates a complete single Zstandard frame and the first three XDR batch fields (start, end, element count), limits decoded output to 4 GiB by default (`--max-decoded-bytes`), and rejects trailing or truncated data. Individual LedgerCloseMeta records are not decoded. Backups are staged and synced before atomic publication under an exclusive local lock; failed attempts clean up staging. A process killed without cleanup can leave a hidden `.partial-*` directory and `.lock` directory: use the [abandoned staging recovery command](research/abandoned-staging-recovery.md) to inspect and safely remove eligible leftovers only after stopping all writers. Use an archive directory controlled by your account, not one writable by untrusted users. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither batch-header validation nor a local audit establishes decoded individual ledger content or independently pinned consensus history. Use `audit --verify-sequences` to additionally decode every LedgerCloseMeta with the Python Stellar SDK, including older backups, require the embedded ledger sequences to match the manifest range in order, and reject extra or malformed XDR. Only passing batches contribute to the decoded audit coverage. Decompression reads fixed-size compressed chunks and limits the decoder window. Header-only collection does not write a decoded temporary file. Full verification and ingestion stream decoded bytes into a temporary file, checking `--max-decoded-bytes` (4 GiB by default) before each write; the standalone `tools/verify_ledger_records.py` uses the same path with a 128 MiB default. The temporary file is mapped read-only for XDR parsing and closed on success or failure, rather than retaining a complete decoded batch in Python memory. Individual ledger decoding and canonical encoding still require memory proportional to a ledger, and the limit is per active batch, not a global disk quota. Allow sufficient space in the system temporary directory for concurrent batches and any separately staged compressed files. This verifies sequence consistency, not ledger hashes or canonical consensus. Do not commit collected backups.
+Use an actual reset date and exact relative key from the listing, including the partition if present. Continue paginated results with `--token` and the returned `next_token`. Fetch accepts both current and legacy compression suffixes, rejects invalid key ranges, validates available source headers, streams up to 1 GiB by default (adjust with `--max-bytes`), and never replaces an existing backup. Transient network failures and incomplete responses are retried from byte zero (three attempts by default; use `--attempts`). Collection requires a complete identity-encoded HTTP response with a valid Content-Length, verifies any supplied `--expected-sha256`, checks available S3 metadata, and saves ETag/version/last-modified headers as observations, not independent proof. It validates a complete single Zstandard frame and the first three XDR batch fields (start, end, element count), limits decoded output to 4 GiB by default (`--max-decoded-bytes`), and rejects trailing or truncated data. Individual LedgerCloseMeta records are not decoded. Backups are staged and synced before atomic publication under an exclusive local lock; failed attempts clean up staging. A process killed without cleanup can leave a hidden `.partial-*` directory and `.lock` directory: use the [abandoned staging recovery command](research/abandoned-staging-recovery.md) to inspect and safely remove eligible leftovers only after stopping all writers. Use an archive directory controlled by your account, not one writable by untrusted users. Pin both printed hashes separately. The audit checks each saved manifest and artifact, reports failures and merged declared ranges and internal gaps per reset, and exits nonzero when a verification fails. Neither batch-header validation nor a local audit establishes decoded individual ledger content or independently pinned consensus history. Use `audit --verify-sequences` to additionally decode every LedgerCloseMeta with the Python Stellar SDK, including older backups, require the embedded ledger sequences to match the manifest range in order, and reject extra or malformed XDR. Only passing batches contribute to the decoded audit coverage. Decompression reads fixed-size compressed chunks and limits the decoder window. Header-only collection does not write a decoded temporary file. Full verification and ingestion stream decoded bytes into a temporary file, checking `--max-decoded-bytes` (4 GiB by default) before each write; the standalone `tools/verify/verify_ledger_records.py` uses the same path with a 128 MiB default. The temporary file is mapped read-only for XDR parsing and closed on success or failure, rather than retaining a complete decoded batch in Python memory. Individual ledger decoding and canonical encoding still require memory proportional to a ledger, and the limit is per active batch, not a global disk quota. Allow sufficient space in the system temporary directory for concurrent batches and any separately staged compressed files. This verifies sequence consistency, not ledger hashes or canonical consensus. Do not commit collected backups.
 
 The browser also supports collection inspection, optional local export verification, and downloadable verification and collection reports. The collection view groups valid selected manifests by reset date, merges adjacent or overlapping declared ledger ranges, counts unique ledgers from ledger 2 through the highest recorded ledger, and displays missing leading and internal ranges. Reset summaries are included in the downloadable collection report. Invalid manifests do not contribute. The terminal ledger and trailing gap remain unknown, and absent ranges may exist in other backups. Select optional local exports to check each record’s SHA-256 against its manifest. The collection shows matched (unpinned), failed, or not-checked byte integrity separately from metadata format, independent pins, and consensus authenticity. Missing or duplicate filenames never count as verified. Independent pins can be checked in the single-backup verifier. Search results explicitly show that index contents have not been cryptographically checked. Collection coverage remains metadata-only, and the reports are local observations, not signed attestations.
 
@@ -180,8 +180,8 @@ Run the alert command after each collection job on the host that owns the persis
 
 ```sh
 status=0
-python3 tools/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups || status=$?
-python3 tools/collection-alerts.py --archive ./backups --collection-exit-code "$status"
+python3 tools/testnet/testnet_archive.py fetch YYYY-MM-DD 'PARTITION/BATCH.xdr.zst' --archive ./backups || status=$?
+python3 tools/collection/collection-alerts.py --archive ./backups --collection-exit-code "$status"
 ```
 
 Replace the fetch example with the actual collection command and source key. The monitor writes a JSON report to stdout, one `ALERT:` line per finding to stderr, and exits nonzero if any alert is present. It reports collection errors, audit failures, empty or unavailable source listings, source gaps, uncollected published ranges, and gaps within locally retained reset history. A failed inventory does not suppress local audit failures. The archive is read-only during monitoring. By default all published resets are inspected; use `--reset YYYY-MM-DD` for one reset's coverage (local audit failures still cover the whole archive).
@@ -196,7 +196,7 @@ Run the reset watcher repeatedly (for example, from a system timer on a host wit
 persistent backup storage):
 
 ```sh
-python3 tools/reset-collection.py --archive ./backups --max-batches 100
+python3 tools/reset/reset-collection.py --archive ./backups --max-batches 100
 ```
 
 The first successful discovery starts tracking the newest public reset prefix.
@@ -227,7 +227,7 @@ ledger remains unknown.
 Run the live smoke check against the public data lake:
 
 ```sh
-python3 tools/testnet_samples.py --archive ./backups
+python3 tools/testnet/testnet_samples.py --archive ./backups
 ```
 
 It enumerates reset prefixes, excludes the newest listed reset, and selects a small export from each of the oldest and most recent remaining resets. It checks at most ten listing pages per sampled reset, caps downloads at 64 MiB and decoded output at 256 MiB per object, and fails rather than silently substituting another reset. Use a fresh archive directory for each run. The JSON report records exact source keys, declared ledger ranges, byte sizes, observed headers, capture times, and both SHA-256 digests. The hashes are computed during the same run, not independently trusted pins. This is a reproducible smoke check, not exhaustive coverage or full XDR/consensus validation. The Historical samples CI workflow performs the same live check and preserves the report in its job log without committing downloaded exports.
@@ -241,7 +241,7 @@ Use the offline [evidence package exporter](research/historical-evidence-package
 Use Python 3.10 or newer. First obtain an export from a verified reset-specific source. Stellar's [public Galexie data lake](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake) separates Testnet history by reset date.
 
 ```sh
-python3 tools/testnet_backref.py capture batch.xdr.zst \
+python3 tools/testnet/testnet_backref.py capture batch.xdr.zst \
   --reset-date YYYY-MM-DD \
   --source-uri 's3://bucket/reset-date/partition/batch.xdr.zst' \
   --first-ledger 2 --last-ledger 63 --out batch.backref.json
@@ -250,7 +250,7 @@ python3 tools/testnet_backref.py capture batch.xdr.zst \
 Replace the example values with the actual reset, object key, and ledger range. Save the two printed SHA-256 values independently of the artifact and manifest.
 
 ```sh
-python3 tools/testnet_backref.py verify batch.xdr.zst \
+python3 tools/testnet/testnet_backref.py verify batch.xdr.zst \
   --manifest batch.backref.json \
   --expected-sha256 '<independent artifact digest>' \
   --expected-manifest-sha256 '<independent manifest digest>'
@@ -263,7 +263,7 @@ The manifest digest binds its exact serialized bytes, including provenance metad
 The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage.json` snapshot without asking visitors to select local files. On the host that holds the saved archive, generate the snapshot after collection:
 
 ```sh
-python3 tools/publish-coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
+python3 tools/publish/publish-coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
 ```
 
 Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
@@ -283,7 +283,7 @@ See the [provenance specification](research/issue-33-testnet-backup-backref.md) 
 The public [coverage explorer](web/coverage.html) compares the independently published archive coverage snapshot with a compact, dated source listing. Generate the latter without credentials or downloading payloads:
 
 ```sh
-python3 tools/publish-source-coverage.py > source-coverage.tmp && mv source-coverage.tmp web/source-coverage.json
+python3 tools/publish/publish-source-coverage.py > source-coverage.tmp && mv source-coverage.tmp web/source-coverage.json
 ```
 
 Publish this file beside the existing `archive-coverage.json` using the archive host's deployment process. Refresh it periodically; failed scans must leave the previous file intact. The source snapshot contains UTC scan completion time and merged inclusive ranges for every listed reset, including empty prefixes. Neither generated file is committed. The comparison reports source-listed, imported, available-but-not-imported, and leading/internal unlisted ranges. If an entire reset is absent from a source scan, its upstream bounds are unknown, not a confirmed gap. A missing or malformed snapshot is not an empty snapshot. Unknown terminal ranges are never classified as missing; the snapshots need not represent the same instant and neither proves consensus authenticity.

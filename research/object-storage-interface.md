@@ -1,6 +1,6 @@
 # Provider-independent object storage
 
-The Python `tools/object_storage.py` module defines a structural `ObjectStorage` protocol. Archive callers use portable slash-delimited, reset-qualified relative keys, not buckets, URLs, or provider SDK types. The existing pinned replication command now transfers bytes through this contract while retaining independent source and destination verification and its exclusive new-directory behavior.
+The Python `tools/object/object_storage.py` module defines a structural `ObjectStorage` protocol. Archive callers use portable slash-delimited, reset-qualified relative keys, not buckets, URLs, or provider SDK types. The existing pinned replication command now transfers bytes through this contract while retaining independent source and destination verification and its exclusive new-directory behavior.
 
 | Operation | Contract |
 | --- | --- |

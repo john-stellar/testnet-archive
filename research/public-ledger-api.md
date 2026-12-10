@@ -7,7 +7,7 @@ runtime libpq connection environment, after applying database migrations:
 
 ```sh
 python3 -m pip install -r requirements-postgres.txt
-python3 tools/public-ledger-api.py --host 127.0.0.1 --port 8081
+python3 tools/public/public-ledger-api.py --host 127.0.0.1 --port 8081
 ```
 
 The default loopback listener is for integration and local use; a public

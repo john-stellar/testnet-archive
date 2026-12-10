@@ -15,7 +15,7 @@ sys.path.insert(0, str(TOOLS))
 from object_storage import LocalObjectStorage, ObjectInfo, COPY_BUFFER
 
 spec = importlib.util.spec_from_file_location(
-    "object_audit", TOOLS / "object-storage-audit.py")
+    "object_audit", TOOLS / "object/object-storage-audit.py")
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
@@ -82,7 +82,7 @@ class ObjectAuditTest(unittest.TestCase):
             audit.audit_objects(self.store, self.catalog, "0" * 64)
 
     def test_cli_exit_status(self):
-        args = [sys.executable, str(TOOLS / "object-storage-audit.py"),
+        args = [sys.executable, str(TOOLS / "object/object-storage-audit.py"),
                 "--local-root", str(self.root), "--pins", str(self.catalog),
                 "--expected-pins-sha256", self.digest]
         self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)

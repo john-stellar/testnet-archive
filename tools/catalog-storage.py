@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Publish immutable S3 objects with a PostgreSQL location index."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 from dataclasses import asdict
 import json

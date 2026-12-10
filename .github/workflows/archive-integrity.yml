@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - name: Enumerate public Galexie reset prefixes
         run: |
-          python tools/testnet_archive.py resets --all > "$RUNNER_TEMP/reset-inventory.json"
+          python tools/testnet/testnet_archive.py resets --all > "$RUNNER_TEMP/reset-inventory.json"
           cat "$RUNNER_TEMP/reset-inventory.json"
           python -c 'import json, sys; report = json.load(open(sys.argv[1])); assert report["entries"] and report["next_token"] is None' "$RUNNER_TEMP/reset-inventory.json"
 

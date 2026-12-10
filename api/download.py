@@ -8,7 +8,8 @@ import re
 import sys
 from urllib.parse import quote, urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tools
 from datalake_discovery import object_key
 from public_security_headers import PublicSecurityHeaders
 from public_query import parse_query

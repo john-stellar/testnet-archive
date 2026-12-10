@@ -27,7 +27,7 @@ verify published bytes before making their links visible.
 For AWS S3, generate separate IAM identity policy documents offline:
 
 ```sh
-python tools/storage_permissions.py private-archive published-archive --prefix testnet
+python tools/storage/storage_permissions.py private-archive published-archive --prefix testnet
 ```
 
 Replace the illustrative bucket names with dedicated existing buckets. Apply

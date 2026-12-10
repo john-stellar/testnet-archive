@@ -88,7 +88,7 @@ class StorageQuotaTest(unittest.TestCase):
                 StoragePolicy(*args)
 
     def test_cli_exit_and_json(self):
-        cmd = [sys.executable, str(TOOLS / "storage-alerts.py"),
+        cmd = [sys.executable, str(TOOLS / "storage/storage-alerts.py"),
                "--local-root", str(self.root), "--max-bytes", "10",
                "--monthly-budget-usd", "1", "--monthly-usd-per-gb", "0.01"]
         result = subprocess.run(cmd, capture_output=True, text=True)

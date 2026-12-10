@@ -3,9 +3,9 @@
 Use the public Galexie listings, rather than downloaded local backups, to identify missing historical ledger ranges separately for each Testnet reset.
 
 ```sh
-python3 tools/testnet-gaps.py
-python3 tools/testnet-gaps.py --reset YYYY-MM-DD
-python3 tools/testnet-gaps.py --reset YYYY-MM-DD --last-ledger 123456
+python3 tools/testnet/testnet-gaps.py
+python3 tools/testnet/testnet-gaps.py --reset YYYY-MM-DD
+python3 tools/testnet/testnet-gaps.py --reset YYYY-MM-DD --last-ledger 123456
 ```
 
 Replace the example reset and final sequence with actual values. The first command scans all available reset prefixes and all their listing pages; a complete scan may take considerable time. The second scans only one reset. Supply the final ledger only if independently established for that reset.

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import public_contract_activity as activity
 
 spec = importlib.util.spec_from_file_location(
-    "public_contract_activity_http", ROOT / "tools" / "public-contract-activity-api.py"
+    "public_contract_activity_http", ROOT / "tools" / "public/public-contract-activity-api.py"
 )
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)

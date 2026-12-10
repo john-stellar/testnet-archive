@@ -5,11 +5,11 @@ on:
     branches: [main]
     paths:
       - 'tools/source-inventory-api.py'
-      - 'tools/public_cors.py'
-      - 'tools/archive-statistics-api.py'
+      - 'tools/public/public_cors.py'
+      - 'tools/archive/archive-statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public-ledger-api.py'
-      - 'tools/public-contract-activity-api.py'
+      - 'tools/public/public-ledger-api.py'
+      - 'tools/public/public-contract-activity-api.py'
       - 'tests/public/test_public_cors.py'
       - 'tests/source/test_source_inventory_api.py'
       - 'research/public-rest-api.md'
@@ -17,11 +17,11 @@ on:
   pull_request:
     paths:
       - 'tools/source-inventory-api.py'
-      - 'tools/public_cors.py'
-      - 'tools/archive-statistics-api.py'
+      - 'tools/public/public_cors.py'
+      - 'tools/archive/archive-statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public-ledger-api.py'
-      - 'tools/public-contract-activity-api.py'
+      - 'tools/public/public-ledger-api.py'
+      - 'tools/public/public-contract-activity-api.py'
       - 'tests/public/test_public_cors.py'
       - 'tests/source/test_source_inventory_api.py'
       - 'research/public-rest-api.md'

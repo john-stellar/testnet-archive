@@ -40,7 +40,7 @@ Run the read-only check from an operator-controlled persistent host, using
 the existing SDK credential chain for S3 and listing-only permissions:
 
 ```sh
-python tools/storage-alerts.py --bucket archive-bucket --prefix testnet \
+python tools/storage/storage-alerts.py --bucket archive-bucket --prefix testnet \
   --endpoint-url https://s3.example.com --max-bytes 1000000000000 \
   --monthly-budget-usd 10.00 --monthly-usd-per-gb 0.00695
 ```

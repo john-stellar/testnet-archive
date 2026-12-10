@@ -13,7 +13,7 @@ Provide `TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN` in the *runtime environment*
 of the source-inventory HTTP process, using a least-privilege PostgreSQL
 reader role. Never commit a connection string, credential file, or backup.
 The service creates a bounded connection pool using
-`tools/database_pool.py`, starts each search in a read-only transaction,
+`tools/database/database_pool.py`, starts each search in a read-only transaction,
 and returns HTTP 503 if the search database is not configured or available.
 
 The public server still needs its existing SQLite source-object catalog

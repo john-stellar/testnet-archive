@@ -9,7 +9,7 @@ operation vector. Operation positions are zero-based indexes within that
 vector, including submitted operations without recorded results. Do not
 renumber after filtering failed transactions, operations, or event types.
 
-`tools/ledger_order.py` implements this projection for LedgerCloseMeta v0, v1,
+`tools/ledger/ledger_order.py` implements this projection for LedgerCloseMeta v0, v1,
 and v2, including generalized transaction sets with parallel phases.
 `read_ordered_transactions(connection, reset_date, ledger_sequence)` decodes
 the retained raw ledger from PostgreSQL and returns the ordered transaction

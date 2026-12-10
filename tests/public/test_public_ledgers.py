@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import public_ledgers as ledgers
 
 spec = importlib.util.spec_from_file_location(
-    "public_ledger_http", ROOT / "tools" / "public-ledger-api.py"
+    "public_ledger_http", ROOT / "tools" / "public/public-ledger-api.py"
 )
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Serve read-only, paginated public source-object observations from SQLite."""
 
+from pathlib import Path as _ToolPath
+import sys as _tool_sys
+_tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[1]))
+import tools as _tools  # Configure grouped tool imports.
+
 import argparse
 from collections import OrderedDict
 from contextlib import ExitStack

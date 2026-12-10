@@ -8,7 +8,7 @@ Start it against an already initialized PostgreSQL archive using the same Postgr
 connection environment as the ingestion writer:
 
 ```sh
-python3 tools/archive-statistics-api.py --host 127.0.0.1 --port 8081
+python3 tools/archive/archive-statistics-api.py --host 127.0.0.1 --port 8081
 curl http://127.0.0.1:8081/api/v1/statistics
 curl http://127.0.0.1:8081/api/v1/statistics/resets
 ```

@@ -1,7 +1,7 @@
 # Administrative account authorization
 
 The public archive explorer remains static and anonymous. The separate
-administrator API factory `tools/admin_auth.py:create_app()` enforces both
+administrator API factory `tools/admin/admin_auth.py:create_app()` enforces both
 server-side authentication and the explicit account authorization boundary in
 `tools/authorization.py`.
 
