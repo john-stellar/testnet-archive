@@ -40,7 +40,7 @@ using the [migration runner](../database/migrations.md). Grant only SELECT and
 INSERT on these two tables to the ingestion role when ready to populate them.
 Keep API access separate until a reviewed public projection exists. The
 existing local SQLite catalogs and raw ledger ingestion are unchanged. The
-private extractor in `tools/ledger/ledger_changes.py` projects all available original
+private extractor in `tools/ledger/changes.py` projects all available original
 change vectors from decoded LedgerCloseMeta versions 0–2 and TransactionMeta
 versions 0–4. For each transaction processing position it emits the fee,
 before (when present), operation, after (when present), and post-application

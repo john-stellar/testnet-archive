@@ -17,7 +17,7 @@ from object_storage import LocalObjectStorage, copy_objects
 
 # Reuse the existing verifier and its reset-specific path rules.
 spec = importlib.util.spec_from_file_location(
-    "archive_pins", (Path(__file__).resolve().parents[0] / "archive/archive-pins.py"))
+    "archive_pins", (Path(__file__).resolve().parents[0] / "archive/pins.py"))
 pins = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pins)
 

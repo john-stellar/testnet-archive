@@ -1,6 +1,6 @@
 # Administrator authentication
 
-The public static explorer stays anonymous. A separate server-side WSGI application in `tools/admin/admin_auth.py` authenticates administrator API requests. It does not put credentials in the public web directory, create browser sessions, or use the archive data as an identity source.
+The public static explorer stays anonymous. A separate server-side WSGI application in `tools/admin/auth.py` authenticates administrator API requests. It does not put credentials in the public web directory, create browser sessions, or use the archive data as an identity source.
 
 ## Provisioning
 
@@ -46,7 +46,7 @@ The read-only `/admin/imports/time-range` page accepts an inclusive UTC start an
 Generate a private catalog from local byte- and sequence-checked Galexie exports:
 
 ```sh
-python3 tools/publish/publish-import-timestamps.py /path/to/archive > import-timestamps.json.tmp && mv import-timestamps.json.tmp import-timestamps.json
+python3 tools/publish/import-timestamps.py /path/to/archive > import-timestamps.json.tmp && mv import-timestamps.json.tmp import-timestamps.json
 ```
 
 Set `TESTNET_ARCHIVE_IMPORT_TIMESTAMPS` to the resulting file (read-only to the administrator worker), alongside the existing inventory database. The publisher refuses failed audits, excludes non-Galexie exports, and preserves reset, exact source key, ledger bounds, compressed size, and decoded close-time bounds. Refresh after collecting additional exports or observing upstream changes. Matching size and identity do not independently authenticate current upstream bytes. Unknown metadata remains unknown; a missing catalog is not a zero-match result. The preview displays at most 200 candidates; narrow the interval to inspect more. The GET form accepts only start/end parameters; authentication remains header-based, and ordinary unauthenticated browser navigation is rejected.

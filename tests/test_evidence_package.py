@@ -14,7 +14,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import testnet_backref as backref
-from tests.ledger.test_ledger_sequences import batch
+from tests.ledger.test_sequences import batch
 
 spec = importlib.util.spec_from_file_location("evidence_package", TOOLS / "evidence-package.py")
 evidence = importlib.util.module_from_spec(spec)

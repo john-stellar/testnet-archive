@@ -14,7 +14,7 @@ from unittest.mock import patch
 import zstandard
 from stellar_sdk import xdr
 
-from tests.verify.test_verify_ledger_records import record
+from tests.verify.test_ledger_records import record
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))

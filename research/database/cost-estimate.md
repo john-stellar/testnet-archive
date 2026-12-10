@@ -4,9 +4,9 @@ Generate a completed sampled estimate for the intended reset and inclusive
 ledger range using the existing verified sampler:
 
 ```sh
-python3 tools/estimate/estimate-storage.py --sample --reset 2025-06-18 \
+python3 tools/estimate/storage.py --sample --reset 2025-06-18 \
   --first 983500 --last 984000 > /tmp/sampled-storage-estimate.json
-python3 tools/estimate/estimate-database-costs.py /tmp/sampled-storage-estimate.json \
+python3 tools/estimate/database-costs.py /tmp/sampled-storage-estimate.json \
   --storage-usd-per-unit-month 0.25 --processing-usd-per-hour 0.60 \
   --decoded-units-per-hour 2 --copies 2 --storage-multiplier 1.25
 ```
@@ -19,7 +19,7 @@ Use the aggregate hourly price of those workers and database compute during
 the import, not a per-worker price paired with aggregate throughput.
 
 The calculator consumes the complete sampled report from
-`estimate-storage.py --sample`, not the listing-only report. It validates
+`storage.py --sample`, not the listing-only report. It validates
 the per-stratum byte projections and totals across resets. An unsampled,
 invalid, or inconsistent report fails without printing a cost; a valid empty
 selection produces zero estimates. It does not download, import, or modify

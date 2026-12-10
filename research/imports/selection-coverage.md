@@ -10,7 +10,7 @@ the range selector, not from its outer bounds alone.
 
 Set `TESTNET_ARCHIVE_IMPORTED_COVERAGE_SNAPSHOT` in the administrator service
 to the trusted local JSON snapshot produced by
-`python tools/publish/publish-coverage.py ARCHIVE`. Publish updates atomically. The
+`python tools/publish/coverage.py ARCHIVE`. Publish updates atomically. The
 snapshot represents byte- and sequence-checked saved archive coverage, not a
 live query or consensus proof. With a missing, unreadable, or invalid snapshot,
 the imported state is unknown, and listed/unlisted ranges are shown without

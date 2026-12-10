@@ -8,7 +8,7 @@ on:
     paths:
       - '.github/actions/setup-python/**'
       - 'tools/refresh-source-inventory.py'
-      - 'tests/source/test_source_inventory_refresh.py'
+      - 'tests/source/test_inventory_refresh.py'
       - '.github/workflows/source-inventory.yml'
 
 permissions:

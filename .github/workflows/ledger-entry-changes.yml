@@ -33,4 +33,4 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: postgres
-      - run: python -m unittest discover -s tests -t . -p test_ledger_entry_change_schema.py -v
+      - run: python -m unittest discover -s tests/ledger -t . -p test_entry_change_schema.py -v

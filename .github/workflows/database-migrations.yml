@@ -32,11 +32,11 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: postgres
-      - run: python -m unittest discover -s tests -t . -p 'test_database_migrations*.py' -v
-      - run: python -m unittest discover -s tests -t . -p test_account_activity_schema.py -v
-      - run: python -m unittest discover -s tests -t . -p test_asset_activity_schema.py -v
-      - run: python -m unittest discover -s tests -t . -p test_contract_activity_schema.py -v
-      - run: python -m unittest discover -s tests -t . -p test_transaction_schema.py -v
-      - run: python -m unittest discover -s tests -t . -p test_archive_pagination.py -v
-      - run: python -m unittest discover -s tests -t . -p test_public_account_activity.py -v
-      - run: python -m unittest discover -s tests -t . -p test_public_search.py -v
+      - run: python -m unittest discover -s tests/database -t . -p 'test_migrations*.py' -v
+      - run: python -m unittest discover -s tests/account -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/asset -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/contract -t . -p test_activity_schema.py -v
+      - run: python -m unittest discover -s tests/transaction -t . -p test_schema.py -v
+      - run: python -m unittest discover -s tests/archive -t . -p test_pagination.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_account_activity.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_search.py -v

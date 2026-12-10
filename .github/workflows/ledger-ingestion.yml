@@ -32,10 +32,10 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: base-psycopg
-      - run: python -m unittest discover -s tests -t . -p test_ledger_ingestion.py -v
+      - run: python -m unittest discover -s tests/ledger -t . -p test_ingestion.py -v
 
-      - run: python -m unittest discover -s tests -t . -p test_ledger_order.py -v
+      - run: python -m unittest discover -s tests/ledger -t . -p test_order.py -v
       - run: python -m unittest discover -s tests -t . -p test_event_order.py -v
       - run: python -m unittest discover -s tests -t . -p test_activity_associations.py -v
       - run: python -m unittest discover -s tests -t . -p test_ingestion_evidence.py -v
-      - run: python -m unittest discover -s tests -t . -p test_public_contract_events.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_contract_events.py -v

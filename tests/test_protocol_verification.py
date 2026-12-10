@@ -14,9 +14,9 @@ from pathlib import Path
 import zstandard
 from stellar_sdk import xdr
 
-from tests.ledger.test_ledger_order import envelope_hash, ordered_fixture, processing
+from tests.ledger.test_order import envelope_hash, ordered_fixture, processing
 from tests.test_event_order import diagnostic, event, v3, v4
-from tests.operation.test_operation_host_functions import CALL, host_operation
+from tests.operation.test_host_functions import CALL, host_operation
 from ledger_chain import BatchChain
 from ledger_order import _envelopes
 from ledger_header_hash import verify_xdr

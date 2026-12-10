@@ -50,7 +50,7 @@ Use a disposable PostgreSQL 16 database, never a production DSN. Install the
 existing requirements-postgres.txt dependencies and run:
 
 ```sh
-python -m unittest discover -s tests -t . -p test_database_migrations_partitioning.py -v
+python -m unittest discover -s tests/database -t . -p test_migrations_partitioning.py -v
 ```
 
 Set ARCHIVE_TEST_MIGRATION_DSN to the disposable database using the existing

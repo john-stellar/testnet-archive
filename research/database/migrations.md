@@ -9,7 +9,7 @@ Install the pinned PostgreSQL driver:
 
 ```sh
 python -m pip install -r requirements-postgres.txt
-python tools/database/database_migrations.py
+python tools/database/migrations.py
 ```
 
 Supply the intended database, host, port, and user through standard libpq

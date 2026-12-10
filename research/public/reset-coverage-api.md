@@ -9,7 +9,7 @@ scans (do not place databases or credentials in `web/`):
 
 ```sh
 python3 tools/persist-source-objects.py /data/source-objects.sqlite3
-python3 tools/reset/reset_database.py --database /data/resets.sqlite3
+python3 tools/reset/database.py --database /data/resets.sqlite3
 python3 tools/source-inventory-api.py /data/source-objects.sqlite3 \
   --resets-database /data/resets.sqlite3 \
   --imported-coverage /data/archive-coverage.json
@@ -17,7 +17,7 @@ python3 tools/source-inventory-api.py /data/source-objects.sqlite3 \
 
 The optional `--imported-coverage` file must be a trusted, atomically published
 `stellar-testnet-archive-coverage-v1` snapshot from
-`tools/publish/publish-coverage.py`, not a source listing. Omit it when no imported
+`tools/publish/coverage.py`, not a source listing. Omit it when no imported
 coverage has been published. The reset database is required for these two routes
 because the source-object database alone cannot represent empty reset prefixes.
 The existing `/api/v1/source-inventory` route works without either option.

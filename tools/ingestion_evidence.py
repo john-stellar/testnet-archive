@@ -10,7 +10,7 @@ from verify_checkpoint import verify_checkpoint
 def _load_pins(path, digest):
     # The existing catalog verifier is also a standalone hyphenated CLI.
     spec = importlib.util.spec_from_file_location(
-        "archive_pins", (Path(__file__).resolve().parents[0] / "archive/archive-pins.py"))
+        "archive_pins", (Path(__file__).resolve().parents[0] / "archive/pins.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.load_pins(path, digest)

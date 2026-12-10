@@ -1,6 +1,6 @@
 # Cursor pagination for archive histories
 
-`tools/archive/archive_pagination.py` provides bounded PostgreSQL reads for ledger
+`tools/archive/pagination.py` provides bounded PostgreSQL reads for ledger
 metadata, completed transactions (envelope and result), and typed account,
 asset, and contract activity. These are database readers, not new hosted HTTP
 routes. The existing indexes on reset-qualified positions and identity-first

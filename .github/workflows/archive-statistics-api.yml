@@ -4,18 +4,18 @@ on:
   push:
     paths:
       - ".github/actions/setup-python/**"
-      - "tools/archive/archive-statistics-api.py"
-      - "tools/archive/archive_statistics.py"
-      - "tools/ledger/ledger_ingestion.py"
-      - "tests/archive/test_archive_statistics_api.py"
+      - "tools/archive/statistics-api.py"
+      - "tools/archive/statistics.py"
+      - "tools/ledger/ingestion.py"
+      - "tests/archive/test_statistics_api.py"
       - ".github/workflows/archive-statistics-api.yml"
   pull_request:
     paths:
       - ".github/actions/setup-python/**"
-      - "tools/archive/archive-statistics-api.py"
-      - "tools/archive/archive_statistics.py"
-      - "tools/ledger/ledger_ingestion.py"
-      - "tests/archive/test_archive_statistics_api.py"
+      - "tools/archive/statistics-api.py"
+      - "tools/archive/statistics.py"
+      - "tools/ledger/ingestion.py"
+      - "tests/archive/test_statistics_api.py"
       - ".github/workflows/archive-statistics-api.yml"
   workflow_dispatch:
 
@@ -32,4 +32,4 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: base-psycopg
-      - run: python -m unittest discover -s tests -t . -p test_archive_statistics_api.py -v
+      - run: python -m unittest discover -s tests/archive -t . -p test_statistics_api.py -v

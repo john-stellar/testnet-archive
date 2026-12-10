@@ -32,4 +32,4 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: postgres
-      - run: python -m unittest discover -s tests -t . -p test_storage_catalog.py -v
+      - run: python -m unittest discover -s tests/storage -t . -p test_catalog.py -v

@@ -33,5 +33,5 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: postgres
-      - run: python -m unittest discover -s tests -t . -p test_verification_coverage_schema.py -v
-      - run: python -m unittest discover -s tests -t . -p test_public_evidence_postgres.py -v
+      - run: python -m unittest discover -s tests/verification -t . -p test_coverage_schema.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_evidence_postgres.py -v

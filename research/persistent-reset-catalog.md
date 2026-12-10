@@ -6,8 +6,8 @@ support; no credentials, hosted database, or additional dependencies are needed.
 
 ```sh
 mkdir -p backups
-python3 tools/reset/reset_database.py --database backups/resets.sqlite3
-python3 tools/reset/reset_database.py --database backups/resets.sqlite3 --list
+python3 tools/reset/database.py --database backups/resets.sqlite3
+python3 tools/reset/database.py --database backups/resets.sqlite3 --list
 ```
 
 A refresh exhausts every reset and object listing page using the existing

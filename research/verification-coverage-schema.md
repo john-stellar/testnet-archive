@@ -8,7 +8,7 @@ Failed or unavailable checks remain distinguishable from unattempted checks
 
 A passing `ledger_sequences` observation means the complete batch passed
 local manifest byte integrity and decoded ledger sequence verification, as
-required by `tools/publish/publish-coverage.py`. Byte-only and header-hash checks
+required by `tools/publish/coverage.py`. Byte-only and header-hash checks
 are separate methods. A passing sequence observation may be published in
 `archive_coverage_ranges` in the same transaction as its verification result.
 The foreign keys reject mismatched ranges, resets, digests, or non-passing

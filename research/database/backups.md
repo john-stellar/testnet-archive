@@ -48,7 +48,7 @@ For manual operation, create a private (0700), operator-owned directory
 and set libpq configuration before running:
 
 ```sh
-python tools/database/database_backup.py --output /mnt/private-db-backups
+python tools/database/backup.py --output /mnt/private-db-backups
 ```
 
 The utility uses pg_dump's consistent single-database snapshot and custom

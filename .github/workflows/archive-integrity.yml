@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - name: Enumerate public Galexie reset prefixes
         run: |
-          python tools/testnet/testnet_archive.py resets --all > "$RUNNER_TEMP/reset-inventory.json"
+          python tools/testnet/archive.py resets --all > "$RUNNER_TEMP/reset-inventory.json"
           cat "$RUNNER_TEMP/reset-inventory.json"
           python -c 'import json, sys; report = json.load(open(sys.argv[1])); assert report["entries"] and report["next_token"] is None' "$RUNNER_TEMP/reset-inventory.json"
 
@@ -50,8 +50,8 @@ jobs:
       - name: Verify historical record presentation across Python and JavaScript
         run: |
           export HISTORICAL_PRESENTATION_FIXTURE="$RUNNER_TEMP/historical-presentation.json"
-          python -m tests.historical.test_historical_presentation --fixture "$HISTORICAL_PRESENTATION_FIXTURE"
-          node --test tests/historical/historical-presentation.integration.mjs
+          python -m tests.historical.test_presentation --fixture "$HISTORICAL_PRESENTATION_FIXTURE"
+          node --test tests/historical/presentation.integration.mjs
 
   scp-archive-observations:
     runs-on: ubuntu-latest

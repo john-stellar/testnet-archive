@@ -6,26 +6,26 @@ on:
     paths:
       - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
-      - 'tools/public/public_cors.py'
-      - 'tools/archive/archive-statistics-api.py'
+      - 'tools/public/cors.py'
+      - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public/public-ledger-api.py'
-      - 'tools/public/public-contract-activity-api.py'
-      - 'tests/public/test_public_cors.py'
-      - 'tests/source/test_source_inventory_api.py'
+      - 'tools/public/ledger-api.py'
+      - 'tools/public/contract-activity-api.py'
+      - 'tests/public/test_cors.py'
+      - 'tests/source/test_inventory_api.py'
       - 'research/public/rest-api.md'
       - '.github/workflows/public-rest-api.yml'
   pull_request:
     paths:
       - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
-      - 'tools/public/public_cors.py'
-      - 'tools/archive/archive-statistics-api.py'
+      - 'tools/public/cors.py'
+      - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
-      - 'tools/public/public-ledger-api.py'
-      - 'tools/public/public-contract-activity-api.py'
-      - 'tests/public/test_public_cors.py'
-      - 'tests/source/test_source_inventory_api.py'
+      - 'tools/public/ledger-api.py'
+      - 'tools/public/contract-activity-api.py'
+      - 'tests/public/test_cors.py'
+      - 'tests/source/test_inventory_api.py'
       - 'research/public/rest-api.md'
       - '.github/workflows/public-rest-api.yml'
   workflow_dispatch:
@@ -45,5 +45,5 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           dependencies: base
-      - run: python -m unittest discover -s tests -t . -p 'test_source_inventory_api.py' -v
-      - run: python -m unittest discover -s tests -t . -p 'test_public_cors.py' -v
+      - run: python -m unittest discover -s tests/source -t . -p 'test_inventory_api.py' -v
+      - run: python -m unittest discover -s tests/public -t . -p 'test_cors.py' -v

@@ -7,7 +7,7 @@ runtime libpq connection environment, after applying database migrations:
 
 ```sh
 python3 -m pip install -r requirements-postgres.txt
-python3 tools/public/public-ledger-api.py --host 127.0.0.1 --port 8081
+python3 tools/public/ledger-api.py --host 127.0.0.1 --port 8081
 ```
 
 The default loopback listener is for integration and local use; a public
@@ -49,6 +49,6 @@ cursors are navigation state, not permanent archive references or proofs of
 consensus authenticity. Use the permanent `ledger.html#reset=...&ledger=...`
 fragment for shareable explorer links.
 
-Tests: `python3 -m unittest discover -s tests -t . -p 'test_public_ledgers.py' -v`.
+Tests: `python3 -m unittest discover -s tests/public -t . -p 'test_ledgers.py' -v`.
 The existing PostgreSQL keyset integration suite also exercises list and detail
 responses against real migrated header tables.

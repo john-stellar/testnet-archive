@@ -6,7 +6,7 @@ transactions and operations for which no result exists. An operation
 result alone is not proof of a committed effect: successful earlier
 operations can be rolled back when another operation fails.
 
-The private normalized read projections in `tools/ledger/ledger_effects.py`
+The private normalized read projections in `tools/ledger/effects.py`
 accept a reset date and ledger sequence:
 
 - `read_operation_attempts` returns all submitted operation positions and

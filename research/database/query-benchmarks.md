@@ -6,7 +6,7 @@ local credential provider; do not put credentials in command lines or Git.
 
 ```sh
 python -m pip install -r requirements-postgres.txt
-python tools/database/database_benchmark.py --synthetic --rows 10000 --repeats 20 > query-benchmarks.json
+python tools/database/benchmark.py --synthetic --rows 10000 --repeats 20 > query-benchmarks.json
 ```
 
 The runner applies the real archive migrations in a uniquely named scratch

@@ -30,7 +30,7 @@ To enable these routes in the existing public source-inventory API, install
 without changing inventory or reset endpoints; when PostgreSQL is not configured,
 contract activity returns 503 rather than apparently empty history.
 
-Alternatively launch `python tools/public/public-contract-activity-api.py` with libpq
+Alternatively launch `python tools/public/contract-activity-api.py` with libpq
 runtime connection configuration. This standalone service listens on loopback
 port 8083 by default. Either service requires a TLS reverse
 proxy, rate limits, and appropriate database permissions before public exposure.

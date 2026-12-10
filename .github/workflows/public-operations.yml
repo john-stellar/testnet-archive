@@ -33,4 +33,4 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: base-postgres
-      - run: python -m unittest discover -s tests -t . -p test_public_operations_api.py -v
+      - run: python -m unittest discover -s tests/public -t . -p test_operations_api.py -v

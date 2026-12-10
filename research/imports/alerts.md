@@ -32,7 +32,7 @@ mail relay and add an explicit recipient using
 ```ini
 [Service]
 ExecStart=
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/import-alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --recipient administrator@example.org --stall-seconds 3600
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --recipient administrator@example.org --stall-seconds 3600
 ```
 
 Replace the example mailbox with the authorized recipient and verify actual

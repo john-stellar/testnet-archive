@@ -1,6 +1,6 @@
 # Historical contract data reconstruction
 
-`tools/contract/contract_state.py` provides a read-only historical projection over
+`tools/contract/state.py` provides a read-only historical projection over
 retained PostgreSQL ledger-close metadata. Call
 `read_contract_state(connection, reset_date, contract, ledger_sequence)`
 with a canonical C address and the desired closing ledger. The optional

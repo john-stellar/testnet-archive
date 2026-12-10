@@ -6,7 +6,7 @@ trusted source for the specific Testnet reset. For example (replace the date,
 ledger numbers, hash, and paths with actual independently verified values):
 
 ```sh
-python3 tools/verify/verify_checkpoint.py \
+python3 tools/verify/checkpoint.py \
   --reset-date YYYY-MM-DD --first-ledger 2 --checkpoint-ledger 127 \
   --checkpoint-hash '<independent 64-hex ledger-header hash>' \
   /path/to/first.xdr.zst.backref.json /path/to/last.xdr.zst.backref.json

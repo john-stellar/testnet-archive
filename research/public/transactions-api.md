@@ -64,6 +64,6 @@ occurred in unimported Testnet history, nor does any response establish
 consensus authenticity.
 
 The existing `Archive integrity` CI matrix runs
-`tests/public/test_public_transactions.py` on Python 3.10, 3.12, and 3.14.
+`tests/public/test_transactions.py` on Python 3.10, 3.12, and 3.14.
 The PostgreSQL integration suite separately exercises the underlying keyset
 reader and its indexes when `ARCHIVE_TEST_MIGRATION_DSN` is available.

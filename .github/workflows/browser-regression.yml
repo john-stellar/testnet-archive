@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: "22"
       - name: Verify reset-scoped search grouping
-        run: node --test tests/reset/reset-scoped-search.test.mjs tests/archive/archive-text.test.mjs
+        run: node --test tests/reset/scoped-search.test.mjs tests/archive/text.test.mjs
       - uses: ./.github/actions/setup-browser
       - name: Exercise archive navigation and frontend workflows
         run: |
@@ -29,4 +29,4 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8766/ >/dev/null; then break; fi
             sleep 1
           done
-          node --test tests/browser/browser-regression.mjs
+          node --test tests/browser/regression.mjs

@@ -14,9 +14,9 @@ The following commands use illustrative names and account IDs and the standard
 SDK credential chain; do not store credentials in the repository.
 
 ```sh
-python tools/storage/storage_retention.py --bucket archive-production \
+python tools/storage/retention.py --bucket archive-production \
   --expected-owner 123456789012 --region us-east-1 --apply
-python tools/storage/storage_retention.py --bucket archive-production \
+python tools/storage/retention.py --bucket archive-production \
   --expected-owner 123456789012 --region us-east-1
 ```
 

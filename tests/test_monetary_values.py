@@ -67,7 +67,7 @@ class MonetaryValuesTest(unittest.TestCase):
         from dataclasses import replace
         from stellar_sdk import xdr
         from ledger_order import ordered_transactions
-        from tests.ledger.test_ledger_order import ordered_fixture
+        from tests.ledger.test_order import ordered_fixture
 
         for version in (0, 1, 2):
             with self.subTest(version=version):
