@@ -106,6 +106,16 @@ class PublicCorsTest(unittest.TestCase):
                 self.assert_public(headers)
             self.assertFalse(database.exists())
 
+    def test_preflight_uses_public_request_budget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "missing.sqlite3"
+            limiter = inventory.PublicRateLimiter(limit=1, window=60, clock=lambda: 0)
+            with server(inventory.handler(database, rate_limiter=limiter)) as request:
+                self.assertEqual(request(inventory.ROUTE, "OPTIONS", PREFLIGHT)[0], 204)
+                self.assertEqual(request(inventory.ROUTE, "OPTIONS", PREFLIGHT)[0], 429)
+                self.assertEqual(request(inventory.ROUTE, "GET", ORIGIN)[0], 429)
+            self.assertFalse(database.exists())
+
     def test_standalone_public_services(self):
         for handler, route in (
             (statistics.handler(""), statistics.SUMMARY_ROUTE),

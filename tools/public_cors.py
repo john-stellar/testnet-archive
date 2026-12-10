@@ -21,6 +21,9 @@ class PublicCors:
     def cors_route(self):
         raise NotImplementedError
 
+    def admit_preflight(self):
+        return True
+
     def end_headers(self):
         if self.command in ("GET", "HEAD") and self.cors_route():
             # A fixed wildcard permits public, noncredentialed reads without
@@ -43,6 +46,8 @@ class PublicCors:
                 or not allowed_headers <= {"range"}):
             return self.reject_write()
 
+        if not self.admit_preflight():
+            return
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, HEAD")

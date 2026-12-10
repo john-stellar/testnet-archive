@@ -2,16 +2,16 @@
 """Serve read-only, reset-qualified PostgreSQL ledger metadata over HTTP."""
 
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_cors import PublicCors, public_route
 import json
 from urllib.parse import urlsplit
 
 from public_ledgers import ROUTE, read_endpoint
-from public_cors import PublicCors, public_route
 
 
 def handler(dsn):
-    class LedgerHandler(PublicCors, BaseHTTPRequestHandler):
+    class LedgerHandler(PublicCors, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -67,7 +67,7 @@ def main():
     parser.add_argument("--port", type=int, default=8081)
     args = parser.parse_args()
     # libpq reads runtime connection configuration; no DSN is stored in files.
-    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
+    with PublicHTTPServer((args.host, args.port), handler("")) as server:
         server.serve_forever()
 
 

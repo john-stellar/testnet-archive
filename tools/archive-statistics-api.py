@@ -3,13 +3,13 @@
 
 import argparse
 from datetime import timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_cors import PublicCors, public_route
 import json
 from urllib.parse import urlsplit
 
 from database_pool import connect_utc
 from archive_statistics import FIELDS, read_archive_statistics
-from public_cors import PublicCors, public_route
 
 SUMMARY_ROUTE = "/api/v1/statistics"
 RESETS_ROUTE = "/api/v1/statistics/resets"
@@ -53,7 +53,7 @@ def statistics(connection, route):
 
 
 def handler(dsn):
-    class StatisticsHandler(PublicCors, BaseHTTPRequestHandler):
+    class StatisticsHandler(PublicCors, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -112,7 +112,7 @@ def main():
     args = parser.parse_args()
     # Database credentials come from the process's standard PostgreSQL
     # connection environment, never from public requests.
-    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
+    with PublicHTTPServer((args.host, args.port), handler("")) as server:
         server.serve_forever()
 
 
