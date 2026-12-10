@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex} from "../../web/search/search.mjs";
-import {contractActivityPage,contractReferenceStatus} from "../../web/contract/contract-activity.mjs";
+import {contractActivityPage,contractReferenceStatus} from "../../web/contract/activity.mjs";
 
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";

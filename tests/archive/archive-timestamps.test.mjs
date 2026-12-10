@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-import {formatTimestampBounds, loadTimestampBounds, showTimestampBounds} from "../../web/archive/archive-timestamps.mjs";
+import {formatTimestampBounds, loadTimestampBounds, showTimestampBounds} from "../../web/archive/timestamps.mjs";
 
 const timestampSummary = (earliest, latest) => ({
   schema: "stellar-testnet-archive-timestamps-v1",
@@ -37,7 +37,7 @@ test("homepage loads same-origin archive bounds and handles missing or malformed
   }
   await assert.rejects(loadTimestampBounds(async () => ({ok: true, text: async () => " ".repeat(4097)})), /limit/);
   const page = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
-  assert.match(page, /src="archive\/archive-timestamps\.mjs"/);
+  assert.match(page, /src="archive\/timestamps\.mjs"/);
   assert.match(page, /id="archive-earliest"/);
   assert.match(page, /id="archive-latest"/);
   assert.match(page, /connect-src 'self'/);

@@ -1,4 +1,4 @@
-import {archivedResetCount} from "./archive/archive-count.mjs";
+import {archivedResetCount} from "./archive/count.mjs";
 
 export function importedResetDates(catalog) {
   archivedResetCount(catalog);

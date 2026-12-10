@@ -1,9 +1,9 @@
-import {ledgerDetailHref} from "./ledger/ledger-reference.mjs";
-import {transactionDetailHref} from "./transaction/transaction-reference.mjs";
-import {operationDetailHref} from "./operation/operation-reference.mjs";
-import {accountDetailHref} from "./account/account-reference.mjs";
-import {contractDetailHref} from "./contract/contract-reference.mjs";
-import {assetDetailHref} from "./asset/asset-reference.mjs";
+import {ledgerDetailHref} from "./ledger/reference.mjs";
+import {transactionDetailHref} from "./transaction/reference.mjs";
+import {operationDetailHref} from "./operation/reference.mjs";
+import {accountDetailHref} from "./account/reference.mjs";
+import {contractDetailHref} from "./contract/reference.mjs";
+import {assetDetailHref} from "./asset/reference.mjs";
 import {historicalDownload, shareDownload} from "./downloads.mjs";
 import {validDate} from "./manifest.mjs";
 

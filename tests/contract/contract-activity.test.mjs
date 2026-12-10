@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex,indexesForReset} from "../../web/search/search.mjs";
-import {contractAddress,contractActivityPage,contractReferenceStatus} from "../../web/contract/contract-activity.mjs";
+import {contractAddress,contractActivityPage,contractReferenceStatus} from "../../web/contract/activity.mjs";
 
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const hash = "ab".repeat(32), other = "cd".repeat(32);

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex} from "../../web/search/search.mjs";
-import {relatedRecord} from "../../web/record/record-navigation.mjs";
-import {transactionResultDetails} from "../../web/transaction/transaction-results.mjs";
+import {relatedRecord} from "../../web/record/navigation.mjs";
+import {transactionResultDetails} from "../../web/transaction/results.mjs";
 
 const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
 const result = (code, name, inner) => ({code, name, ...(inner ? {inner} : {})});

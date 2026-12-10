@@ -1,7 +1,7 @@
-import {ledgerDetailHref} from "./ledger/ledger-reference.mjs";
-import {transactionDetailHref} from "./transaction/transaction-reference.mjs";
-import {accountDetailHref} from "./account/account-reference.mjs";
-import {contractDetailHref} from "./contract/contract-reference.mjs";
+import {ledgerDetailHref} from "./ledger/reference.mjs";
+import {transactionDetailHref} from "./transaction/reference.mjs";
+import {accountDetailHref} from "./account/reference.mjs";
+import {contractDetailHref} from "./contract/reference.mjs";
 import {historicalDownload, shareDownload} from "./downloads.mjs";
 
 // Only normalize unambiguous, reset-qualified identities. Unknown fields,

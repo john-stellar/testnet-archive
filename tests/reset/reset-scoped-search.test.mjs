@@ -66,7 +66,7 @@ test("unqualified search page presents matching resets without claiming complete
   assert.match(html, /id="matching-resets" aria-labelledby="matching-resets-heading" hidden/);
   assert.match(html, /id="matching-reset-rows"/);
   assert.match(html, /Matching resets in selected local indexes/);
-  const script = readFileSync(new URL("../../web/search/search-page.mjs", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../../web/search/page.mjs", import.meta.url), "utf8");
   assert.match(script, /renderMatches\(matches, !scope && !filtered\)/);
   assert.match(script, /resetSummary.hidden = !groups.length/);
 });

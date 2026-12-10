@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex} from "../../web/search/search.mjs";
-import {operationPage} from "../../web/operation/operation-listing.mjs";
-import {operationResultSummary} from "../../web/operation/operation-results.mjs";
+import {operationPage} from "../../web/operation/listing.mjs";
+import {operationResultSummary} from "../../web/operation/results.mjs";
 
 const hash = "ab".repeat(32);
 const outer = {name:"opINNER",code:0}, inner = {name:"PAYMENT_SUCCESS",code:0};

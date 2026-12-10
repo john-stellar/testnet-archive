@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex} from "../../web/search/search.mjs";
-import {operationPage} from "../../web/operation/operation-listing.mjs";
-import {trustlineSummary} from "../../web/operation/operation-trustlines.mjs";
+import {operationPage} from "../../web/operation/listing.mjs";
+import {trustlineSummary} from "../../web/operation/trustlines.mjs";
 
 const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const asset = {kind:"credit",code_hex:"55534400",issuer:source};

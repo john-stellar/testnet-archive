@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/transaction-reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/reference.mjs";
 
 const hash = "ab".repeat(32);
 test("transaction references retain reset, ledger, and normalized hash", () => {

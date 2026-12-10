@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {transactionPage} from "../../web/transaction/transaction-listing.mjs";
+import {transactionPage} from "../../web/transaction/listing.mjs";
 
 const a = "ab".repeat(32), b = "cd".repeat(32);
 function fixture(reset, source, first, ledgers) {

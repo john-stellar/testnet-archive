@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync, existsSync} from "node:fs";
-import {ledgerDetailHref, parseLedgerDetail} from "../../web/ledger/ledger-reference.mjs";
-import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/transaction-reference.mjs";
-import {accountDetailHref, parseAccountDetail} from "../../web/account/account-reference.mjs";
-import {contractDetailHref, parseContractDetail} from "../../web/contract/contract-reference.mjs";
-import {contractEventHref, parseContractEvent} from "../../web/contract/contract-event-reference.mjs";
+import {ledgerDetailHref, parseLedgerDetail} from "../../web/ledger/reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/reference.mjs";
+import {accountDetailHref, parseAccountDetail} from "../../web/account/reference.mjs";
+import {contractDetailHref, parseContractDetail} from "../../web/contract/reference.mjs";
+import {contractEventHref, parseContractEvent} from "../../web/contract/event-reference.mjs";
 import {shareDownload, readDownload, historicalDownload, originalSourceObject, retainedDownloadHref} from "../../web/downloads.mjs";
-import {assetDetailHref, parseAssetDetail} from "../../web/asset/asset-reference.mjs";
-import {artifactDetailHref, parseArtifactDetail, artifactObservations} from "../../web/artifact/artifact-reference.mjs";
+import {assetDetailHref, parseAssetDetail} from "../../web/asset/reference.mjs";
+import {artifactDetailHref, parseArtifactDetail, artifactObservations} from "../../web/artifact/reference.mjs";
 
 const specification = readFileSync(new URL("../../research/permanent/url-specification.md", import.meta.url), "utf8");
 const origin = "https://testnet-archive-web.vercel.app/";
@@ -110,15 +110,15 @@ test("artifact lookup retains overlapping provenance without crossing resets", (
 
 test("content-addressed route exposes provenance and unpinned byte verification", () => {
   const html = readFileSync(new URL("../../web/artifact.html", import.meta.url), "utf8");
-  const page = readFileSync(new URL("../../web/artifact/artifact-detail-page.mjs", import.meta.url), "utf8");
-  const nav = readFileSync(new URL("../../web/record/record-navigation.mjs", import.meta.url), "utf8");
-  assert.match(html, /src="artifact\/artifact-detail-page\.mjs"/);
+  const page = readFileSync(new URL("../../web/artifact/detail-page.mjs", import.meta.url), "utf8");
+  const nav = readFileSync(new URL("../../web/record/navigation.mjs", import.meta.url), "utf8");
+  assert.match(html, /src="artifact\/detail-page\.mjs"/);
   assert.match(html, /No remote artifact lookup or download/);
   assert.match(page, /artifactObservations\(indexes, reset, digest\)/);
   assert.match(page, /appendCompressedArtifactCheck\(section, digest\)/);
   assert.match(page, /appendIndependentArtifactCheck\(section,/);
   assert.match(nav, /appendArtifactReference\(doc, details, reset, observation\.digest\)/);
-  for (const path of ["ledger/ledger-detail-page.mjs", "transaction/transaction-detail-page.mjs"]) {
+  for (const path of ["ledger/detail-page.mjs", "transaction/detail-page.mjs"]) {
     const source = readFileSync(new URL("../../web/" + path, import.meta.url), "utf8");
     assert.match(source, /appendArtifactReference\(document, metadata, reset, observation\.digest\)/);
   }

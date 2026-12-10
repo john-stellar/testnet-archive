@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex} from "../../web/search/search.mjs";
-import {operationPage} from "../../web/operation/operation-listing.mjs";
-import {rawOperationDetails} from "../../web/operation/operation-raw.mjs";
+import {operationPage} from "../../web/operation/listing.mjs";
+import {rawOperationDetails} from "../../web/operation/raw.mjs";
 
 const hash = "ab".repeat(32);
 const encode = hex => Buffer.from(hex,"hex").toString("base64");

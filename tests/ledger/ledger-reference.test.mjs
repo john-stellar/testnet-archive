@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {ledgerDetailHref, parseLedgerDetail, resolveLedgerReference} from "../../web/ledger/ledger-reference.mjs";
+import {ledgerDetailHref, parseLedgerDetail, resolveLedgerReference} from "../../web/ledger/reference.mjs";
 
 test("ledger detail references retain the full reset-qualified identity", () => {
   for (const [reset, sequence] of [["2024-02-29", 2], ["2025-12-18", 4294967295]]) {

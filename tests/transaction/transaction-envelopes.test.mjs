@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {validateIndex, searchIndexes} from "../../web/search/search.mjs";
-import {relatedRecord} from "../../web/record/record-navigation.mjs";
-import {transactionEnvelopeDetails} from "../../web/transaction/transaction-envelopes.mjs";
+import {relatedRecord} from "../../web/record/navigation.mjs";
+import {transactionEnvelopeDetails} from "../../web/transaction/envelopes.mjs";
 
 const hash = "ab".repeat(32), inner = "12".repeat(32);
 const source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";

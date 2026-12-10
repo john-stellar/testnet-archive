@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {existsSync, readFileSync} from "node:fs";
 import {provenanceDetailHref, parseProvenanceDetail,
-  verificationDetailHref, parseVerificationDetail} from "../web/provenance/provenance-reference.mjs";
+  verificationDetailHref, parseVerificationDetail} from "../web/provenance/reference.mjs";
 
 const reset = "2025-06-18";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";
@@ -15,7 +15,7 @@ test("source provenance is permanently scoped by reset, exact key, and artifact 
   assert.notEqual(provenanceDetailHref("2025-08-14", key, digest), href);
   assert.ok(existsSync(new URL("../web/provenance.html", import.meta.url)));
   const html = readFileSync(new URL("../web/provenance.html", import.meta.url), "utf8");
-  assert.match(html, /provenance-detail-page\.mjs/);
+  assert.match(html, /detail-page\.mjs/);
   assert.match(html, /connect-src 'none'/);
 });
 
@@ -41,7 +41,7 @@ test("verification routes include method, reset, ledger, and optional immutable 
   assert.deepEqual(parseVerificationDetail(verificationDetailHref(reset, 4294967295, "ledger-sequences").slice("verification.html".length)),
     {reset, sequence:4294967295, type:"ledger-sequences", digest:null});
   assert.ok(existsSync(new URL("../web/verification.html", import.meta.url)));
-  assert.match(readFileSync(new URL("../web/verification.html", import.meta.url), "utf8"), /verification-detail-page\.mjs/);
+  assert.match(readFileSync(new URL("../web/verification.html", import.meta.url), "utf8"), /detail-page\.mjs/);
 });
 
 test("verification links fail closed for duplicates, unknown methods, and invalid ledgers or digests", () => {

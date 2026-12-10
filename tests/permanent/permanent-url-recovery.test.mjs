@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {ledgerDetailHref, parseLedgerDetail} from "../../web/ledger/ledger-reference.mjs";
-import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/transaction-reference.mjs";
+import {ledgerDetailHref, parseLedgerDetail} from "../../web/ledger/reference.mjs";
+import {transactionDetailHref, parseTransactionDetail} from "../../web/transaction/reference.mjs";
 import {shareDownload, readDownload} from "../../web/downloads.mjs";
-import {accountDetailHref, parseAccountDetail, accountRecord} from "../../web/account/account-reference.mjs";
-import {contractDetailHref, parseContractDetail, contractRecord} from "../../web/contract/contract-reference.mjs";
-import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {accountDetailHref, parseAccountDetail, accountRecord} from "../../web/account/reference.mjs";
+import {contractDetailHref, parseContractDetail, contractRecord} from "../../web/contract/reference.mjs";
+import {relatedRecord} from "../../web/record/navigation.mjs";
 import {validateIndex} from "../../web/search/search.mjs";
 
 const fixture = process.env.PERMANENT_URL_RECOVERY_FIXTURE;

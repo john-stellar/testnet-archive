@@ -18,7 +18,7 @@ test("dedicated archive destinations are linked and retain offline restrictions"
     ["transactions", "Transaction hash", "[A-Fa-f0-9]{64}"],
   ]) {
     const html = read(name);
-    assert.match(html, /src="search\/search-page\.mjs"/);
+    assert.match(html, /src="search\/page\.mjs"/);
     assert.ok(html.includes('<label for="query">' + label + '</label>'));
     assert.ok(html.includes('pattern="' + pattern + '"'));
     assert.match(html, /id="search-rows"/);
@@ -27,24 +27,24 @@ test("dedicated archive destinations are linked and retain offline restrictions"
     assert.match(read(name), /index unavailable/);
     assert.match(read(name), /not a zero-result search/);
   }
-  assert.match(read("contracts"), /src="contract\/contract-activity-page\.mjs"/);
+  assert.match(read("contracts"), /src="contract\/activity-page\.mjs"/);
   assert.match(read("contracts"), /id="contract-rows"/);
   assert.match(read("contracts"), /Hosted contract activity is not yet available/);
   assert.match(read("contracts"), /href="contract\.html"/);
   assert.match(read("accounts"), /href="account\.html"/);
   assert.match(read("assets"), /href="asset\.html"/);
   const asset = read("asset");
-  assert.match(asset, /src="asset\/asset-detail-page\.mjs"/);
+  assert.match(asset, /src="asset\/detail-page\.mjs"/);
   assert.match(asset, /connect-src 'none'/);
   assert.match(asset, /id="asset-fields"/);
   for (const section of sections) assert.ok(asset.includes('href="' + section + '.html"'), "asset links to " + section);
   const account = read("account");
-  assert.match(account, /src="account\/account-detail-page\.mjs"/);
+  assert.match(account, /src="account\/detail-page\.mjs"/);
   assert.match(account, /connect-src 'none'/);
   assert.match(account, /id="account-rows"/);
   for (const section of sections) assert.ok(account.includes('href="' + section + '.html"'), "account links to " + section);
   const contract = read("contract");
-  assert.match(contract, /src="contract\/contract-detail-page\.mjs"/);
+  assert.match(contract, /src="contract\/detail-page\.mjs"/);
   assert.match(contract, /connect-src 'none'/);
   assert.match(contract, /id="contract-rows"/);
   assert.match(read("resets"), /not imported resets or proof of complete coverage/);

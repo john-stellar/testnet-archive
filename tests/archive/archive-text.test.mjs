@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {quoteArchiveText} from "../../web/archive/archive-text.mjs";
-import {transactionConditionDetails} from "../../web/transaction/transaction-conditions.mjs";
-import {formatInvocationArgument} from "../../web/invocation/invocation-arguments.mjs";
-import {decodeInvocationResult} from "../../web/invocation/invocation-results.mjs";
+import {quoteArchiveText} from "../../web/archive/text.mjs";
+import {transactionConditionDetails} from "../../web/transaction/conditions.mjs";
+import {formatInvocationArgument} from "../../web/invocation/arguments.mjs";
+import {decodeInvocationResult} from "../../web/invocation/results.mjs";
 
 test("archive previews quote controls without changing ordinary Unicode or raw bytes", () => {
   const value = "<em> café \u202e\u2066\u200b\u007f\u0085";

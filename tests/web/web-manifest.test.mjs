@@ -271,7 +271,7 @@ test("archive homepage exposes source evidence and working reset-qualified sampl
   assert.match(home, /Hosted search is not yet available/);
   assert.doesNotMatch(home, /<input[^>]*type="file"/);
   assert.match(home, /<form class="global-search"/);
-  assert.match(home, /src="archive\/archive-count\.mjs"/);
+  assert.match(home, /src="archive\/count\.mjs"/);
   assert.match(home, /id="archived-reset-count"/);
   assert.match(home, /connect-src 'self'/);
   for (const page of ["downloads.html", "search.html", "local.html"]) {

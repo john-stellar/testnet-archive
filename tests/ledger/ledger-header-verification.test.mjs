@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createHash, webcrypto} from "node:crypto";
-import {verifyLedgerHeaderHash, appendLedgerHeader} from "../../web/ledger/ledger-header-display.mjs";
+import {verifyLedgerHeaderHash, appendLedgerHeader} from "../../web/ledger/header-display.mjs";
 
 const bytes = Buffer.from("00000003", "hex");
 const header = {xdr:bytes.toString("base64"), decoded:'{"ledger_seq":{"uint32":"3"}}'};

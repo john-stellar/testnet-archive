@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {contractCreationActivity, validateContractDeployments} from "../../web/contract/contract-deployments.mjs";
+import {contractCreationActivity, validateContractDeployments} from "../../web/contract/deployments.mjs";
 
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const hash = "ab".repeat(32), codeHash = "cd".repeat(32);

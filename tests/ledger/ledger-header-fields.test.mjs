@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {headerFieldRows} from "../../web/ledger/ledger-header-fields.mjs";
+import {headerFieldRows} from "../../web/ledger/header-fields.mjs";
 import {validateIndex} from "../../web/search/search.mjs";
-import {relatedRecord, ledgerCommitmentDetails} from "../../web/record/record-navigation.mjs";
+import {relatedRecord, ledgerCommitmentDetails} from "../../web/record/navigation.mjs";
 
 const fields = {
   bucket_list_hash: "AB".repeat(32), skip_list: Array.from({length:4}, (_, i) => String(i).repeat(64)),

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {validateIndex} from "../../web/search/search.mjs";
-import {operationPage} from "../../web/operation/operation-listing.mjs";
-import {transferSummary} from "../../web/operation/operation-transfers.mjs";
+import {operationPage} from "../../web/operation/listing.mjs";
+import {transferSummary} from "../../web/operation/transfers.mjs";
 
 const hash = "ab".repeat(32), account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const native = {kind:"native"}, credit = {kind:"credit",code_hex:"55534400",issuer:account};
