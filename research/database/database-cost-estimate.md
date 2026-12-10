@@ -54,5 +54,5 @@ WAL, backups, growth, and taxes. Do not double-count storage copies already
 included in the provider's quoted rate. This is a planning scenario, not an
 invoice, budget enforcement mechanism, or live database sizing measurement.
 
-See [compressed storage estimates](compressed-storage-estimate.md) for the
+See [compressed storage estimates](../compressed-storage-estimate.md) for the
 sample contract and verification limitations.
