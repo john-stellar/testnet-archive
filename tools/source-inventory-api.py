@@ -348,6 +348,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                         try:
                             with search_pool.connection() as connection:
                                 connection.execute("SET TRANSACTION READ ONLY")
+                                search.apply_search_budget(connection)
                                 status, result = search.read_endpoint(connection, url.path, url.query)
                         except ValueError:
                             raise
