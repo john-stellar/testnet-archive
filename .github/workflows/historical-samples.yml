@@ -42,7 +42,7 @@ jobs:
       - name: Download and validate historical exports
         run: python tools/testnet/samples.py --archive "$RUNNER_TEMP/historical-samples"
       - name: Run pinned historical ledger regressions
-        run: python -m tests.live.live_historical_regression -v
+        run: python -m tests.live.historical_regression -v
 
   historical-import:
     runs-on: ubuntu-latest
@@ -70,4 +70,4 @@ jobs:
           python-version: "3.12"
           dependencies: base-postgres
       - name: Import complete pinned upstream exports and verify committed coverage
-        run: python -m tests.live.live_historical_import -v
+        run: python -m tests.live.historical_import -v

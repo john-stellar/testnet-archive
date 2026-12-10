@@ -1,6 +1,6 @@
 """Live regression against immutable, previously observed Testnet exports.
 
-Run explicitly with python -m tests.live.live_historical_regression -v.
+Run explicitly with python -m tests.live.historical_regression -v.
 The fixture keys, lengths, and compressed SHA-256 pins come from the successful
 Historical samples run 47557497420 (PR #3, 2026-12-05), not the current download.
 Only public objects are fetched; no backups are committed.

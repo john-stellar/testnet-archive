@@ -13,7 +13,7 @@ import psycopg
 from psycopg import sql
 from stellar_sdk import xdr
 
-from tests.live.live_historical_regression import FIXTURES, archive
+from tests.live.historical_regression import FIXTURES, archive
 import ledger_ingestion as ingestion
 from archive_statistics import read_archive_statistics
 from ledger_headers import extract_ledger_header, read_ledger_header
