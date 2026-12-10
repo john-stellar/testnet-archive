@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 import json
 import sqlite3
 from contextlib import closing
+from datetime import date
 from urllib.parse import urlencode
 from pathlib import Path
 import tempfile
@@ -14,10 +15,9 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from test_inventory import RESET, OLDER, batch, listing
 from archive_pagination import _statement
-from datetime import date
 from public_query import MAX_QUERY_LENGTH, parameters
+from test_inventory import RESET, OLDER, batch, listing
 from test_source_objects import catalog
 
 spec = importlib.util.spec_from_file_location(
@@ -28,11 +28,11 @@ spec.loader.exec_module(api)
 
 
 class InventoryAPITest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, rate_limiter=None):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.database = Path(folder.name) / "catalog.sqlite3"
-        server = ThreadingHTTPServer(("127.0.0.1", 0), api.handler(self.database))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), api.handler(self.database, rate_limiter=rate_limiter))
         self.port = server.server_port
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -326,6 +326,54 @@ class InventoryAPITest(unittest.TestCase):
         self.assertEqual(self.request(route="/")[0], 404)
         self.assertEqual(self.request(method="HEAD")[:2], (200, None))
         self.assertEqual(self.database.read_bytes(), before)
+
+
+
+class PublicRateLimitTest(unittest.TestCase):
+    def test_limit_shared_across_routes_and_methods(self):
+        now = [0]
+        limiter = api.PublicRateLimiter(limit=2, window=60, clock=lambda: now[0])
+        fixture = InventoryAPITest()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp(rate_limiter=limiter)
+        self.assertEqual(fixture.request(route="/api/v1")[0], 200)
+        self.assertEqual(fixture.request(route="/api/v1", method="HEAD")[0], 200)
+        with patch.object(api, "inventory", side_effect=AssertionError("catalog reached")):
+            status, body, headers = fixture.request()
+            self.assertEqual(status, 429)
+            self.assertEqual(body, {"error": {"code": "rate_limited",
+                                             "message": "Public API rate limit exceeded",
+                                             "detail_code": "rate_limited", "status": 429}})
+            self.assertEqual(headers["Retry-After"], "60")
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(fixture.request(method="HEAD")[:2], (429, None))
+            self.assertEqual(fixture.request(method="POST")[0], 429)
+        self.assertEqual(fixture.request(route="/admin")[0], 404)
+        now[0] = 59.5
+        self.assertEqual(fixture.request(route="/api/v1")[2]["Retry-After"], "1")
+        now[0] = 60
+        self.assertEqual(fixture.request(route="/api/v1")[0], 200)
+
+    def test_invalid_queries_consume_rate_limit(self):
+        limiter = api.PublicRateLimiter(limit=1, window=60, clock=lambda: 0)
+        fixture = InventoryAPITest()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp(rate_limiter=limiter)
+        self.assertEqual(fixture.request("?limit=%FF")[0], 400)
+        self.assertEqual(fixture.request("?limit=1")[0], 429)
+
+    def test_bounded_independent_windows(self):
+        now = [0]
+        limiter = api.PublicRateLimiter(limit=1, window=60, max_clients=2,
+                                        clock=lambda: now[0])
+        self.assertEqual(limiter.retry_after("peer-a"), 0)
+        self.assertEqual(limiter.retry_after("peer-b"), 0)
+        self.assertEqual(limiter.retry_after("peer-a"), 60)
+        self.assertEqual(limiter.retry_after("peer-c"), 60)
+        self.assertEqual(len(limiter.clients), 2)
+        now[0] = 60
+        self.assertEqual(limiter.retry_after("peer-c"), 0)
+        self.assertEqual(len(limiter.clients), 1)
 
 
 if __name__ == "__main__":

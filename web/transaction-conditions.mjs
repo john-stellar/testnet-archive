@@ -1,3 +1,5 @@
+import {quoteArchiveText} from "./archive-text.mjs";
+
 // Decode only the bounded XDR unions retained in the local index. Keep
 // uint64/int64 values exact and never treat untrusted memo bytes as markup.
 const unavailable = "Unavailable in this index — regenerate from XDR";
@@ -46,8 +48,7 @@ function memoDetails(value) {
       try {
         const text = new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(bytes);
         // Escape formatting controls and retain the exact bytes alongside text.
-        const quoted = JSON.stringify(text).replace(/[\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,
-          char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+        const quoted = quoteArchiveText(text);
         description = "Text: " + quoted + " (hex: " + (hex(bytes) || "empty") + ")";
       } catch {
         description = "Text (non-UTF-8 bytes): " + hex(bytes);
