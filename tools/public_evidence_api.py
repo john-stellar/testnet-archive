@@ -10,7 +10,8 @@ import base64
 import binascii
 import json
 import re
-from public_query import parse_query, urlsplit
+from urllib.parse import urlsplit
+from public_query import parse_query
 
 from testnet_backref import validate_reset_date
 

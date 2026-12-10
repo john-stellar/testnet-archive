@@ -33,6 +33,14 @@ Responses have `Content-Type: application/json; charset=utf-8` and
 Existing category codes remain stable: `invalid_request` (400), `not_found`
 (404), `method_not_allowed` (405), `conflict` (409), `rate_limited` (429),
 and `unavailable` (503).
+A generated JSON or CSV response is limited to 8 MiB (8,388,608 encoded
+bytes). Oversized responses return 422 with code and detail code
+`response_too_large`; reduce the page limit or narrow the filters. A single
+oversized record is rejected intact, never truncated. HEAD reports the same
+status and Content-Length as GET without the body. Failed exports have no
+attachment or continuation headers. Original published manifest bytes and
+verified artifact downloads retain their separate 256 KiB and 1 GiB ceilings.
+
 Unexpected server errors use `internal_error` (500); other HTTP errors use
 `http_error`. See [standard error responses](source-inventory-api.md#standard-error-responses)
 for specific reason codes. HEAD omits the body; write

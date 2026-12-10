@@ -3,7 +3,7 @@
   "info": {
     "title": "Stellar Testnet Archive public API",
     "version": "1.0.0",
-    "description": "Read-only v1 catalog API. The specification is published by the static explorer; the API service is separately deployed. No authentication is required by the API itself. Unknown or repeated query parameters are rejected. POST, PUT, PATCH, DELETE, and OPTIONS return 405 (Allow: GET, HEAD). Source observations are not evidence of imported data or consensus authenticity."
+    "description": "Read-only v1 catalog API. The specification is published by the static explorer; the API service is separately deployed. No authentication is required by the API itself. Unknown or repeated query parameters are rejected. POST, PUT, PATCH, DELETE, and OPTIONS return 405 (Allow: GET, HEAD). Source observations are not evidence of imported data or consensus authenticity. Generated JSON responses are limited to 8 MiB; oversized results return 422 without truncation."
   },
   "servers": [
     {
@@ -102,6 +102,35 @@
           },
           "409": {
             "description": "Inventory scan changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -270,6 +299,28 @@
           },
           "409": {
             "description": "Inventory scan changed; restart pagination.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -480,6 +531,35 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -654,6 +734,28 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -806,6 +908,35 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -929,6 +1060,28 @@
           },
           "404": {
             "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -1139,6 +1292,35 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -1313,6 +1495,28 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -1465,6 +1669,35 @@
               }
             }
           },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Public API rate limit exceeded. Retry after the indicated number of seconds.",
             "headers": {
@@ -1588,6 +1821,28 @@
           },
           "404": {
             "description": "Unknown reset or route.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Responses are not cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Encoded response exceeds 8 MiB; reduce the page size or narrow the filters.",
             "headers": {
               "Cache-Control": {
                 "description": "Responses are not cached.",
@@ -1763,7 +2018,7 @@
         "name": "limit",
         "in": "query",
         "required": false,
-        "description": "Maximum resets in a page. Requests without list controls retain the complete collection; paginated requests default to 100.",
+        "description": "Maximum resets in a page. Requests without list controls default to 1000; requests with list controls default to 100. Follow next_cursor until null.",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -1807,6 +2062,7 @@
                   "unavailable",
                   "internal_error",
                   "http_error",
+                  "response_too_large",
                   "rate_limited"
                 ]
               },
@@ -2147,7 +2403,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Reset"
-            }
+            },
+            "maxItems": 1000
           },
           "next_cursor": {
             "type": "string",
@@ -2231,7 +2488,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Coverage"
-            }
+            },
+            "maxItems": 1000
           },
           "next_cursor": {
             "type": "string",

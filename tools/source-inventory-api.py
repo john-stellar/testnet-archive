@@ -5,6 +5,7 @@ import argparse
 from collections import OrderedDict
 from contextlib import ExitStack
 from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_security_headers import PublicSecurityHeaders
 import json
 import logging
 import math
@@ -18,7 +19,8 @@ from urllib.parse import urlencode, urlsplit
 import testnet_archive as archive
 from public_query import (decode_token, encode_token, number, page_limit,
                           parameters as query_parameters, sort_order, validate_query_encoding)
-from public_query_exports import export_response, split_export_query
+from public_query_exports import (MAX_RESPONSE_BYTES, ResponseTooLarge, encode_json,
+                                  export_response, split_export_query)
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
@@ -227,7 +229,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
     if rate_limiter is None:
         rate_limiter = PublicRateLimiter()
 
-    class InventoryHandler(PublicHTTPHandler):
+    class InventoryHandler(PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -239,10 +241,19 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                                         error if isinstance(error, str) else None)
             content_type = "application/json; charset=utf-8"
             headers = {}
-            if status == 200 and export_format is not None:
-                body, content_type, headers = export_response(path, payload, export_format)
-            else:
+            try:
+                if status == 200 and export_format is not None:
+                    body, content_type, headers = export_response(
+                        path, payload, export_format, max_bytes=MAX_RESPONSE_BYTES)
+                else:
+                    body = encode_json(payload, MAX_RESPONSE_BYTES)
+            except ResponseTooLarge:
+                # Reject before sending headers; never truncate an archive record
+                # or advertise an unsuccessful export as an attachment.
+                status, payload = api_error("response_too_large")
                 body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+                content_type = "application/json; charset=utf-8"
+                headers = {}
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             for name, value in headers.items():

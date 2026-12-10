@@ -12,7 +12,7 @@ import json
 import sqlite3
 from public_api_errors import api_error
 
-from public_query import decode_token, encode_token, page_limit, parameters, sort_order
+from public_query import MAX_LIMIT, decode_token, encode_token, page_limit, parameters, sort_order
 
 from import_selection_coverage import difference, merge_ranges, read_imported_coverage
 import testnet_backref as backref
@@ -139,8 +139,8 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
     if route is None:
         return api_error("not_found")
     values = parameters(query, {"reset", "limit", "sort", "cursor"})
-    # Preserve the existing complete-list default when no new controls are used.
-    limit = page_limit(values) if any(k in values for k in ("limit", "sort", "cursor")) else None
+    # Preserve complete legacy responses up to the hard page ceiling.
+    limit = page_limit(values) if any(k in values for k in ("limit", "sort", "cursor")) else MAX_LIMIT
     sort = sort_order(values.get("sort", "asc"))
     cursor = None
     if "cursor" in values:
@@ -193,6 +193,6 @@ def read_endpoint(source_database, resets_database, imported_snapshot, path, que
         response["resets"] = items[:limit]
         response["next_cursor"] = (
             encode_token([1, [route, reset, sort], snapshot, items[limit - 1]["reset_date"]])
-            if limit is not None and len(items) > limit else None
+            if len(items) > limit else None
         )
     return 200, response
