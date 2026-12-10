@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from tests.admin.test_admin_auth import request as admin_request, DIGEST, TOKEN
 import admin_auth
+from tools import tool_path
 
 
 def load(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / (name + ".py"))
+    spec = importlib.util.spec_from_file_location(name, tool_path(name + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

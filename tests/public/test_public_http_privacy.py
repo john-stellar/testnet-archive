@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from public_http import PublicHTTPHandler, PublicHTTPServer
+from tools import tool_path
 
 MARKER = "synthetic-private-marker"
 
@@ -73,7 +74,7 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
                      "archive-statistics-api"):
             with self.subTest(name=name):
                 spec = importlib.util.spec_from_file_location(
-                    "privacy_" + name, ROOT / "tools" / (name + ".py"))
+                    "privacy_" + name, tool_path(name + ".py"))
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 self.assertTrue(issubclass(module.handler(None), PublicHTTPHandler))

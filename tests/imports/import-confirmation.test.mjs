@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import {runInNewContext} from "node:vm";
 
-const script = readFileSync(new URL("../../tools/import-range-selection.js", import.meta.url), "utf8");
+const script = readFileSync(new URL("../../tools/imports/import-range-selection.js", import.meta.url), "utf8");
 const context = {document: {getElementById: () => null}, URLSearchParams};
 runInNewContext(script, context);
 const range = (reset_date, first_ledger, last_ledger) => ({reset_date, first_ledger, last_ledger});

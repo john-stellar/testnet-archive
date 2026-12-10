@@ -115,7 +115,7 @@ class ResetCoverageAPITest(unittest.TestCase):
     def run_documented_example(self, language, command):
         if not shutil.which(command[0]):
             self.skipTest(f"{command[0]} is not installed")
-        document = (ROOT / "research" / "public-api-examples.md").read_text(encoding="utf-8")
+        document = (ROOT / "research" / "public" / "public-api-examples.md").read_text(encoding="utf-8")
         blocks = re.findall(r"^```" + language + r"\n(.*?)^```$", document, re.M | re.S)
         self.assertEqual(len(blocks), 1)
         environment = dict(os.environ, API_BASE_URL=f"http://127.0.0.1:{self.port}", RESET=RESET)

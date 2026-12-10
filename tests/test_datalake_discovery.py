@@ -94,8 +94,8 @@ class DiscoveryServiceTest(unittest.TestCase):
     def test_importing_service_does_not_import_collector_or_run_cli(self):
         import subprocess
         result = subprocess.run(
-            [sys.executable, "-c", "import sys; import datalake_discovery; "
+            [sys.executable, "-c", "import sys; import tools; import datalake_discovery; "
              "assert 'testnet_archive' not in sys.modules"],
-            cwd=TOOLS, capture_output=True, text=True, check=True)
+            cwd=TOOLS.parent, capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, "")
