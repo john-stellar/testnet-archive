@@ -4,7 +4,7 @@
 import argparse
 from collections import OrderedDict
 from contextlib import closing, ExitStack
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
 import json
 import logging
 import math
@@ -227,7 +227,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
     if rate_limiter is None:
         rate_limiter = PublicRateLimiter()
 
-    class InventoryHandler(BaseHTTPRequestHandler):
+    class InventoryHandler(PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -365,7 +365,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 if error.__class__.__module__.startswith(("psycopg", "psycopg_pool")):
                     status, result = 503, {"error": "Evidence database unavailable"}
                 else:
-                    logging.error("Unexpected public API failure (%s)", type(error).__name__)
+                    logging.error("Unexpected public API failure")
                     status, result = api_error("internal_error")
             self.respond(status, result, path, export_format)
 
@@ -423,7 +423,7 @@ def main():
         dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
         account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
         search_pool = stack.enter_context(open_database_pool(search_dsn)) if search_dsn else None
-        with ThreadingHTTPServer(
+        with PublicHTTPServer(
             (args.host, args.port),
             handler(args.database, args.resets_database, args.imported_coverage,
                     evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),

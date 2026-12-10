@@ -148,7 +148,7 @@ class LedgerAPITest(unittest.TestCase):
     def test_main_uses_runtime_libpq_configuration(self):
         with patch.object(sys, "argv", ["public-ledger-api.py"]), \
                 patch.object(api, "handler") as handler, \
-                patch.object(api, "ThreadingHTTPServer") as server:
+                patch.object(api, "PublicHTTPServer") as server:
             api.main()
         handler.assert_called_once_with("")
         server.assert_called_once_with(("127.0.0.1", 8081), handler.return_value)

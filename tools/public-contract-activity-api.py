@@ -2,7 +2,7 @@
 """Serve read-only contract activity references from a PostgreSQL archive."""
 
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
 import json
 from urllib.parse import urlsplit
 
@@ -10,7 +10,7 @@ from public_contract_activity import read_endpoint
 
 
 def handler(dsn):
-    class ContractActivityHandler(BaseHTTPRequestHandler):
+    class ContractActivityHandler(PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -66,7 +66,7 @@ def main():
     parser.add_argument("--port", type=int, default=8083)
     args = parser.parse_args()
     # Uses libpq runtime configuration; no credentials are saved in files.
-    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
+    with PublicHTTPServer((args.host, args.port), handler("")) as server:
         server.serve_forever()
 
 
