@@ -2,13 +2,17 @@
 
 from datetime import datetime, timedelta, timezone
 import os
+import sqlite3
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from database_pool import PoolSettings, configure_utc, connect_utc, open_database_pool, PREFIX
+from database_pool import (PoolSettings, configure_public_session, connect_utc,
+                           connect_public, connect_public_sqlite, open_database_pool,
+                           query_timeout_ms, PREFIX)
 
 
 class PoolConfigTest(unittest.TestCase):
@@ -52,6 +56,43 @@ class PoolConfigTest(unittest.TestCase):
             module.connect.assert_called_once_with("synthetic", autocommit=True)
             transaction.__exit__.assert_called_once_with(None, None, None)
 
+    def test_query_timeout_validation(self):
+        name = "TESTNET_ARCHIVE_DB_QUERY_TIMEOUT_MS"
+        self.assertEqual(query_timeout_ms({}), 5000)
+        self.assertEqual(query_timeout_ms({name: "25"}), 25)
+        for value in ("0", "-1", "60001", "nan", "1.5"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                query_timeout_ms({name: value})
+
+    def test_direct_public_connection_sets_timeout(self):
+        from unittest.mock import MagicMock
+        module = MagicMock()
+        db = module.connect.return_value.__enter__.return_value
+        with patch.dict(sys.modules, {"psycopg": module}):
+            with connect_public("synthetic", environ={
+                "TESTNET_ARCHIVE_DB_QUERY_TIMEOUT_MS": "250"
+            }) as actual:
+                self.assertIs(actual, db)
+            module.connect.assert_called_once_with("synthetic", connect_timeout=5)
+            db.execute.assert_any_call("SELECT set_config('statement_timeout', %s, false)",
+                                       ("250ms",))
+
+    def test_sqlite_interrupts_expired_snapshot(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "test.sqlite"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE probe (n INTEGER)")
+                db.executemany("INSERT INTO probe VALUES (?)", [(i,) for i in range(2000)])
+            uri = path.as_uri() + "?mode=ro"
+            with patch("database_pool.monotonic", side_effect=[0, 1]):
+                with connect_public_sqlite(uri, environ={
+                    "TESTNET_ARCHIVE_DB_QUERY_TIMEOUT_MS": "1"
+                }) as db:
+                    with self.assertRaisesRegex(sqlite3.OperationalError, "interrupted"):
+                        db.execute("SELECT sum(n) FROM probe").fetchone()
+            with connect_public_sqlite(uri, environ={}) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM probe").fetchone()[0], 2000)
+
     def test_lifecycle_and_startup_failure(self):
         module = Mock()
         pool = module.ConnectionPool.return_value
@@ -62,8 +103,12 @@ class PoolConfigTest(unittest.TestCase):
                 conninfo="synthetic", min_size=1, max_size=4, timeout=5,
                 max_waiting=16, max_idle=300, max_lifetime=1800,
                 kwargs={"connect_timeout": 5},
-                configure=configure_utc, reset=configure_utc,
+                configure=module.ConnectionPool.call_args.kwargs['configure'],
+                reset=module.ConnectionPool.call_args.kwargs['configure'],
                 check=module.ConnectionPool.check_connection, open=False)
+            callback = module.ConnectionPool.call_args.kwargs['configure']
+            self.assertIs(callback.func, configure_public_session)
+            self.assertEqual(callback.keywords, {'timeout_ms': 5000})
             pool.open.assert_called_once_with(wait=True, timeout=5)
             pool.close.assert_called_once()
             pool.reset_mock()
@@ -130,6 +175,27 @@ class PostgresPoolTest(unittest.TestCase):
                 self.assertEqual(connection.execute("SELECT n FROM pool_probe").fetchall(), [(1,)])
                 connection.execute("DROP TABLE pool_probe")
         self.assertTrue(pool.closed)
+
+    def test_statement_timeout_and_recovery(self):
+        from psycopg.errors import QueryCanceled
+        dsn = os.environ["ARCHIVE_TEST_POOL_DSN"]
+        env = {PREFIX + "MAX_SIZE": "1", "TESTNET_ARCHIVE_DB_QUERY_TIMEOUT_MS": "100"}
+        with connect_public(dsn, environ=env) as connection:
+            self.assertEqual(connection.execute("SHOW statement_timeout").fetchone()[0], "100ms")
+            connection.rollback()
+            with self.assertRaises(QueryCanceled):
+                with connection.transaction():
+                    connection.execute("SELECT pg_sleep(0.5)")
+            self.assertEqual(connection.execute("SELECT 1").fetchone()[0], 1)
+        with open_database_pool(dsn, environ=env) as pool:
+            with self.assertRaises(QueryCanceled):
+                with pool.connection() as connection:
+                    connection.execute("SELECT pg_sleep(0.5)")
+            with pool.connection() as connection:
+                self.assertEqual(connection.execute("SELECT 1").fetchone()[0], 1)
+                connection.execute("SET statement_timeout = 0")
+            with pool.connection() as connection:
+                self.assertEqual(connection.execute("SHOW statement_timeout").fetchone()[0], "100ms")
 
     def test_broken_connection_is_replaced(self):
         env = {PREFIX + "MAX_SIZE": "1"}

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from urllib.parse import urlsplit
 
-from database_pool import connect_utc
+from database_pool import connect_public
 from archive_statistics import FIELDS, read_archive_statistics
 
 SUMMARY_ROUTE = "/api/v1/statistics"
@@ -79,7 +79,7 @@ def handler(dsn):
                 self.respond(400, {"error": "Statistics endpoints accept no parameters"})
                 return
             try:
-                with connect_utc(dsn, connect_timeout=5) as connection:
+                with connect_public(dsn, connect_timeout=5) as connection:
                     payload = statistics(connection, url.path)
             except Exception as error:
                 # Never expose credentials, filesystem paths, or SQL error details.

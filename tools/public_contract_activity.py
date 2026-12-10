@@ -8,7 +8,7 @@ import re
 from urllib.parse import parse_qs
 
 from archive_pagination import Cursor, MAX_PAGE_SIZE, UINT32_MAX, activity_page
-from database_pool import connect_utc
+from database_pool import connect_public
 from testnet_backref import validate_reset_date
 
 ROUTE = "/api/v1/contracts"
@@ -117,7 +117,7 @@ def parameters(path, query):
     return parts[0], contract, reset, transactions, limit, cursor
 
 
-def read_endpoint(dsn, path, query="", *, connect=connect_utc):
+def read_endpoint(dsn, path, query="", *, connect=connect_public):
     values = parameters(path, query)
     if values is None:
         return 404, {"error": "Unknown endpoint"}
