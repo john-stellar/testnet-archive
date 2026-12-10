@@ -9,9 +9,9 @@ from stellar_sdk import xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from activity_associations import collect_references, generate_activity, read_activity
-from test_ledger_order import ordered_fixture
-from test_event_order import v3
-from test_verify_ledger_records import record
+from tests.ledger.test_ledger_order import ordered_fixture
+from tests.test_event_order import v3
+from tests.verify.test_verify_ledger_records import record
 
 
 def words(*values):

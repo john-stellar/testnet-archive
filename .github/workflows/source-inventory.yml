@@ -7,7 +7,7 @@ on:
   pull_request:
     paths:
       - 'tools/refresh-source-inventory.py'
-      - 'tests/test_source_inventory_refresh.py'
+      - 'tests/source/test_source_inventory_refresh.py'
       - '.github/workflows/source-inventory.yml'
 
 permissions:

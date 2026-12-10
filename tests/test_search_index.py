@@ -14,11 +14,11 @@ import zstandard
 from stellar_sdk import StrKey, xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from test_verify_ledger_records import record
-from test_ledger_header_hash import ENTRY, meta_record
-from test_ledger_order import ordered_fixture, processing, transaction
+from tests.verify.test_verify_ledger_records import record
+from tests.ledger.test_ledger_header_hash import ENTRY, meta_record
+from tests.ledger.test_ledger_order import ordered_fixture, processing, transaction
 from ledger_order import envelope_hash
-from test_event_order import event, diagnostic, v3, v4
+from tests.test_event_order import event, diagnostic, v3, v4
 import testnet_backref as backref
 
 spec = importlib.util.spec_from_file_location("search_index", Path(__file__).resolve().parents[1] / "tools/search-index.py")
@@ -227,7 +227,7 @@ class SearchIndexTest(unittest.TestCase):
 
     def test_transaction_fees_follow_processing_hashes_across_metadata_arms(self):
         from ledger_order import envelope_hash
-        from test_ledger_order import ordered_fixture, processing, transaction
+        from tests.ledger.test_ledger_order import ordered_fixture, processing, transaction
 
         for version in (0, 1, 2):
             with self.subTest(version=version):

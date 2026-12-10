@@ -54,8 +54,8 @@ to a replacement retained public origin without breaking the permanent
 reference; therefore do not cache the target as a permanent HTTP 308.
 Neither error case falls back to upstream data.
 
-Run the offline Python tests with `python -m unittest discover -s tests -v`
-and browser URL contract tests with `node --test tests/*.test.mjs`.
+Run the offline Python tests with `python -m unittest discover -s tests -t . -v`
+and browser URL contract tests with `node --test tests/*.test.mjs tests/*/*.test.mjs`.
 Both are included in the existing Archive integrity workflow.
 
 ## Redirect and publication-origin limits

@@ -9,7 +9,7 @@ from pathlib import Path
 import zstandard
 from stellar_sdk import xdr
 
-from test_verify_ledger_records import batch as xdr_batch, record
+from tests.verify.test_verify_ledger_records import batch as xdr_batch, record
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))

@@ -272,8 +272,8 @@ Publish the generated JSON alongside the static web assets using the deployment 
 
 ```sh
 python3 -m pip install -r requirements.txt
-python3 -m unittest discover -s tests -v
-node --test tests/*.test.mjs
+python3 -m unittest discover -s tests -t . -v
+node --test tests/*.test.mjs tests/*/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.

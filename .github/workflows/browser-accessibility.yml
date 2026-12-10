@@ -28,4 +28,4 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8765/ >/dev/null; then break; fi
             sleep 1
           done
-          node tests/browser-accessibility.mjs
+          node tests/browser/browser-accessibility.mjs

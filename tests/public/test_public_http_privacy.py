@@ -1,0 +1,83 @@
+"""Check public protocol and diagnostic privacy with synthetic data."""
+
+from contextlib import closing
+from http.client import HTTPConnection
+import importlib.util
+from pathlib import Path
+import sys
+from threading import Thread
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from public_http import PublicHTTPHandler, PublicHTTPServer
+
+MARKER = "synthetic-private-marker"
+
+
+class ExampleHandler(PublicHTTPHandler):
+    def do_GET(self):
+        self.log_error("Diagnostic: %s", MARKER)
+        self.send_response(204)
+        self.end_headers()
+
+    def do_POST(self):
+        self.send_error(400, MARKER, MARKER)
+
+    def do_PUT(self):
+        raise RuntimeError(MARKER)
+
+
+class PublicHTTPPrivacyTest(unittest.TestCase):
+    def setUp(self):
+        server = PublicHTTPServer(("127.0.0.1", 0), ExampleHandler)
+        self.port = server.server_port
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+
+    def request(self, method):
+        with closing(HTTPConnection("127.0.0.1", self.port, timeout=5)) as conn:
+            conn.request(method, "/example?value=" + MARKER,
+                         headers={"X-Test-Private": MARKER})
+            response = conn.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+
+    def test_protocol_errors_and_request_logs_are_sanitized(self):
+        with self.assertLogs("archive.public_http", level="INFO") as captured:
+            status, headers, body = self.request("GET")
+            self.assertEqual(status, 204)
+            self.assertEqual(headers["Server"], "TestnetArchive")
+            status, headers, body = self.request("POST")
+            self.assertEqual(status, 400)
+            self.assertEqual(headers["Server"], "TestnetArchive")
+            self.assertNotIn(MARKER.encode(), body)
+        output = "\n".join(captured.output)
+        self.assertNotIn(MARKER, output)
+        self.assertIn("status=204", output)
+        self.assertIn("status=400", output)
+
+    def test_unexpected_failure_logs_only_fixed_message(self):
+        from http.client import RemoteDisconnected
+        with self.assertLogs("archive.public_http", level="ERROR") as captured:
+            with self.assertRaises(RemoteDisconnected):
+                self.request("PUT")
+        self.assertNotIn(MARKER, "\n".join(captured.output))
+        self.assertIn("Public HTTP request failed", captured.output[0])
+
+    def test_all_public_http_handlers_use_shared_boundary(self):
+        for name in ("source-inventory-api", "public-ledger-api",
+                     "public-contract-activity-api", "asset-activity-api",
+                     "archive-statistics-api"):
+            with self.subTest(name=name):
+                spec = importlib.util.spec_from_file_location(
+                    "privacy_" + name, ROOT / "tools" / (name + ".py"))
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                self.assertTrue(issubclass(module.handler(None), PublicHTTPHandler))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -33,4 +33,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements-pool.txt
-      - run: python -m unittest discover -s tests -p test_database_pool.py -v
+      - run: python -m unittest discover -s tests -t . -p test_database_pool.py -v

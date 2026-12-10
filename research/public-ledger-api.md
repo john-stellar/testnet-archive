@@ -49,6 +49,6 @@ cursors are navigation state, not permanent archive references or proofs of
 consensus authenticity. Use the permanent `ledger.html#reset=...&ledger=...`
 fragment for shareable explorer links.
 
-Tests: `python3 -m unittest discover -s tests -p 'test_public_ledgers.py' -v`.
+Tests: `python3 -m unittest discover -s tests -t . -p 'test_public_ledgers.py' -v`.
 The existing PostgreSQL keyset integration suite also exercises list and detail
 responses against real migrated header tables.

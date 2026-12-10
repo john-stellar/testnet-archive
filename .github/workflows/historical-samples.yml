@@ -6,9 +6,9 @@ on:
       - 'tools/testnet_archive.py'
       - 'tools/testnet_backref.py'
       - 'tools/testnet_samples.py'
-      - 'tests/test_testnet_samples.py'
-      - 'tests/live_historical_regression.py'
-      - 'tests/live_historical_import.py'
+      - 'tests/testnet/test_testnet_samples.py'
+      - 'tests/live/live_historical_regression.py'
+      - 'tests/live/live_historical_import.py'
       - 'tools/ledger_ingestion.py'
       - 'tools/ledger_headers.py'
       - 'tools/ledger_order.py'
@@ -41,7 +41,7 @@ jobs:
       - name: Download and validate historical exports
         run: python tools/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
       - name: Run pinned historical ledger regressions
-        run: python tests/live_historical_regression.py -v
+        run: python -m tests.live.live_historical_regression -v
 
   historical-import:
     runs-on: ubuntu-latest
@@ -69,4 +69,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt -r requirements-postgres.txt
       - name: Import complete pinned upstream exports and verify committed coverage
-        run: python tests/live_historical_import.py -v
+        run: python -m tests.live.live_historical_import -v

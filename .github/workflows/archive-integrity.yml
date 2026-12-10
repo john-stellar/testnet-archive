@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s tests -t . -v
 
   reset-discovery:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test tests/*.test.mjs
+      - run: node --test tests/*.test.mjs tests/*/*.test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -50,8 +50,8 @@ jobs:
       - name: Verify historical record presentation across Python and JavaScript
         run: |
           export HISTORICAL_PRESENTATION_FIXTURE="$RUNNER_TEMP/historical-presentation.json"
-          python tests/test_historical_presentation.py --fixture "$HISTORICAL_PRESENTATION_FIXTURE"
-          node --test tests/historical-presentation.integration.mjs
+          python -m tests.historical.test_historical_presentation --fixture "$HISTORICAL_PRESENTATION_FIXTURE"
+          node --test tests/historical/historical-presentation.integration.mjs
 
   scp-archive-observations:
     runs-on: ubuntu-latest
