@@ -3,6 +3,7 @@ name: Historical samples
 on:
   pull_request:
     paths:
+      - '.github/actions/setup-python/**'
       - 'tools/testnet/testnet_archive.py'
       - 'tools/testnet/testnet_backref.py'
       - 'tools/testnet/testnet_samples.py'
@@ -34,10 +35,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt
+          dependencies: base
       - name: Download and validate historical exports
         run: python tools/testnet/testnet_samples.py --archive "$RUNNER_TEMP/historical-samples"
       - name: Run pinned historical ledger regressions
@@ -64,9 +65,9 @@ jobs:
       ARCHIVE_INGESTION_TEST_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt -r requirements-postgres.txt
+          dependencies: base-postgres
       - name: Import complete pinned upstream exports and verify committed coverage
         run: python -m tests.live.live_historical_import -v

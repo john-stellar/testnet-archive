@@ -15,10 +15,10 @@ jobs:
         python-version: ["3.10", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -r requirements.txt
+          dependencies: base
       - run: python -m unittest discover -s tests -t . -v
 
   reset-discovery:
@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
       - name: Enumerate public Galexie reset prefixes
@@ -43,10 +43,10 @@ jobs:
         with:
           node-version: "22"
       - run: node --test tests/*.test.mjs tests/*/*.test.mjs
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt
+          dependencies: base
       - name: Verify historical record presentation across Python and JavaScript
         run: |
           export HISTORICAL_PRESENTATION_FIXTURE="$RUNNER_TEMP/historical-presentation.json"
@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
       - name: Observe public validator archive and SCP availability

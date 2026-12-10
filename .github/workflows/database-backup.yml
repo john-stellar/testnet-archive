@@ -34,9 +34,9 @@ jobs:
       PGPASSWORD: archive-test-only
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - uses: ./.github/actions/setup-postgres-client
       - run: echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - run: python -m unittest discover -s tests -t . -p test_database_backup.py -v
