@@ -7,7 +7,7 @@ import json
 import re
 from public_query import parse_query
 
-from database_pool import connect_utc
+from database_pool import connect_public
 
 ROUTE = "/api/v1/operations"
 SCHEMA = "stellar-testnet-public-operations-v1"
@@ -177,7 +177,7 @@ def read_endpoint(path, query="", connect=None):
             raise ValueError("Operation detail accepts no query parameters")
     else:
         filters, limit, after = _parameters(query)
-    factory = connect or connect_utc
+    factory = connect or connect_public
     try:
         with factory(autocommit=True) as connection:
             with connection.transaction():

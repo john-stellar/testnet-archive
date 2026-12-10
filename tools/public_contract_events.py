@@ -5,6 +5,7 @@ evidence and are deliberately excluded from this interface.
 """
 
 from contextlib import closing
+from database_pool import connect_public
 import re
 from public_query import parse_query
 
@@ -133,21 +134,20 @@ def read_endpoint(dsn, path, query="", *, connect=None):
     if not dsn and connect is None:
         return 503, {"error": "PostgreSQL archive is not configured"}
     if connect is not None:
-        return _read_events(dsn, parsed, connect)
+        return _read_events(dsn, parsed, lambda value: closing(connect(value)))
     try:
         import psycopg
     except ImportError:
         return 503, {"error": "PostgreSQL archive driver unavailable"}
     try:
-        return _read_events(dsn, parsed, lambda value: psycopg.connect(
-            value, connect_timeout=5))
+        return _read_events(dsn, parsed, connect_public)
     except psycopg.Error:
         return 503, {"error": "PostgreSQL archive unavailable"}
 
 
 def _read_events(dsn, parsed, connect):
     identifier, filters = parsed
-    with closing(connect(dsn)) as connection:
+    with connect(dsn) as connection:
         with connection.transaction():
             connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             if identifier is not None:

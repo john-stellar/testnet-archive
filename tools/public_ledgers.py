@@ -8,7 +8,7 @@ import re
 from public_query import parse_query
 
 from archive_pagination import Cursor, MAX_PAGE_SIZE, ledger_page
-from database_pool import connect_utc
+from database_pool import connect_public
 from testnet_backref import MAX_LEDGER, validate_reset_date
 
 ROUTE = "/api/v1/ledgers"
@@ -95,7 +95,7 @@ def _metadata(row):
             "ledger_version": version}
 
 
-def read_endpoint(dsn, path, query="", *, connect=connect_utc):
+def read_endpoint(dsn, path, query="", *, connect=connect_public):
     """Return status and JSON payload without exposing database credentials."""
     values = parameters(path, query)
     if values is None:

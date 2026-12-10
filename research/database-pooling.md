@@ -46,6 +46,23 @@ timeouts before increasing limits. Store connection strings in the private
 runtime environment and require verified TLS for remote databases. Never
 log the DSN or expose it in a command-line argument.
 
+## Public query deadlines
+
+The non-secret environment setting `TESTNET_ARCHIVE_DB_QUERY_TIMEOUT_MS`
+defaults to 5000 milliseconds and accepts integers from 1 through 60000.
+Public PostgreSQL direct sessions and pooled connections enforce PostgreSQL's
+server-side statement timeout; the pool restores the limit on return. This
+is separate from connection establishment and pool checkout timeouts.
+Public SQLite catalog reads use a monotonic snapshot deadline and a bounded
+busy timeout. A cancelled statement or interrupted SQLite read is a database
+failure, not evidence of absent archive records. Public handlers return
+temporary unavailability rather than successful partial results.
+
+PostgreSQL timeouts apply per statement, and SQLite progress callbacks bound
+VM execution, not all request processing or operating-system I/O. Direct
+migration, ingestion, and storage catalog connections using `connect_utc`
+retain their existing behavior.
+
 ## Timestamp convention
 
 Store wall-clock instants in PostgreSQL as `TIMESTAMPTZ` and pass offset-aware
@@ -60,8 +77,8 @@ times as exact unsigned Unix seconds, including values beyond the database
 timestamp range. SQLite and JSON timestamps retain their existing explicit
 UTC conventions.
 
-The existing SQLite services are unchanged; this module is the connection
-lifecycle for PostgreSQL consumers as they are introduced. It does not
+Private SQLite tools retain their existing behavior; this module provides the
+connection lifecycle for PostgreSQL consumers and public SQLite read limits. It does not
 provision a hosted database or automatically migrate SQLite. CI starts an
 isolated PostgreSQL 16 service with test-only credentials and exercises
 reuse, exhaustion, rollback, recovery from a terminated connection, and

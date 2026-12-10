@@ -4,13 +4,13 @@ The results describe stored evidence and verifier claims. They do not independen
 authenticate original bytes, consensus, or the completeness of historical coverage.
 """
 from contextlib import closing
+from database_pool import connect_public
 from datetime import date, datetime, timezone
 import base64
 import binascii
 import json
 import re
 from urllib.parse import urlsplit
-
 from public_query import parse_query
 
 from testnet_backref import validate_reset_date
@@ -174,10 +174,9 @@ def read_endpoint(dsn, path, query="", connect=None):
     values, limit, cursor = parameters(query)
     if not dsn and connect is None:
         return 503, {"error": "Evidence database is not configured"}
-    if connect is None:
-        from psycopg import connect as pg_connect
-        connect = pg_connect
-    with closing(connect(dsn, connect_timeout=5)) as connection:
+    session = (connect_public(dsn) if connect is None
+               else closing(connect(dsn, connect_timeout=5)))
+    with session as connection:
         connection.execute("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         try:
             rows = query_rows(connection, endpoint, values, limit, cursor)

@@ -3,7 +3,7 @@
 
 import argparse
 from collections import OrderedDict
-from contextlib import closing, ExitStack
+from contextlib import ExitStack
 from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors
@@ -25,7 +25,7 @@ from public_query_exports import (MAX_RESPONSE_BYTES, ResponseTooLarge, encode_j
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
-from database_pool import connect_utc, open_database_pool
+from database_pool import connect_public, connect_public_sqlite, open_database_pool
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
@@ -131,7 +131,7 @@ def page_statement(reset, status, limit, offset, after, sort="asc"):
 def inventory(database, query):
     reset, status, limit, offset, expected, after, sort = parameters(query)
     uri = Path(database).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+    with connect_public_sqlite(uri) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
         # Pin the scan metadata and page to a single committed read transaction.
@@ -179,7 +179,7 @@ def transaction_response(dsn, path, query):
     if dsn is None:
         return read_transactions(None, path, query)
     try:
-        with connect_utc(dsn) as connection:
+        with connect_public(dsn) as connection:
             with connection.transaction():
                 connection.execute("SET TRANSACTION READ ONLY")
                 return read_transactions(connection, path, query)

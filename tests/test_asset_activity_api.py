@@ -92,7 +92,7 @@ class AssetActivityTest(unittest.TestCase):
             return response.status, json.loads(data) if data else None, dict(response.getheaders())
 
     def test_ledger_order_reset_asset_identity_and_cursor(self):
-        with patch.object(api, "connect_utc", side_effect=self.connect):
+        with patch.object(api, "connect_public", side_effect=self.connect):
             status, first, headers = self.request(PATH + "/ledgers?limit=1")
             self.assertEqual(status, 200)
             self.assertEqual(first["asset_key"], CREDIT)
@@ -111,7 +111,7 @@ class AssetActivityTest(unittest.TestCase):
         self.assertTrue(all("reset_date = %s AND asset_key = %s" in c.queries[1][0] for c in self.connections))
 
     def test_transaction_order_and_cursors_are_scoped(self):
-        with patch.object(api, "connect_utc", side_effect=self.connect):
+        with patch.object(api, "connect_public", side_effect=self.connect):
             first = self.request(PATH + "/transactions?limit=2")[1]
             self.assertEqual([(r["ledger_sequence"], r["transaction_index"]) for r in first["items"]], [(5, 0), (4, 2)])
             token = first["next_cursor"]
@@ -136,7 +136,7 @@ class AssetActivityTest(unittest.TestCase):
             f"/api/v1/assets/{RESET}/native/extra/ledgers",
             f"/api/v1/assets/{RESET}/native/ledgers/",
         ]
-        with patch.object(api, "connect_utc", side_effect=self.connect):
+        with patch.object(api, "connect_public", side_effect=self.connect):
             for path in invalid:
                 with self.subTest(path=path):
                     self.assertEqual(self.request(path)[0], 400)
@@ -148,7 +148,7 @@ class AssetActivityTest(unittest.TestCase):
                 status, _, headers = self.request(PATH + "/transactions", method)
                 self.assertEqual(status, 405)
                 self.assertEqual(headers["Allow"], "GET, HEAD")
-        with patch.object(api, "connect_utc", side_effect=OSError("private connection details")):
+        with patch.object(api, "connect_public", side_effect=OSError("private connection details")):
             self.assertEqual(self.request(PATH + "/ledgers")[:2], (503, {"error": "Asset activity unavailable"}))
 
     def test_invalid_database_positions_fail_closed(self):

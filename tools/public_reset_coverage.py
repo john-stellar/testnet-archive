@@ -5,7 +5,7 @@ provenance. In particular, a listed filename is not a verified imported ledger.
 """
 
 from collections import defaultdict
-from contextlib import closing
+from database_pool import connect_public_sqlite
 from pathlib import Path
 import hashlib
 import json
@@ -51,7 +51,7 @@ def route_parameters(path, query):
 def _read_catalog(database, reset):
     """Use a read-only transaction; never create or refresh a catalog."""
     uri = Path(database).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+    with connect_public_sqlite(uri) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
         connection.execute("BEGIN")
@@ -72,7 +72,7 @@ def _read_catalog(database, reset):
 def _read_source(database, reset):
     """Pin source scan metadata and all its objects to one SQLite snapshot."""
     uri = Path(database).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+    with connect_public_sqlite(uri) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
         connection.execute("BEGIN")

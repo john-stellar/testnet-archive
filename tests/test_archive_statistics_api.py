@@ -99,7 +99,7 @@ class StatisticsTest(unittest.TestCase):
             finally:
                 client.close()
 
-        with patch.object(api, "connect_utc", return_value=Session()):
+        with patch.object(api, "connect_public", return_value=Session()):
             status, body, headers = request(api.SUMMARY_ROUTE)
             self.assertEqual(status, 200)
             self.assertEqual(body["reset_count"], 1)
@@ -114,7 +114,7 @@ class StatisticsTest(unittest.TestCase):
                 self.assertEqual(status, 405)
                 self.assertEqual(headers["Allow"], "GET, HEAD")
 
-        with patch.object(api, "connect_utc", side_effect=OSError("private location")):
+        with patch.object(api, "connect_public", side_effect=OSError("private location")):
             status, body, _ = request(api.SUMMARY_ROUTE)
             self.assertEqual(status, 503)
             self.assertEqual(body, {"error": "Archive statistics unavailable"})

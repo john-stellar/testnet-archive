@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from public_query import parse_query
 
-from database_pool import connect_utc
+from database_pool import connect_public
 import testnet_backref as backref
 
 PREFIX = "/api/v1/assets/"
@@ -157,7 +157,7 @@ def handler(dsn=""):
             except (ValueError, UnicodeError):
                 return self.respond(400, {"error": "Invalid asset activity query"})
             try:
-                with connect_utc(dsn, connect_timeout=5) as conn:
+                with connect_public(dsn, connect_timeout=5) as conn:
                     response = query_activity(conn, request)
             except Exception as exc:
                 if not isinstance(exc, (ValueError, OSError, ModuleNotFoundError)):
