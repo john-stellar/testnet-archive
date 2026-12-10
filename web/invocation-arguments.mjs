@@ -1,3 +1,5 @@
+import {quoteArchiveText} from "./archive-text.mjs";
+
 // Match the bounded exporter preview; retain exact signed/unsigned integers.
 const maxArguments = 16, maxBytes = 512, maxDepth = 12;
 const integers = new Map([
@@ -65,7 +67,7 @@ export function formatInvocationArgument(row) {
     if (label !== "SCV_BYTES") {
       try {
         const bytes = Uint8Array.from(row.hex.match(/../g) ?? [],byte => parseInt(byte,16));
-        return label + " " + JSON.stringify(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes));
+        return label + " " + quoteArchiveText(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes));
       } catch { /* Invalid UTF-8 stays byte-exact. */ }
     }
     return label + " 0x" + row.hex;
