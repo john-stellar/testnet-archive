@@ -13,6 +13,7 @@ import tempfile
 from public_query import parse_query
 
 from datalake_discovery import object_key
+from download_budget import DownloadBudget, WINDOW_SECONDS
 from object_storage import LocalObjectStorage
 
 ROUTE = "/api/v1/artifacts/download"
@@ -22,6 +23,7 @@ MAX_ARTIFACT_BYTES = 1024 * 1024 * 1024
 CHUNK = 1024 * 1024
 HEX = re.compile(r"[a-f0-9]{64}\Z")
 RANGE = re.compile(r"bytes=([0-9]*)-([0-9]*)\Z")
+DOWNLOAD_BUDGET = DownloadBudget()
 
 
 def unique_keys(pairs):
@@ -105,7 +107,22 @@ def _respond(handler, status, body, *, headers=None):
 
 
 def serve_artifact(handler, query, catalog_path, published_root):
-    """Serve one pinned artifact through the existing public HTTP server."""
+    """Bound admission and hold a slot until verification and delivery finish."""
+    if not DOWNLOAD_BUDGET.allow_request() or not DOWNLOAD_BUDGET.acquire():
+        _limited(handler)
+        return
+    try:
+        _serve_artifact(handler, query, catalog_path, published_root)
+    finally:
+        DOWNLOAD_BUDGET.release()
+
+
+def _limited(handler):
+    _respond(handler, 429, b"Download temporarily limited\n",
+             headers={"Retry-After": str(WINDOW_SECONDS)})
+
+
+def _serve_artifact(handler, query, catalog_path, published_root):
     try:
         reset, key = parameters(query)
     except (ValueError, UnicodeError, OverflowError):
@@ -141,6 +158,10 @@ def serve_artifact(handler, query, catalog_path, published_root):
         return
     except (OSError, TypeError):
         _respond(handler, 503, b"Public artifact unavailable\n")
+        return
+
+    if not DOWNLOAD_BUDGET.reserve_bytes(item["size_bytes"]):
+        _limited(handler)
         return
 
     # Hash before transmitting anything. Snapshot the exact verified stream
