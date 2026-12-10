@@ -29,4 +29,4 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8766/ >/dev/null; then break; fi
             sleep 1
           done
-          node --test tests/browser/regression.mjs
+          node --test tests/browser/regression.mjs tests/browser/anonymous-access.mjs
