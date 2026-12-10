@@ -6,6 +6,8 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
 
+See [historical record sitemap generation](research/public/sitemaps.md) for bounded sitemap publication from crawlable historical records.
+
 ## Public API
 
 See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
