@@ -7,6 +7,8 @@ major version. Unknown versions return 404 without an implicit fallback.
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET, HEAD | `/api/v1` | JSON discovery of version and endpoints |
+| GET, HEAD | `/api/v1/health/live` | Process liveness without a storage read |
+| GET, HEAD | `/api/v1/health/ready` | Mandatory source-catalog readiness |
 | GET, HEAD | `/api/v1/source-inventory` | Paginated source observations |
 | GET, HEAD | `/api/v1/resets` | Reset discovery records |
 | GET, HEAD | `/api/v1/coverage` | Source-observed and imported ledger ranges |
@@ -47,6 +49,24 @@ for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 
 Public query strings are limited to 8,192 characters and must use well-formed percent encoding and UTF-8. Control characters, unknown or repeated parameters, invalid identifiers, and out-of-range page sizes are rejected. Database reads bind request values as SQLite or PostgreSQL parameters; any SQL identifiers or sort directions are selected from internal constants or explicit allowlists.
+
+## Service health
+
+Use `GET /api/v1/health/live` to check whether the public HTTP process can
+respond. It returns 200 with `{"status":"live"}` without accessing storage.
+Use `GET /api/v1/health/ready` to check the mandatory source catalog. It
+uses the same bounded read-only inventory query as public readers, with a
+one-record page; it returns 200 with `{"status":"ready"}` only when that
+query succeeds. Missing, unreadable, or uninitialized catalogs return 503
+with the standard generic catalog-unavailable error. Neither probe creates
+a database, returns record data, or discloses internal configuration.
+
+These probes describe the versioned catalog API, not the optional
+PostgreSQL routes, external publication origins, archive completeness, or
+verification freshness. Monitor those dependencies separately. Both routes
+support HEAD, reject query parameters, are uncached, and share the public
+rate limit and CORS policy. Use the liveness route for process restarts and
+readiness for traffic admission; avoid restarting on a catalog outage.
 
 ## Rate limiting
 

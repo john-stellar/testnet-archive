@@ -60,7 +60,8 @@ class OpenAPIContractTest(unittest.TestCase):
         self.assertEqual(SPEC["openapi"], "3.0.3")
         paths = SPEC["paths"]
         self.assertEqual(set(paths), {
-            inventory.api.ROUTE, coverage.coverage.RESETS_ROUTE,
+            inventory.api.ROUTE, inventory.api.LIVENESS_ROUTE, inventory.api.READINESS_ROUTE,
+            coverage.coverage.RESETS_ROUTE,
             coverage.coverage.RESETS_ROUTE + "/{reset}", coverage.coverage.COVERAGE_ROUTE,
             coverage.coverage.COVERAGE_ROUTE + "/{reset}",
         })
@@ -74,12 +75,26 @@ class OpenAPIContractTest(unittest.TestCase):
                 if path == inventory.api.ROUTE:
                     self.assertEqual({p["name"] for p in params},
                                      {"reset", "status", "limit", "cursor", "offset", "scan_id", "sort"})
+                elif path in (inventory.api.LIVENESS_ROUTE, inventory.api.READINESS_ROUTE):
+                    self.assertEqual(params, [])
                 elif "{reset}" in path:
                     self.assertEqual([(p["name"], p["in"], p["required"]) for p in params],
                                      [("reset", "path", True)])
                 else:
                     self.assertEqual({(p["name"], p["in"]) for p in params},
                                      {(name, "query") for name in ("reset", "limit", "sort", "cursor")})
+
+    def test_health_responses(self):
+        fixture = inventory.InventoryAPITest()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        for path in (inventory.api.LIVENESS_ROUTE, inventory.api.READINESS_ROUTE):
+            self.check_response(path, lambda method: fixture.request(method=method, route=path))
+            self.check_response(path, lambda method: fixture.request("?unexpected=1", method=method, route=path))
+        fixture.scan(inventory.listing(resets=[inventory.RESET]),
+                     inventory.listing(objects=[(inventory.RESET, inventory.batch(2, 3), 10)]))
+        path = inventory.api.READINESS_ROUTE
+        self.check_response(path, lambda method: fixture.request(method=method, route=path))
 
     def test_inventory_responses(self):
         fixture = inventory.InventoryAPITest()
