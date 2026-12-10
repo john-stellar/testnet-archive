@@ -252,6 +252,26 @@ class InventoryAPITest(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
+    def test_encoded_response_limit_and_head(self):
+        self.scan(listing(resets=[RESET]),
+                  listing(objects=[(RESET, batch(2, 3), 20), (RESET, batch(4, 5), 30)]))
+        for query in ("", "?format=json", "?format=csv"):
+            with self.subTest(query=query):
+                status, raw, _ = self.request(query, raw=True)
+                self.assertEqual(status, 200)
+                with patch.object(api, "MAX_RESPONSE_BYTES", len(raw)):
+                    self.assertEqual(self.request(query, raw=True)[:2], (200, raw))
+                with patch.object(api, "MAX_RESPONSE_BYTES", len(raw) - 1):
+                    status, payload, headers = self.request(query)
+                    self.assertEqual(status, 422)
+                    self.assertEqual(payload["error"]["detail_code"], "response_too_large")
+                    self.assertNotIn("Content-Disposition", headers)
+                    self.assertNotIn("X-Archive-Next-Cursor", headers)
+                    self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
+                    head_status, body, head = self.request(query, method="HEAD")
+                    self.assertEqual((head_status, body), (422, None))
+                    self.assertEqual(head["Content-Length"], headers["Content-Length"])
+
     def test_standard_error_responses(self):
         self.assert_error(self.request(), 503, "catalog_unavailable",
                           "Public catalog unavailable")

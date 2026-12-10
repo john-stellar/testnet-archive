@@ -1,6 +1,8 @@
 """HTTP regressions for the read-only, reset-qualified public coverage API."""
 
 from contextlib import closing
+from datetime import date, timedelta
+from urllib.parse import urlencode
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import csv
@@ -238,6 +240,29 @@ class ResetCoverageAPITest(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertNotIn("Content-Disposition", headers)
         self.assertEqual((self.source_db.read_bytes(), self.resets_db.read_bytes()), before)
+
+    def test_default_collection_ceiling_and_continuation(self):
+        with closing(sqlite3.connect(self.resets_db)) as connection, connection:
+            connection.executemany(
+                "INSERT INTO discovered_resets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(coverage.SOURCE, (date(2030, 1, 1) + timedelta(days=i)).isoformat(),
+                  STAMP, STAMP, STAMP, 1, 0, 0, None, None)
+                 for i in range(1000)]
+            )
+        for route in (coverage.RESETS_ROUTE, coverage.COVERAGE_ROUTE):
+            with self.subTest(route=route):
+                status, page, _ = self.request(route)
+                self.assertEqual(status, 200)
+                self.assertEqual(len(page["resets"]), 1000)
+                self.assertIsNotNone(page["next_cursor"])
+                status, tail, _ = self.request(route + "?" + urlencode(
+                    {"cursor": page["next_cursor"]}))
+                self.assertEqual(status, 200)
+                self.assertEqual(len(tail["resets"]), 3)
+                self.assertIsNone(tail["next_cursor"])
+                dates = [row["reset_date"] for row in page["resets"] + tail["resets"]]
+                self.assertEqual(dates, sorted(set(dates)))
+                self.assertEqual(self.request(route + "?limit=1001")[0], 400)
 
     def test_validation_and_read_only_http_contract(self):
         for route in (

@@ -5,7 +5,7 @@ from http import HTTPStatus
 # numeric HTTP status are additive fields.
 CATEGORY_CODES = {
     400: "invalid_request", 404: "not_found", 405: "method_not_allowed",
-    409: "conflict", 500: "internal_error", 503: "unavailable",
+    409: "conflict", 422: "response_too_large", 500: "internal_error", 503: "unavailable",
 }
 ERRORS = {
     "invalid_query": (400, "Invalid public API query"),
@@ -17,6 +17,7 @@ ERRORS = {
     "method_not_allowed": (405, "Read-only endpoint"),
     "inventory_changed": (409, "Inventory changed; restart pagination"),
     "collection_changed": (409, "Archive collection changed; restart pagination"),
+    "response_too_large": (422, "Response exceeds the size limit; request a smaller page"),
     "internal_error": (500, "Internal server error"),
     "catalog_unavailable": (503, "Public catalog unavailable"),
     "no_completed_inventory": (503, "No completed source inventory"),
@@ -43,7 +44,8 @@ ERRORS = {
 }
 DEFAULT_DETAILS = {
     400: "invalid_query", 404: "not_found", 405: "method_not_allowed",
-    409: "inventory_changed", 500: "internal_error", 503: "catalog_unavailable",
+    409: "inventory_changed", 422: "response_too_large",
+    500: "internal_error", 503: "catalog_unavailable",
 }
 MESSAGE_CODES = {value: code for code, value in ERRORS.items()}
 

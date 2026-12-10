@@ -5,7 +5,7 @@ Use a canonical ISO reset date in the `reset` filter where supported; keep
 resource-specific filters unchanged between pages. Unknown or repeated query
 parameters, malformed cursors, and unsupported sort orders are HTTP 400.
 
-- `limit`: integer 1–1000 (default 100 for paginated requests); may change between cursor requests. Existing reset and coverage requests without pagination or sorting controls retain their complete list.
+- `limit`: integer 1–1000 (default 100 for paginated requests); may change between cursor requests. Reset and coverage requests without pagination or sorting controls return up to 1000 results; follow any continuation cursor. Other routes may enforce smaller resource-specific limits.
 - `sort`: `asc` or `desc` over the complete resource key. Source inventory,
   reset, and coverage lists default to ascending for compatibility. The
   PostgreSQL archive readers retain their newest-first default.
