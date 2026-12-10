@@ -21,7 +21,7 @@ INDEX_END = b'</sitemapindex>\n'
 
 def validate_url(url, origin):
     if (not url or len(url) > MAX_URL or not re.fullmatch(r"[!-~]+", url)
-            or any(c in url for '#\\<>"{}|^`')
+            or any(c in url for c in '#\\<>"{}|^`')
             or re.search(r"%(?![0-9a-fA-F]{2})", url)):
         raise ValueError("Invalid canonical sitemap URL")
     parsed = urlsplit(url)
