@@ -15,6 +15,9 @@ import unittest
 from unittest.mock import patch
 
 from test_inventory import RESET, OLDER, batch, listing
+from archive_pagination import _statement
+from datetime import date
+from public_query import MAX_QUERY_LENGTH, parameters
 from test_source_objects import catalog
 
 spec = importlib.util.spec_from_file_location(
@@ -282,6 +285,31 @@ class InventoryAPITest(unittest.TestCase):
         status, payload, headers = self.request("?limit=0", method="HEAD")
         self.assertEqual((status, payload), (400, None))
         self.assertEqual(headers["Content-Length"], get[2]["Content-Length"])
+
+    def test_public_query_encoding_and_bounds(self):
+        self.scan(listing())
+        self.assertEqual(parameters("limit=%31", {"limit"}), {"limit": "1"})
+        for query in ("limit=%", "limit=%XZ", "limit=%FF", "limit=%00",
+                      "limit=%0A", "limit=%7F", "limit=" + "1" * MAX_QUERY_LENGTH):
+            with self.subTest(query=query[:30]):
+                with self.assertRaises(ValueError):
+                    parameters(query, {"limit"})
+                self.assertEqual(self.request("?" + query)[0], 400)
+        self.assertEqual(self.request("?limit=%31")[0], 200)
+        self.assertEqual(self.request("?format=csv&limit=%FF")[0], 400)
+
+    def test_query_values_remain_bound(self):
+        sql, args = api.page_statement(RESET, "listed", 17, 0, None)
+        self.assertNotIn(RESET, sql)
+        self.assertEqual(args, [api.SOURCE, RESET, 1, 18])
+        self.assertEqual(sql.count("?"), len(args))
+        reset = date.fromisoformat(RESET)
+        columns = ("reset_date", "ledger_sequence")
+        sql, args = _statement("archive_ledger_headers", columns, columns,
+                               reset, None, None, (reset, 17), 23)
+        self.assertEqual(args, (reset, 17, 24))
+        self.assertNotIn(RESET, sql)
+        self.assertEqual(sql.count("%s"), len(args))
 
     def test_reject_invalid_queries_and_writes(self):
         self.scan(listing())

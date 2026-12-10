@@ -13,7 +13,7 @@ from urllib.parse import urlencode, urlsplit
 
 import testnet_archive as archive
 from public_query import (decode_token, encode_token, number, page_limit,
-                          parameters as query_parameters, sort_order)
+                          parameters as query_parameters, sort_order, validate_query_encoding)
 from public_query_exports import export_response, split_export_query
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
@@ -239,6 +239,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             try:
                 url = self.public_url()
                 path = url.path if url is not None else None
+                if url is not None:
+                    validate_query_encoding(url.query)
                 if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
                 elif url.path in (API_ROOT, API_ROOT + "/"):

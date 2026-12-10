@@ -9,7 +9,7 @@ import binascii
 from datetime import date
 import json
 import re
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 SEARCH_ROUTE = "/api/v1/search"
 KINDS = {"ledgers": "ledger", "transactions": "transaction",
@@ -110,7 +110,7 @@ def _parameters(path, query):
         route_kind = KINDS[suffix]
     else:
         return None
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=4, errors="strict") if query else {}
     if (any(key not in {"q", "reset", "limit", "cursor"} or len(entries) != 1
             for key, entries in values.items()) or "q" not in values):

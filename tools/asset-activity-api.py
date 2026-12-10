@@ -7,7 +7,9 @@ import binascii
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
+
+from public_query import parse_query
 
 from database_pool import connect_utc
 import testnet_backref as backref
@@ -67,7 +69,7 @@ def parse_request(path, query):
     if resource not in ("ledgers", "transactions"):
         raise ValueError("Invalid resource")
     key = asset_key(parts[1], parts[2:-1])
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=2) if query else {}
     if any(k not in ("limit", "cursor") or len(v) != 1 for k, v in values.items()):
         raise ValueError("Invalid parameters")
