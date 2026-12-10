@@ -90,6 +90,11 @@ Choose one disposition:
   verified publication (or withhold affected data if its integrity is in
   doubt), and seek independent evidence. Do not choose based on recency.
 
+For incorrect derived ingestion fields or aggregate statistics with intact
+original evidence, use the [derived database rebuild](../transactional-ingestion.md#correct-derived-database-records)
+after preserving the verified originals and pre-correction backup. Do not
+use it to resolve disagreement in original XDR or artifact identities.
+
 ## 4. Validate and close
 
 Before resuming writers or changing publication, require successful applicable

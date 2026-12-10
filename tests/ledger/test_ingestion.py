@@ -296,6 +296,62 @@ class TransactionTest(unittest.TestCase):
         ingestion.ingest(self.db, *first)
         self.assertEqual(self.statistics(), expected)
 
+    def test_rebuild_derived_preserves_evidence_and_reset_identity(self):
+        from tests.ledger.test_order import ordered_fixture
+
+        raw = hashed_metadata(ordered_fixture(sequence=2)[0])
+        pairs = (self.batch(2, 3, [raw, record(3)]),
+                 self.batch(3, 4, [record(3), record(4)]),
+                 self.batch(2, 2, [record(2)], "2025-08-14"))
+        for pair in pairs:
+            ingestion.ingest(self.db, *pair)
+        original_files = [path.read_bytes() for pair in pairs for path in pair]
+
+        def snapshot():
+            with self.db.transaction():
+                return (self.db.execute("SELECT * FROM ingested_batches "
+                                        "ORDER BY reset_date, source_key").fetchall(),
+                        self.db.execute("SELECT * FROM ingested_ledgers "
+                                        "ORDER BY reset_date, sequence").fetchall())
+
+        original = snapshot()
+        totals = self.statistics()
+        with self.db.transaction():
+            self.db.execute("UPDATE ingested_ledgers SET protocol_version = 0, "
+                            "transaction_count = 99, operation_count = 98, contract_event_count = 97 "
+                            "WHERE reset_date = DATE '2025-06-18' AND sequence = 2")
+            self.db.execute("UPDATE ingested_archive_statistics SET transaction_count = 123")
+        self.assertEqual(ingestion.rebuild_derived(self.db),
+                         {"ledgers_checked": 4, "ledgers_corrected": 1})
+        self.assertEqual(snapshot(), original)
+        self.assertEqual(self.statistics(), totals)
+        self.assertEqual([path.read_bytes() for pair in pairs for path in pair], original_files)
+        self.assertEqual(ingestion.rebuild_derived(self.db),
+                         {"ledgers_checked": 4, "ledgers_corrected": 0})
+        for pair in pairs:
+            ingestion.ingest(self.db, *pair)
+        self.assertEqual(snapshot(), original)
+        self.assertEqual(self.statistics(), totals)
+
+    def test_rebuild_derived_rolls_back_on_late_invalid_evidence(self):
+        pair = self.batch(2, 3, [record(2), record(3)])
+        ingestion.ingest(self.db, *pair)
+        with self.db.transaction():
+            self.db.execute("UPDATE ingested_ledgers SET transaction_count = 99 "
+                            "WHERE sequence = 2")
+            # Valid XDR, but not the identity recorded in this row.
+            self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "
+                            "WHERE sequence = 3", (record(4),))
+            before = self.db.execute("SELECT * FROM ingested_ledgers ORDER BY sequence").fetchall()
+        totals = self.statistics()
+        with self.assertRaisesRegex(ValueError, "Invalid stored ledger"):
+            ingestion.rebuild_derived(self.db)
+        with self.db.transaction():
+            self.assertEqual(self.db.execute("SELECT * FROM ingested_ledgers "
+                                             "ORDER BY sequence").fetchall(), before)
+        self.assertEqual(self.statistics(), totals)
+        self.assertEqual(self.counts(), (1, 2))
+
     def test_incremental_statistics_rollback_and_concurrent_overlap(self):
         import psycopg
         from concurrent.futures import ThreadPoolExecutor
