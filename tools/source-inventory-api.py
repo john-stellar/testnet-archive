@@ -5,6 +5,7 @@ import argparse
 from collections import OrderedDict
 from contextlib import closing, ExitStack
 from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_security_headers import PublicSecurityHeaders
 import json
 import logging
 import math
@@ -228,7 +229,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
     if rate_limiter is None:
         rate_limiter = PublicRateLimiter()
 
-    class InventoryHandler(PublicHTTPHandler):
+    class InventoryHandler(PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
