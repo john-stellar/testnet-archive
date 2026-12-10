@@ -10,6 +10,7 @@ import argparse
 from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors, public_route
+from public_record_cache import record_cache_control
 import json
 from urllib.parse import urlsplit
 
@@ -22,12 +23,13 @@ def handler(dsn):
             super().setup()
             self.connection.settimeout(10)
 
-        def respond(self, status, payload):
+        def respond(self, status, payload, *, immutable_record=False):
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control",
+                             record_cache_control(status, self.command, immutable_record))
             self.send_header("X-Content-Type-Options", "nosniff")
             if status == 405:
                 self.send_header("Allow", "GET, HEAD")
@@ -39,12 +41,16 @@ def handler(dsn):
             return public_route(self.path, exact=(ROUTE,), prefixes=(ROUTE + "/",))
 
         def do_GET(self):
+            immutable_record = False
             try:
                 url = urlsplit(self.path)
                 if url.scheme or url.netloc:
                     status, payload = 404, {"error": "Unknown endpoint"}
                 else:
                     status, payload = read_endpoint(dsn, url.path, url.query)
+                    immutable_record = (url.path.startswith(ROUTE + "/")
+                                        and not url.query and not url.fragment
+                                        and isinstance(payload.get("ledger"), dict))
             except (ValueError, UnicodeError):
                 status, payload = 400, {"error": "Invalid ledger API query"}
             except OSError:
@@ -55,7 +61,7 @@ def handler(dsn):
                 if not isinstance(exc, psycopg.Error):
                     raise
                 status, payload = 503, {"error": "Ledger database unavailable"}
-            self.respond(status, payload)
+            self.respond(status, payload, immutable_record=immutable_record)
 
         do_HEAD = do_GET
 
