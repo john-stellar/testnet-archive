@@ -5,6 +5,8 @@ import io
 import json
 from urllib.parse import parse_qsl, urlencode
 
+from public_query import validate_query_encoding
+
 OBJECT_FIELDS = (
     "reset_date", "object_key", "relative_key", "first_ledger", "last_ledger",
     "size_bytes", "compression", "first_seen_at", "last_seen_at",
@@ -29,6 +31,7 @@ RESET_METADATA = (
 
 def split_export_query(query):
     """Remove only the representation selector; leave query validation intact."""
+    validate_query_encoding(query)
     # Python 3.10 rejects an empty query with strict parsing enabled.
     if not query:
         return query, None

@@ -9,7 +9,9 @@ import base64
 import binascii
 import json
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
+
+from public_query import parse_query
 
 from testnet_backref import validate_reset_date
 
@@ -26,7 +28,7 @@ KINDS = {"byte_integrity", "ledger_sequences", "ledger_header_hashes"}
 
 
 def parameters(query):
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=6, errors="strict") if query else {}
     if any(key not in {"reset", "artifact_sha256", "check_kind", "outcome", "limit", "cursor"}
            or len(value) != 1 for key, value in values.items()):

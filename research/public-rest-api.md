@@ -38,6 +38,8 @@ Unexpected server errors use `internal_error` (500); other HTTP errors use
 for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 
+Public query strings are limited to 8,192 characters and must use well-formed percent encoding and UTF-8. Control characters, unknown or repeated parameters, invalid identifiers, and out-of-range page sizes are rejected. Database reads bind request values as SQLite or PostgreSQL parameters; any SQL identifiers or sort directions are selected from internal constants or explicit allowlists.
+
 ## Rate limiting
 
 The public service admits up to 120 requests per direct peer address in a

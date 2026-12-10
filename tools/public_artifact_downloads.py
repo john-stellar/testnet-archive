@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 import tempfile
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 from datalake_discovery import object_key
 from download_budget import DownloadBudget, WINDOW_SECONDS
@@ -65,7 +65,7 @@ def publication(path, reset, key):
 
 
 def parameters(query):
-    params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    params = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=2, errors="strict") if query else {}
     if set(params) != {"reset", "key"} or any(len(v) != 1 for v in params.values()):
         raise ValueError("Expected reset and key exactly once")

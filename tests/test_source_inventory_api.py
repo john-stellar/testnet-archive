@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 import json
 import sqlite3
 from contextlib import closing
+from datetime import date
 from urllib.parse import urlencode
 from pathlib import Path
 import tempfile
@@ -15,6 +16,8 @@ import unittest
 from unittest.mock import patch
 
 from test_inventory import RESET, OLDER, batch, listing
+from archive_pagination import _statement
+from public_query import MAX_QUERY_LENGTH, parameters
 from test_source_objects import catalog
 
 spec = importlib.util.spec_from_file_location(
@@ -283,6 +286,31 @@ class InventoryAPITest(unittest.TestCase):
         self.assertEqual((status, payload), (400, None))
         self.assertEqual(headers["Content-Length"], get[2]["Content-Length"])
 
+    def test_public_query_encoding_and_bounds(self):
+        self.scan(listing())
+        self.assertEqual(parameters("limit=%31", {"limit"}), {"limit": "1"})
+        for query in ("limit=%", "limit=%XZ", "limit=%FF", "limit=%00",
+                      "limit=%0A", "limit=%7F", "limit=" + "1" * MAX_QUERY_LENGTH):
+            with self.subTest(query=query[:30]):
+                with self.assertRaises(ValueError):
+                    parameters(query, {"limit"})
+                self.assertEqual(self.request("?" + query)[0], 400)
+        self.assertEqual(self.request("?limit=%31")[0], 200)
+        self.assertEqual(self.request("?format=csv&limit=%FF")[0], 400)
+
+    def test_query_values_remain_bound(self):
+        sql, args = api.page_statement(RESET, "listed", 17, 0, None)
+        self.assertNotIn(RESET, sql)
+        self.assertEqual(args, [api.SOURCE, RESET, 1, 18])
+        self.assertEqual(sql.count("?"), len(args))
+        reset = date.fromisoformat(RESET)
+        columns = ("reset_date", "ledger_sequence")
+        sql, args = _statement("archive_ledger_headers", columns, columns,
+                               reset, None, None, (reset, 17), 23)
+        self.assertEqual(args, (reset, 17, 24))
+        self.assertNotIn(RESET, sql)
+        self.assertEqual(sql.count("%s"), len(args))
+
     def test_reject_invalid_queries_and_writes(self):
         self.scan(listing())
         before = self.database.read_bytes()
@@ -325,6 +353,14 @@ class PublicRateLimitTest(unittest.TestCase):
         self.assertEqual(fixture.request(route="/api/v1")[2]["Retry-After"], "1")
         now[0] = 60
         self.assertEqual(fixture.request(route="/api/v1")[0], 200)
+
+    def test_invalid_queries_consume_rate_limit(self):
+        limiter = api.PublicRateLimiter(limit=1, window=60, clock=lambda: 0)
+        fixture = InventoryAPITest()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp(rate_limiter=limiter)
+        self.assertEqual(fixture.request("?limit=%FF")[0], 400)
+        self.assertEqual(fixture.request("?limit=1")[0], 429)
 
     def test_bounded_independent_windows(self):
         now = [0]

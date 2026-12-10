@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from datalake_discovery import object_key
+from public_query import parse_query
 from download_budget import DownloadBudget, WINDOW_SECONDS
 
 SCHEMA = "stellar-testnet-public-downloads-v1"
@@ -44,7 +45,7 @@ def _catalog(path):
 
 def resolve_download(query, entries, origin):
     """Resolve only uniquely published, digest-verified retained Testnet exports."""
-    params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+    params = parse_query(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
     if set(params) != {"reset", "key"} or any(len(v) != 1 for v in params.values()):
         raise ValueError("Expected exactly one reset and key")
     reset, key = params["reset"][0], params["key"][0]
@@ -81,7 +82,7 @@ def handle_download(query, *, path=CATALOG, origin=None):
         return 429, {"Cache-Control": "no-store",
                      "Retry-After": str(WINDOW_SECONDS)}, b"Download temporarily limited\n"
     try:
-        params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        params = parse_query(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
         if set(params) != {"reset", "key"} or any(len(v) != 1 for v in params.values()):
             raise ValueError("Invalid parameters")
         object_key(params["reset"][0], params["key"][0])

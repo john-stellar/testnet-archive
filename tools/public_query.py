@@ -4,14 +4,34 @@ import base64
 import binascii
 import json
 import re
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote_plus
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 1000
+MAX_QUERY_LENGTH = 8192
+
+
+def validate_query_encoding(query):
+    """Require bounded, well-formed URL encoding before parsing public input."""
+    if not isinstance(query, str) or len(query) > MAX_QUERY_LENGTH:
+        raise ValueError("invalid query length")
+    if re.search(r"%(?![0-9A-Fa-f]{2})", query):
+        raise ValueError("invalid percent encoding")
+    decoded = unquote_plus(query, encoding="utf-8", errors="strict")
+    if any(ord(character) < 32 or ord(character) == 127 for character in decoded):
+        raise ValueError("invalid query character")
+
+
+def parse_query(query, *, keep_blank_values=True, strict_parsing=True,
+                max_num_fields, errors="strict"):
+    validate_query_encoding(query)
+    return parse_qs(query, keep_blank_values=keep_blank_values,
+                    strict_parsing=strict_parsing, max_num_fields=max_num_fields,
+                    errors=errors) if query else {}
 
 
 def parameters(query, allowed):
-    parsed = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    parsed = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=len(allowed), errors="strict") if query else {}
     if any(key not in allowed or len(value) != 1 for key, value in parsed.items()):
         raise ValueError("unknown or repeated parameter")
