@@ -36,3 +36,22 @@ The endpoint is distinct from the permanent reference route
 Do not embed ephemeral storage URLs in permanent references. Tests run in
 the existing Python unittest CI suite and exercise whole responses, HEAD,
 ranges, reset isolation, publication conflicts, and changed bytes.
+
+## Download abuse prevention
+
+The direct download handler applies process-local request and verification-byte
+budgets and a nonblocking concurrent-download limit. Both GET and HEAD consume
+admission capacity; range requests are charged for the entire object that must
+be verified, not merely the selected bytes. Rejections return 429 with
+Retry-After and no-store, without staging or sending unverified content.
+Budgets use monotonic time and bounded state; slots are released on errors.
+
+The defaults allow a burst of 120 requests and 2 GiB of verification work,
+refilled over 60 seconds, with at most two simultaneous direct downloads.
+These are conservative initial service limits, not user-specific quotas.
+Deploy behind a trusted ingress with per-client request and byte limits,
+connection and transfer timeouts, and aggregate egress limits across replicas.
+Do not trust client-supplied forwarding headers for client identity. Monitor
+429s, resource utilization, and egress, and adjust limits to available capacity.
+See also [permanent download redirects](permanent-download-redirects.md) for
+the separate public publication origin.
