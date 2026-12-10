@@ -7,6 +7,12 @@ on:
       - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
       - 'tools/public/cors.py'
+      - 'tools/public/record_pages.py'
+      - 'tools/public/ledgers.py'
+      - 'tools/public/transactions.py'
+      - 'tools/public/operations.py'
+      - 'tests/public/test_record_pages.py'
+      - 'research/public/record-pages.md'
       - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
       - 'tools/public/ledger-api.py'
@@ -20,6 +26,12 @@ on:
       - '.github/actions/setup-python/**'
       - 'tools/source-inventory-api.py'
       - 'tools/public/cors.py'
+      - 'tools/public/record_pages.py'
+      - 'tools/public/ledgers.py'
+      - 'tools/public/transactions.py'
+      - 'tools/public/operations.py'
+      - 'tests/public/test_record_pages.py'
+      - 'research/public/record-pages.md'
       - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
       - 'tools/public/ledger-api.py'
@@ -47,3 +59,4 @@ jobs:
           dependencies: base
       - run: python -m unittest discover -s tests/source -t . -p 'test_inventory_api.py' -v
       - run: python -m unittest discover -s tests/public -t . -p 'test_cors.py' -v
+      - run: python -m unittest tests.public.test_record_pages -v

@@ -30,6 +30,8 @@ from public_query_exports import (MAX_RESPONSE_BYTES, ResponseTooLarge, encode_j
 from public_archive_manifests import ROUTE as MANIFEST_ROUTE, serve_manifest
 from public_api_errors import api_error, error_payload, error_response
 import public_search as search
+import public_record_pages as record_pages
+from public_ledgers import read_endpoint as read_ledgers
 from database_pool import connect_public, connect_public_sqlite, open_database_pool
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
@@ -265,12 +267,24 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             for name, value in headers.items():
                 self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
+            if status == 200 and path in (API_ROOT, API_ROOT + "/"):
+                self.send_header("Link", '</records>; rel="alternate"; type="text/html"')
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             if retry_after is not None:
                 self.send_header("Retry-After", str(retry_after))
             if status == 405:
                 self.send_header("Allow", "GET, HEAD")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def respond_html(self, status, body):
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
@@ -287,7 +301,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                      OPERATIONS_ROUTE, ARTIFACT_ROUTE, MANIFEST_ROUTE)
             prefixes = (RESETS_ROUTE, COVERAGE_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
                         OPERATIONS_ROUTE, CONTRACT_ROUTE, ACCOUNT_ROUTE)
-            if (url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
+            if (record_pages.is_route(url.path) or url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
                     or url.path == search.SEARCH_ROUTE
                     or url.path in {search.SEARCH_ROUTE + "/" + name for name in search.KINDS}):
                 return url
@@ -322,6 +336,17 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     validate_query_encoding(url.query)
                 if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
+                elif record_pages.is_route(url.path):
+                    readers = {
+                        "ledgers": lambda path, query: read_ledgers(archive_dsn, path, query),
+                        "transactions": lambda path, query: transaction_response(archive_dsn, path, query),
+                        "operations": lambda path, query: (
+                            read_operation_endpoint(path, query) if operations_enabled
+                            else (503, {"error": "Public operation database is not configured"})
+                        ),
+                    }
+                    self.respond_html(*record_pages.render(url.path, url.query, readers))
+                    return
                 elif url.path in (API_ROOT, API_ROOT + "/"):
                     status, result = (400, {"error": "Unexpected query"}) if url.query else (200, discovery())
                 elif url.path == EVENTS_ROUTE or url.path.startswith(EVENTS_ROUTE + "/"):
