@@ -162,7 +162,7 @@ test("primary navigation reaches real documents with accessible landmarks and cu
       const routes = await nav.getByRole("link").evaluateAll(links => links.map(link => ({
         href:link.href, name:link.textContent.trim()
       })));
-      for (const required of ["index.html", "search.html", "downloads.html", "local.html"]) {
+      for (const required of ["index.html", "search.html", "downloads.html", "local.html", "status.html"]) {
         assert.ok(routes.some(route => new URL(route.href).pathname.endsWith("/" + required)), required);
       }
       for (const {href, name} of routes) {
@@ -1711,4 +1711,31 @@ test("independent artifact checks remain per observation and use actual local by
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     }
   }, {width:375,height:800});
+});
+
+test("service status shows dated observations and fails closed when stale or unavailable", async () => {
+  await withPage(async page => {
+    const snapshot = {schema:"stellar-testnet-service-status-v1",
+      observed_at_utc:new Date().toISOString(),
+      services:{explorer:"operational",catalog_api:"degraded",retained_downloads:"unknown"}};
+    await page.route("**/service-status.json", route => route.fulfill({json:snapshot}));
+    await open(page, "status.html");
+    await page.locator('[data-service="explorer"]').getByText("Operational", {exact:true}).waitFor();
+    assert.equal(await page.locator('[data-service="catalog_api"]').textContent(), "Degraded");
+    assert.equal(await page.locator('[data-service="retained_downloads"]').textContent(), "Unknown");
+    assert.match(await page.locator("#service-observation").textContent(), /Observed at/);
+    await page.unroute("**/service-status.json");
+    await page.route("**/service-status.json", route => route.fulfill({json:{
+      ...snapshot,observed_at_utc:"2025-01-01T00:00:00Z"}}));
+    await page.reload();
+    await page.getByText(/Stale observation from/).waitFor();
+    assert.deepEqual(await page.locator("[data-service]").allTextContents(), ["Unknown","Unknown","Unknown"]);
+    await page.unroute("**/service-status.json");
+    await page.route("**/service-status.json", route => route.fulfill({status:404}));
+    await page.reload();
+    await page.getByText("No current service observation is available.", {exact:true}).waitFor();
+    assert.deepEqual(await page.locator("[data-service]").allTextContents(), ["Unknown","Unknown","Unknown"]);
+    await page.getByRole("link", {name:"historical ledger coverage",exact:true}).click();
+    await page.getByRole("heading", {name:"Historical ledger coverage",exact:true}).waitFor();
+  });
 });
