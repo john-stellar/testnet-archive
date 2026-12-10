@@ -4,6 +4,7 @@
 import argparse
 from datetime import timezone
 from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors, public_route
 import json
 from urllib.parse import urlsplit
@@ -53,7 +54,7 @@ def statistics(connection, route):
 
 
 def handler(dsn):
-    class StatisticsHandler(PublicCors, PublicHTTPHandler):
+    class StatisticsHandler(PublicCors, PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)

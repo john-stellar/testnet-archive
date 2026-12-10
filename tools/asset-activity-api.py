@@ -5,6 +5,7 @@ import argparse
 import base64
 import binascii
 from public_http import PublicHTTPHandler, PublicHTTPServer
+from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors, public_route
 import json
 import re
@@ -124,7 +125,7 @@ def query_activity(connection, request):
 
 
 def handler(dsn=""):
-    class Handler(PublicCors, PublicHTTPHandler):
+    class Handler(PublicCors, PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)

@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from datalake_discovery import object_key
+from public_security_headers import PublicSecurityHeaders
 from public_query import parse_query
 from download_budget import DownloadBudget, WINDOW_SECONDS
 
@@ -98,7 +99,7 @@ def handle_download(query, *, path=CATALOG, origin=None):
                  "Referrer-Policy": "no-referrer"}, b""
 
 
-class handler(BaseHTTPRequestHandler):
+class handler(PublicSecurityHeaders, BaseHTTPRequestHandler):
     def do_GET(self):
         query = urlsplit(self.path).query
         status, headers, body = handle_download(
