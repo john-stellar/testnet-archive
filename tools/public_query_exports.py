@@ -1,11 +1,40 @@
 """Download representations for successful public API queries."""
 
 import csv
-import io
 import json
 from urllib.parse import parse_qsl, urlencode
 
 from public_query import validate_query_encoding
+
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+class ResponseTooLarge(ValueError):
+    """The complete encoded representation exceeds the public response ceiling."""
+
+
+class BoundedWriter:
+    def __init__(self, max_bytes):
+        self.max_bytes = max_bytes
+        self.buffer = bytearray()
+
+    def write(self, value):
+        chunk = value.encode("utf-8")
+        if len(chunk) > self.max_bytes - len(self.buffer):
+            raise ResponseTooLarge()
+        self.buffer.extend(chunk)
+        return len(value)
+
+    def getvalue(self):
+        return bytes(self.buffer)
+
+
+def encode_json(payload, max_bytes=MAX_RESPONSE_BYTES):
+    output = BoundedWriter(max_bytes)
+    for chunk in json.JSONEncoder(separators=(",", ":")).iterencode(payload):
+        output.write(chunk)
+    return output.getvalue()
+
 
 OBJECT_FIELDS = (
     "reset_date", "object_key", "relative_key", "first_ledger", "last_ledger",
@@ -58,13 +87,13 @@ def csv_cell(value):
     return value
 
 
-def export_response(path, payload, format_name):
+def export_response(path, payload, format_name, *, max_bytes=MAX_RESPONSE_BYTES):
     """Return bytes, content type, and download headers for one query result."""
     resource = path.split("/")[3]
     filename = "testnet-" + resource + "." + format_name
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
     if format_name == "json":
-        return (json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+        return (encode_json(payload, max_bytes),
                 "application/json; charset=utf-8", headers)
     if resource == "source-inventory":
         metadata_fields, fields = INVENTORY_METADATA, OBJECT_FIELDS
@@ -81,10 +110,10 @@ def export_response(path, payload, format_name):
             headers["X-Archive-Next-Cursor"] = str(payload["next_cursor"])
     scan = payload.get("scan_id", payload.get("source_scan_id"))
     headers["X-Archive-Scan-Id"] = str(scan)
-    output = io.StringIO(newline="")
+    output = BoundedWriter(max_bytes)
     writer = csv.writer(output, lineterminator="\r\n")
     writer.writerow(metadata_fields + fields)
     metadata = [csv_cell(payload.get(key)) for key in metadata_fields]
     for item in items:
         writer.writerow(metadata + [csv_cell(item.get(key)) for key in fields])
-    return output.getvalue().encode("utf-8"), "text/csv; charset=utf-8", headers
+    return output.getvalue(), "text/csv; charset=utf-8", headers

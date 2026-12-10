@@ -36,9 +36,10 @@ Responses have `Cache-Control: no-store`.
 | `GET /api/v1/coverage/YYYY-MM-DD` | One reset's range assessment |
 
 The collection routes accept an optional `?reset=YYYY-MM-DD` filter and
-optional `limit`, `sort`, and `cursor` controls. Existing requests without
-list controls return the complete ascending collection. Paginated requests
-default to 100 results (maximum 1000); follow `next_cursor` until null. Keep
+optional `limit`, `sort`, and `cursor` controls. Requests without list
+controls return at most 1000 ascending results, preserving the previous complete
+response for smaller collections. Requests with list controls default to 100
+results (maximum 1000); follow `next_cursor` until null. Keep
 the route, reset filter, and sort unchanged; changed collections return 409.
 See [public list query conventions](public-list-queries.md).
 Detail routes reject query parameters. Every response identifies its schema,
