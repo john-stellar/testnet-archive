@@ -37,7 +37,7 @@ outside the repository via the standard SDK credential chain. Generate
 separate policies for each environment's bucket and fixed namespace using
 [the least-privilege credential configuration](storage-credentials.md).
 Use HTTPS endpoints supporting atomic conditional writes, as described in
-[the S3 adapter notes](s3-object-storage.md).
+[the S3 adapter notes](../s3-object-storage.md).
 
 Name and prefix rules prevent accidental configuration overlap, not malicious
 access or incorrectly granted provider permissions. This configuration does not

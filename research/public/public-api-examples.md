@@ -79,7 +79,7 @@ printf '\n'
 ## Source inventory and pagination
 
 To inspect the observed source objects for the same reset, request a bounded
-page using the [source inventory API](source-inventory-api.md):
+page using the [source inventory API](../source/source-inventory-api.md):
 
 ```sh
 curl --silent --show-error --fail-with-body --max-time 10 --get \

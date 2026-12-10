@@ -56,7 +56,7 @@ test("verification links fail closed for duplicates, unknown methods, and invali
 });
 
 test("published contract documents the evidence routes and their limitations", () => {
-  const spec = readFileSync(new URL("../research/permanent-url-specification.md", import.meta.url), "utf8");
+  const spec = readFileSync(new URL("../research/permanent/permanent-url-specification.md", import.meta.url), "utf8");
   assert.ok(spec.includes("`" + provenanceDetailHref(reset, key, digest) + "`"));
   assert.ok(spec.includes("`" + verificationDetailHref(reset, 2, "checkpoint", digest) + "`"));
   for (const page of ["provenance", "verification"]) {

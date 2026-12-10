@@ -10,7 +10,7 @@ The monitor never controls jobs, modifies the queue, or reads object payloads
 or lease tokens. The first scan starts the progress observation window; it
 cannot reconstruct stalls that ended between scans.
 
-Install the units as described in [the systemd runbook](../deploy/systemd/README.md).
+Install the units as described in [the systemd runbook](../../deploy/systemd/README.md).
 After initializing the worker queue, enable the independent timer:
 
 ```sh

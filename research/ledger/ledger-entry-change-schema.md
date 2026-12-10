@@ -36,7 +36,7 @@ transaction. Stream ordinals are deterministic archive positions, not a
 claim about a global execution ordering across all metadata phases.
 
 Run the migration with the private archive schema as its trusted search path
-using the [migration runner](database-migrations.md). Grant only SELECT and
+using the [migration runner](../database/database-migrations.md). Grant only SELECT and
 INSERT on these two tables to the ingestion role when ready to populate them.
 Keep API access separate until a reviewed public projection exists. The
 existing local SQLite catalogs and raw ledger ingestion are unchanged. The

@@ -42,7 +42,7 @@ attachment or continuation headers. Original published manifest bytes and
 verified artifact downloads retain their separate 256 KiB and 1 GiB ceilings.
 
 Unexpected server errors use `internal_error` (500); other HTTP errors use
-`http_error`. See [standard error responses](source-inventory-api.md#standard-error-responses)
+`http_error`. See [standard error responses](../source/source-inventory-api.md#standard-error-responses)
 for specific reason codes. HEAD omits the body; write
 methods return 405. This service never exposes administrative actions.
 

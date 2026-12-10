@@ -13,7 +13,7 @@ a managed HTTP server or reverse proxy with TLS, request and concurrency limits,
 and an appropriately restricted read-only service account; the standard-library
 server is for local use and integration. No hosted service is provisioned here.
 For separate public and administrative deployment identities and routing, see
-[service isolation](public-service-isolation.md).
+[service isolation](../public/public-service-isolation.md).
 
 GET (and HEAD) on /api/v1/source-inventory exposes the public source-object
 catalog as JSON. Each response includes the source, latest successful scan ID

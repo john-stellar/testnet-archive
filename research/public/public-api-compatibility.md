@@ -2,11 +2,11 @@
 
 The versioned, read-only public HTTP interface uses major versions in its
 URL prefix (currently `/api/v1/`). This policy applies to published public
-HTTP contracts, including [source inventory](source-inventory-api.md) and
+HTTP contracts, including [source inventory](../source/source-inventory-api.md) and
 [reset and coverage endpoints](public-reset-coverage-api.md). It does not
 make the administrator API, database schema, internal Python functions, or
 unpublished experimental endpoints public contracts. Permanent browser
-references have their own [URL specification](permanent-url-specification.md).
+references have their own [URL specification](../permanent/permanent-url-specification.md).
 
 ## Compatibility within a major version
 

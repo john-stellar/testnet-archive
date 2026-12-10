@@ -31,4 +31,4 @@ This migration establishes the PostgreSQL schema only; it does not switch
 the existing SQLite audit writer, import historical SQLite records, or
 implement atomic operation-level auditing. Those are separate integration
 tasks. See [administrator audit logging](administrator-audit-log.md) and
-[database roles](postgres-roles.md).
+[database roles](../postgres/postgres-roles.md).

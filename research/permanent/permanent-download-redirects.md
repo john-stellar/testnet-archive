@@ -13,7 +13,7 @@ must provide anonymous read access to the exact `/{reset}/{key}` paths and
 must not be the upstream Galexie bucket, a private ingestion bucket, or a
 credential-bearing URL. The route never signs URLs, uses browser credentials,
 or contacts the original source. Keep private ingestion and publisher roles
-separate as described in [storage permissions](storage-permissions.md).
+separate as described in [storage permissions](../storage/storage-permissions.md).
 
 The deployment publisher maintains `web/public-downloads.json` with schema
 `stellar-testnet-public-downloads-v1` and an `objects` list. Each entry
@@ -68,4 +68,4 @@ and aggregate bandwidth, per-client download quotas, and connection and
 transfer timeouts on the publication origin itself. Monitor origin egress and
 rejections; configure budget alerts and an emergency suspension procedure.
 Direct artifact delivery has additional application-level verification and
-concurrency limits described in [public artifact downloads](public-artifact-downloads.md).
+concurrency limits described in [public artifact downloads](../public/public-artifact-downloads.md).

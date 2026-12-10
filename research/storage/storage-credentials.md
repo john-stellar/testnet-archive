@@ -52,7 +52,7 @@ Where prefix restrictions are unsupported, dedicate the entire bucket to
 one archive copy. Deny deletion, ACL/retention changes, and administration;
 if the provider cannot separate these permissions, do not use that credential
 for unattended archival writes. Require atomic conditional creation as in the
-[S3 adapter contract](s3-object-storage.md). A provider that cannot enforce
+[S3 adapter contract](../s3-object-storage.md). A provider that cannot enforce
 that requirement is unsuitable.
 
 ## Deployment and rotation

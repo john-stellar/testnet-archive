@@ -1,7 +1,7 @@
 # Public reset and coverage endpoints
 
 The read-only HTTP service exposes two additional versioned endpoints alongside
-[the source inventory API](source-inventory-api.md). These use existing durable
+[the source inventory API](../source/source-inventory-api.md). These use existing durable
 catalogs and never contact Galexie, download artifacts, or initiate imports.
 
 Prepare both discovery catalogs on the collection host using complete, successful
@@ -85,5 +85,5 @@ Collection downloads retain list ordering and page boundaries; CSV includes
 `X-Archive-Next-Cursor` when another page is available. Nested ledger ranges
 are compact JSON in CSV cells; null values are empty
 cells, distinct from the JSON array `[]`. See the
-[source inventory export contract](source-inventory-api.md#download-query-results)
+[source inventory export contract](../source/source-inventory-api.md#download-query-results)
 for shared attachment and error behavior.

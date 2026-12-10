@@ -59,7 +59,7 @@ submission still requires the administrator's existing authorization.
 
 Install the user unit on a persistent Linux host with the repository
 and virtual environment in the same locations as the existing systemd
-collection units (see [deployment instructions](../deploy/systemd/README.md)):
+collection units (see [deployment instructions](../../deploy/systemd/README.md)):
 
     install -m 0644 deploy/systemd/testnet-archive-worker.service ~/.config/systemd/user/
     systemctl --user daemon-reload

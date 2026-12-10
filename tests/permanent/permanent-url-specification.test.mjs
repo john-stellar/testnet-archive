@@ -10,7 +10,7 @@ import {shareDownload, readDownload, historicalDownload, originalSourceObject, r
 import {assetDetailHref, parseAssetDetail} from "../../web/asset/asset-reference.mjs";
 import {artifactDetailHref, parseArtifactDetail, artifactObservations} from "../../web/artifact/artifact-reference.mjs";
 
-const specification = readFileSync(new URL("../../research/permanent-url-specification.md", import.meta.url), "utf8");
+const specification = readFileSync(new URL("../../research/permanent/permanent-url-specification.md", import.meta.url), "utf8");
 const origin = "https://testnet-archive-web.vercel.app/";
 const reset = "2025-06-18", other = "2025-08-14";
 const hash = "ab".repeat(32);

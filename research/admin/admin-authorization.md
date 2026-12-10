@@ -38,7 +38,7 @@ layer may issue its own challenge before authorization. Never derive
 `REMOTE_USER` from an unverified client header, query parameter, cookie, or
 request body. Do not mount the unwrapped application on another route. Public
 archive routes remain outside this administrative boundary. The authorization component does
-not implement authentication itself; see [administrator authentication](administrator-authentication.md)
+not implement authentication itself; see [administrator authentication](../administrator/administrator-authentication.md)
 for the current bearer authentication contract. Browser sessions and associated
 CSRF protections are not implemented.
 

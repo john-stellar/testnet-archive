@@ -14,7 +14,7 @@ cap. Partial or malformed configuration fails application startup. No request
 parameter can override the configured limits. Restart the service after editing
 its configuration. Use operator-calibrated effective rates for the chosen storage
 and processing deployment: incorporate database expansion, copies, and compute
-throughput in the rates where relevant (see [database cost scenarios](database-cost-estimate.md)).
+throughput in the rates where relevant (see [database cost scenarios](../database/database-cost-estimate.md)).
 There is no default assumed provider or workload.
 
 The server sums gross compressed bytes of the deduplicated whole-batch plan,

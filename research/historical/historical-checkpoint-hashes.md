@@ -30,7 +30,7 @@ The [Horizon ledger endpoint](https://developers.stellar.org/docs/data/apis/hori
 
 ### Results by discovered prefix
 
-The dated [reset inventory](galexie-reset-inventory.md) identifies these four prefixes. Searches of the official documentation, Stellar ecosystem research, and public indexed checkpoint/ledger-hash references did not yield a qualifying published historical hash. Attempts to inspect the SDF archive's well-known history state and Horizon's ledger 63 through the research browser were inaccessible; this is a retrieval limitation, not evidence that those endpoints are down or that no operator retains old archives.
+The dated [reset inventory](../galexie-reset-inventory.md) identifies these four prefixes. Searches of the official documentation, Stellar ecosystem research, and public indexed checkpoint/ledger-hash references did not yield a qualifying published historical hash. Attempts to inspect the SDF archive's well-known history state and Horizon's ledger 63 through the research browser were inaccessible; this is a retrieval limitation, not evidence that those endpoints are down or that no operator retains old archives.
 
 | Reset prefix | Independently verified historical checkpoint hash |
 | --- | --- |
