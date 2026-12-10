@@ -34,7 +34,7 @@ def footprint_keys(envelope):
     return [*footprint.read_only, *footprint.read_write]
 
 
-def indexed_contract_lifecycle(record, arm):
+def indexedContractLifecycle(record, arm):
     streams = extract_ledger_changes(record)
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)

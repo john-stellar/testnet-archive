@@ -25,7 +25,7 @@ def transaction_conditions(envelope):
             "preconditions_xdr": conditions.hex()}
 
 
-def indexed_transaction_conditions(record, arm):
+def indexedTransactionConditions(record, arm):
     """Only attach details to an unambiguous processing hash in this ledger.
 
     Missing envelopes are not equivalent to a transaction with no conditions.

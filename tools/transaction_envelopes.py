@@ -25,11 +25,11 @@ def envelope_details(envelope):
         raise ValueError("Unsupported transaction envelope")
     bump = envelope.fee_bump.tx
     inner = bump.inner_tx.v1
-    inner_envelope = xdr.TransactionEnvelope(xdr.EnvelopeType.ENVELOPE_TYPE_TX, v1=inner)
+    innerEnvelope = xdr.TransactionEnvelope(xdr.EnvelopeType.ENVELOPE_TYPE_TX, v1=inner)
     return {
         "type": "fee-bump",
         "fee_source": muxed_address(bump.fee_source),
-        "inner_hash": envelope_hash(inner_envelope).hex(),
+        "inner_hash": envelope_hash(innerEnvelope).hex(),
         "inner_source": muxed_address(inner.tx.source_account),
         "inner_sequence": str(int.from_bytes(inner.tx.seq_num.to_xdr_bytes(), "big", signed=True)),
         "inner_fee_bid_stroops": str(inner.tx.fee.uint32),
@@ -37,7 +37,7 @@ def envelope_details(envelope):
     }
 
 
-def indexed_transaction_envelopes(record, arm):
+def indexedTransactionEnvelopes(record, arm):
     """Only project uniquely matched envelopes and processing results."""
     counts = Counter(tx.result.transaction_hash.hash for tx in arm.tx_processing)
     matches = {}

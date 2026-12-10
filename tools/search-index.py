@@ -14,27 +14,27 @@ from collections import Counter
 
 from ledger_order import transaction_fee_rows, ordered_transactions, _envelopes, envelope_hash
 from event_order import ordered_events
-from contract_activity import indexed_contract_activity
-from account_activity import indexed_account_activity
-from contract_events import (indexed_contract_diagnostics, indexed_contract_events,
-                             indexed_diagnostic_availability)
-from contract_deployments import indexed_contract_deployments
-from contract_storage import indexed_contract_storage
-from contract_lifecycle import indexed_contract_lifecycle
-from transaction_xdr import indexed_transaction_xdr
-from operation_offers import indexed_operation_offers
-from operation_results import indexed_operation_results
-from invocation_results import indexed_invocation_results
-from operation_trustlines import indexed_operation_trustlines
-from operation_claimable_balances import indexed_operation_claimable_balances
-from transaction_operations import indexed_transaction_operations
-from transaction_changes import indexed_transaction_changes
-from account_balance_changes import indexed_account_balance_changes
-from account_configuration_changes import indexed_account_configuration_changes
-from account_lifecycle import indexed_account_lifecycle
-from transaction_conditions import indexed_transaction_conditions
-from transaction_signatures import indexed_transaction_signatures
-from transaction_envelopes import indexed_transaction_envelopes
+from contract_activity import indexedContractActivity
+from account_activity import indexedAccountActivity
+from contract_events import (indexedContractDiagnostics, indexedContractEvents,
+                             indexedDiagnosticAvailability)
+from contract_deployments import indexedContractDeployments
+from contract_storage import indexedContractStorage
+from contract_lifecycle import indexedContractLifecycle
+from transaction_xdr import indexedTransactionXdr
+from operation_offers import indexedOperationOffers
+from operation_results import indexedOperationResults
+from invocation_results import indexedInvocationResults
+from operation_trustlines import indexedOperationTrustlines
+from operation_claimable_balances import indexedOperationClaimableBalances
+from transaction_operations import indexedTransactionOperations
+from transaction_changes import indexedTransactionChanges
+from account_balance_changes import indexedAccountBalanceChanges
+from account_configuration_changes import indexedAccountConfigurationChanges
+from account_lifecycle import indexedAccountLifecycle
+from transaction_conditions import indexedTransactionConditions
+from transaction_signatures import indexedTransactionSignatures
+from transaction_envelopes import indexedTransactionEnvelopes
 import testnet_backref as backref
 from testnet_archive import DEFAULT_DECODED_LIMIT, verify_sequences
 
@@ -174,7 +174,7 @@ def transaction_source(envelope):
             "sequence_number": str(int.from_bytes(tx.seq_num.to_xdr_bytes(), "big", signed=True))}
 
 
-def indexed_transaction_sources(record, arm):
+def indexedTransactionSources(record, arm):
     """Project only uniquely matched sequence-bearing transaction envelopes."""
     counts = Counter(tx.result.transaction_hash.hash for tx in arm.tx_processing)
     matches = {}
@@ -197,12 +197,12 @@ def ledger_entry(record):
     successful = sum(tx.result.result.result.code in success_codes
                      for tx in arm.tx_processing)
     results = transaction_results(arm)
-    contract_activity = indexed_contract_activity(record, arm)
-    events = indexed_contract_events(arm)
-    diagnostics = indexed_contract_diagnostics(arm)
-    diagnostic_availability = indexed_diagnostic_availability(arm)
+    contract_activity = indexedContractActivity(record, arm)
+    events = indexedContractEvents(arm)
+    diagnostics = indexedContractDiagnostics(arm)
+    diagnostic_availability = indexedDiagnosticAvailability(arm)
     addresses = ledger_addresses(record)
-    account_activity = indexed_account_activity(record, arm)
+    account_activity = indexedAccountActivity(record, arm)
     for field, rows in account_activity.items():
         ledger_field = field.removeprefix("transaction_")
         addresses[ledger_field] = sorted(set(addresses[ledger_field]).union(*rows.values()))
@@ -244,25 +244,25 @@ def ledger_entry(record):
         **({"transaction_contract_events": events} if events else {}),
         **({"transaction_contract_diagnostics": diagnostics} if diagnostics else {}),
         **({"transaction_diagnostic_availability": diagnostic_availability} if diagnostic_availability else {}),
-        **indexed_contract_deployments(record, arm),
-        **indexed_contract_storage(record, arm),
-        **indexed_contract_lifecycle(record, arm),
-        **indexed_transaction_changes(record, arm),
-        **indexed_account_balance_changes(record, arm),
-        **indexed_account_configuration_changes(record, arm),
-        **indexed_account_lifecycle(record, arm),
-        **indexed_transaction_conditions(record, arm),
-        **indexed_transaction_operations(record, arm),
-        **indexed_operation_offers(record, arm),
-        **indexed_operation_results(record, arm),
-        **indexed_invocation_results(record, arm),
-        **indexed_operation_trustlines(record, arm),
-        **indexed_operation_claimable_balances(record, arm),
-        **indexed_transaction_signatures(record, arm),
-        **indexed_transaction_envelopes(record, arm),
-        **indexed_transaction_sources(record, arm),
+        **indexedContractDeployments(record, arm),
+        **indexedContractStorage(record, arm),
+        **indexedContractLifecycle(record, arm),
+        **indexedTransactionChanges(record, arm),
+        **indexedAccountBalanceChanges(record, arm),
+        **indexedAccountConfigurationChanges(record, arm),
+        **indexedAccountLifecycle(record, arm),
+        **indexedTransactionConditions(record, arm),
+        **indexedTransactionOperations(record, arm),
+        **indexedOperationOffers(record, arm),
+        **indexedOperationResults(record, arm),
+        **indexedInvocationResults(record, arm),
+        **indexedOperationTrustlines(record, arm),
+        **indexedOperationClaimableBalances(record, arm),
+        **indexedTransactionSignatures(record, arm),
+        **indexedTransactionEnvelopes(record, arm),
+        **indexedTransactionSources(record, arm),
         **({"transaction_results": results} if results else {}),
-        **indexed_transaction_xdr(record, arm),
+        **indexedTransactionXdr(record, arm),
         "transaction_fees": transaction_fee_rows(record),
         "transaction_hashes": [
             tx.result.transaction_hash.hash.hex() for tx in arm.tx_processing

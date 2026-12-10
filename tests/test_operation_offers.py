@@ -7,7 +7,7 @@ from stellar_sdk import xdr
 
 from test_ledger_order import ordered_fixture, processing, envelope_hash
 from ledger_order import _envelopes, _operations
-from operation_offers import indexed_operation_offers
+from operation_offers import indexedOperationOffers
 
 NATIVE = bytes(4)
 USD = struct.pack(">i", 1) + b"USD\x00" + bytes(36)
@@ -62,7 +62,7 @@ class OperationOffersTest(unittest.TestCase):
                     success(3, 0, [claim(0), claim(1), claim(2)]), success(12, 1),
                     success(3, 2), success(4, 2)]))
                 meta = xdr.LedgerCloseMeta.from_xdr_bytes(meta.to_xdr_bytes())
-                details = indexed_operation_offers(meta, getattr(meta, f"v{version}"))["transaction_operation_offers"]
+                details = indexedOperationOffers(meta, getattr(meta, f"v{version}"))["transaction_operation_offers"]
                 rows = details[normal_hash.hex()]
                 self.assertEqual([row["result"]["effect"] for row in rows], [0, 1, 2, 2])
                 self.assertEqual(rows[0]["amount_units"], str(BIG))
@@ -88,7 +88,7 @@ class OperationOffersTest(unittest.TestCase):
         digest = envelope_hash(envelope)
         arm.tx_processing = [processing(digest)]
         def rows():
-            return indexed_operation_offers(meta, arm)["transaction_operation_offers"][digest.hex()]
+            return indexedOperationOffers(meta, arm)["transaction_operation_offers"][digest.hex()]
         self.assertIsNone(rows()[0]["result"])
         arm.tx_processing[0].result.result = xdr.TransactionResult.from_xdr_bytes(
             result_payload(-1, [success(3, 0, [claim(1)]), struct.pack(">iii", 0, 3, -1)]))
@@ -102,7 +102,7 @@ class OperationOffersTest(unittest.TestCase):
             result_payload(0, [success(12, 2), success(3, 2)]))
         self.assertTrue(all(row["result"] is None for row in rows()))
         arm.tx_processing.append(arm.tx_processing[0])
-        self.assertEqual(indexed_operation_offers(meta, arm), {})
+        self.assertEqual(indexedOperationOffers(meta, arm), {})
 
     def test_legacy_envelope_and_non_offer_positions(self):
         from test_ledger_order import transaction

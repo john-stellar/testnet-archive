@@ -60,7 +60,7 @@ def outcome(result, kind, committed):
             "balance_id": balance_id}
 
 
-def indexed_operation_claimable_balances(record, arm):
+def indexedOperationClaimableBalances(record, arm):
     counts = Counter(p.result.transaction_hash.hash for p in arm.tx_processing)
     results = {p.result.transaction_hash.hash: p.result.result for p in arm.tx_processing}
     matches = {}

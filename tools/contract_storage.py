@@ -7,7 +7,7 @@ from stellar_sdk import StrKey, xdr
 from ledger_changes import extract_ledger_changes
 
 
-def indexed_contract_storage(record, arm):
+def indexedContractStorage(record, arm):
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)
     rows = {digest.hex(): [] for digest in hashes if counts[digest] == 1}

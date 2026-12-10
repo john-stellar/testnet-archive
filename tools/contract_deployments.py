@@ -7,7 +7,7 @@ from stellar_sdk import StrKey, xdr
 from ledger_changes import extract_ledger_changes
 
 
-def indexed_contract_deployments(record, arm):
+def indexedContractDeployments(record, arm):
     """Use complete operation change vectors, not the bounded mutation preview."""
     hashes = [p.result.transaction_hash.hash for p in arm.tx_processing]
     counts = Counter(hashes)

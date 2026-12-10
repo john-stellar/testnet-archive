@@ -108,7 +108,7 @@ def offer_result(operation_result, result_field, successful):
     }
 
 
-def indexed_operation_offers(record, arm):
+def indexedOperationOffers(record, arm):
     """Join hash-qualified envelopes/results, keeping original operation positions."""
     counts = Counter(p.result.transaction_hash.hash for p in arm.tx_processing)
     results = {p.result.transaction_hash.hash: p.result.result for p in arm.tx_processing}

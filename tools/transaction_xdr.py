@@ -5,7 +5,7 @@ from collections import Counter
 from ledger_order import _envelopes, envelope_hash
 
 
-def indexed_transaction_xdr(record, arm):
+def indexedTransactionXdr(record, arm):
     """Match submitted envelopes by hash, never by transaction-set position."""
     counts = Counter(p.result.transaction_hash.hash for p in arm.tx_processing)
     envelopes = {}
