@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,18 @@ class PermanentDownloadTest(unittest.TestCase):
         self.assertEqual(self.request()[0], 503)
         self.path.write_text("{", encoding="utf-8")
         self.assertEqual(self.request()[0], 503)
+
+    def test_redirect_budget_denies_excess_requests(self):
+        from download_budget import DownloadBudget
+        self.publish([record()])
+        with patch.object(gateway, "DOWNLOAD_BUDGET",
+                          DownloadBudget(requests=1, clock=lambda: 0)):
+            self.assertEqual(self.request()[0], 307)
+            status, headers, body = self.request()
+            self.assertEqual(status, 429)
+            self.assertIn("Retry-After", headers)
+            self.assertNotIn("Location", headers)
+            self.assertEqual(headers["Cache-Control"], "no-store")
 
     def test_browser_reference_keeps_source_and_retained_links_separate(self):
         html = (ROOT / "web" / "downloads.html").read_text(encoding="utf-8")

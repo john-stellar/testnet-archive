@@ -17,6 +17,8 @@ KINDS = {"ledgers": "ledger", "transactions": "transaction",
 SCOPE = ("Searches persisted Testnet archive records and derived references only; "
          "matches do not establish consensus authenticity or completeness.")
 _MAX_LIMIT = 100
+_MAX_QUERY_LENGTH = 4096
+_SEARCH_TIMEOUT_MS = 2000
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _HEX = re.compile(r"[0-9a-fA-F]{64}")
 _LEDGER = re.compile(r"(?:0|[1-9][0-9]{0,9})")
@@ -110,6 +112,8 @@ def _parameters(path, query):
         route_kind = KINDS[suffix]
     else:
         return None
+    if len(query) > _MAX_QUERY_LENGTH:
+        raise ValueError("Search parameters too large")
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=4, errors="strict") if query else {}
     if (any(key not in {"q", "reset", "limit", "cursor"} or len(entries) != 1
@@ -168,6 +172,17 @@ def _statement(kind, identity, muxed, reset, after, limit):
     query += " LIMIT %s"
     args.append(limit + 1)
     return query, tuple(args)
+
+
+def apply_search_budget(connection):
+    """Cap search execution within the caller's transaction, never loosen its timeout."""
+    connection.execute(
+        "SELECT pg_catalog.set_config('statement_timeout', "
+        "(CASE WHEN setting::integer = 0 THEN %s "
+        "ELSE LEAST(setting::integer, %s) END)::text || 'ms', true) "
+        "FROM pg_catalog.pg_settings WHERE name = 'statement_timeout'",
+        (_SEARCH_TIMEOUT_MS, _SEARCH_TIMEOUT_MS),
+    )
 
 
 def read_endpoint(connection, path, query=""):

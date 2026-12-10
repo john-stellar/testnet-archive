@@ -564,7 +564,7 @@ test("transaction explorer shows source-specific memos and preconditions offline
   const index = {schema:"stellar-testnet-search-v1", reset_date:"2025-06-18",
     artifact_sha256:"cd".repeat(32), source_uri:"s3://example/current",
     ledgers:[{sequence:2, transaction_hashes:[hash], transaction_memo_preconditions:{
-      [hash]:{memo_xdr:"00000001000000033c613e00", preconditions_xdr:"0000000100000000000000050000000000000000"}
+      [hash]:{memo_xdr:"00000001000000063c613ee280ae0000", preconditions_xdr:"0000000100000000000000050000000000000000"}
     }}]};
   const legacy = {...index, source_uri:"s3://example/legacy",
     ledgers:[{sequence:2, transaction_hashes:[hash]}]};
@@ -579,7 +579,7 @@ test("transaction explorer shows source-specific memos and preconditions offline
     const panel = page.locator('section[aria-labelledby="related-record-heading"]');
     const observations = await panel.locator("dl").allTextContents();
     assert.equal(observations.length, 2);
-    assert.ok(observations.some(text => text.includes('MemoText: "<a>" (hex: 3c613e)') &&
+    assert.ok(observations.some(text => text.includes('MemoText: "<a>\\u202e" (hex: 3c613ee280ae)') &&
       text.includes("PreconditionsTime bounds") && text.includes("Time bounds (Unix seconds)5 to unbounded (0)")));
     assert.ok(observations.some(text => text.includes("MemoUnavailable in this index") &&
       text.includes("PreconditionsUnavailable in this index")));
@@ -1095,7 +1095,7 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
       source:"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
       kind:"HOST_FUNCTION_TYPE_INVOKE_CONTRACT",target:address,target_type:"SC_ADDRESS_TYPE_CONTRACT",
       function_hex:"6d696e74",argument_count:2,authorization_count:0,
-      arguments:[{type:"SCV_U64",value:"18446744073709551615"},{type:"SCV_STRING",hex:"3c696d673e"}]
+      arguments:[{type:"SCV_U64",value:"18446744073709551615"},{type:"SCV_STRING",hex:"3c696d673ee280ae"}]
     }]}}),batch("2025-08-14","old-format",{})];
   await withPage(async page => {
     await open(page,"contracts.html");
@@ -1110,7 +1110,7 @@ test("contract explorer searches reset-qualified ledger and transaction referenc
     assert.match(await rows.last().textContent(),/Failed transaction/);
     assert.match(await rows.last().textContent(),/Operation 0: mint/);
     assert.match(await rows.last().textContent(),/Argument 0: SCV_U64 18446744073709551615/);
-    assert.match(await rows.last().textContent(),/Argument 1: SCV_STRING "<img>"/);
+    assert.match(await rows.last().textContent(),/Argument 1: SCV_STRING "<img>\\u202e"/);
     assert.equal(await rows.last().locator("img").count(),0);
     assert.equal(await rows.last().getByRole("link",{name:"Contract details in reset "+reset}).getAttribute("href"),
       "contract.html#reset="+reset+"&contract="+address);
@@ -1282,7 +1282,7 @@ test("contract activity displays recorded event topics and data without live req
         address,event_index:0,type:1,source:"soroban",source_index:0,
         operation_index:null,stage:null,topics:[{xdr_hex:"0000000f000000046d696e74"},
           {xdr_hex:"0000000d00000200"+"ab".repeat(512)}],
-        data:{xdr_hex:"000000030000002a"}
+        data:{xdr_hex:"0000000e000000073c656d3ee280ae00"}
       }]},transaction_contract_diagnostics:{[hash]:[]},
       transaction_diagnostic_availability:{[hash]:{state:"available",count:2}},
       transaction_results:{[hash]:{code:0,name:"txSUCCESS"}},
@@ -1291,7 +1291,7 @@ test("contract activity displays recorded event topics and data without live req
          stream_index:1,operation_index:0,change_index:1,before:100,after:200}],
        transaction_contract_storage:{[hash]:[{address,scope:"operation",operation_index:0,
         stream_index:1,change_index:0,change_type:1,durability:1,
-        key_xdr:"0000000300000063",value_xdr:"000000030000002a"}]}}]};
+        key_xdr:"0000000300000063",value_xdr:"0000000e000000073c656d3ee280ae00"}]}}]};
   await withPage(async page => {
     await open(page,"contracts.html");
     await page.locator("#contract-indexes").setInputFiles({
@@ -1302,8 +1302,9 @@ test("contract activity displays recorded event topics and data without live req
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
     assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
-    assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_U32 42/);
-    assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_U32 42/);
+    assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_STRING "<em>\\u202e"/);
+    assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_STRING "<em>\\u202e"/);
+    assert.equal(await rows.last().locator("em").count(),0);
     assert.match(await rows.first().locator("td").nth(13).textContent(),/No recorded matching lifecycle changes/);
     assert.match(await rows.last().locator("td").nth(13).textContent(),/TTL updated.*Prior live-until ledger: 100.*Recorded live-until ledger: 200/);
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Source diagnostics recorded: yes \(2 transaction-wide\).*No recorded diagnostic observations from this contract/);
