@@ -3,6 +3,7 @@
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_security_headers import PublicSecurityHeaders
 import json
 from urllib.parse import urlsplit
 
@@ -10,7 +11,7 @@ from public_ledgers import read_endpoint
 
 
 def handler(dsn):
-    class LedgerHandler(BaseHTTPRequestHandler):
+    class LedgerHandler(PublicSecurityHeaders, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)

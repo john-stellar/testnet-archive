@@ -5,6 +5,7 @@ import argparse
 import base64
 import binascii
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_security_headers import PublicSecurityHeaders
 import json
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -121,7 +122,7 @@ def query_activity(connection, request):
 
 
 def handler(dsn=""):
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(PublicSecurityHeaders, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)

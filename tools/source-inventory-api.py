@@ -4,6 +4,7 @@
 import argparse
 from contextlib import closing, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_security_headers import PublicSecurityHeaders
 import json
 import logging
 import os
@@ -186,7 +187,7 @@ def transaction_response(dsn, path, query):
 
 
 def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn=None, contract_dsn=None, operations_enabled=False, archive_dsn=None, search_pool=None, account_pool=None, *, publication_catalog=None, published_root=None, manifest_root=None):
-    class InventoryHandler(BaseHTTPRequestHandler):
+    class InventoryHandler(PublicSecurityHeaders, BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)

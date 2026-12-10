@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from datalake_discovery import object_key
+from public_security_headers import PublicSecurityHeaders
 
 SCHEMA = "stellar-testnet-public-downloads-v1"
 CATALOG = Path(__file__).resolve().parents[1] / "web" / "public-downloads.json"
@@ -92,7 +93,7 @@ def handle_download(query, *, path=CATALOG, origin=None):
                  "Referrer-Policy": "no-referrer"}, b""
 
 
-class handler(BaseHTTPRequestHandler):
+class handler(PublicSecurityHeaders, BaseHTTPRequestHandler):
     def do_GET(self):
         query = urlsplit(self.path).query
         status, headers, body = handle_download(
