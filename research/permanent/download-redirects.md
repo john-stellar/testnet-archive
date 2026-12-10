@@ -69,3 +69,7 @@ transfer timeouts on the publication origin itself. Monitor origin egress and
 rejections; configure budget alerts and an emergency suspension procedure.
 Direct artifact delivery has additional application-level verification and
 concurrency limits described in [public artifact downloads](../public/artifact-downloads.md).
+
+For a self-hosted static publication origin, use the [reference Nginx
+configuration](../../deploy/public-origin/README.md) to offload exact-byte
+transfers and configure bounded shared caching without caching the redirect.
