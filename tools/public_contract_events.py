@@ -7,7 +7,7 @@ evidence and are deliberately excluded from this interface.
 from contextlib import closing
 from database_pool import connect_public
 import re
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 import testnet_backref as backref
 
@@ -43,7 +43,7 @@ def parameters(path, query):
         "reset", "ledger", "transaction", "contract", "stream", "type",
         "event", "limit", "after",
     }
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=len(allowed), errors="strict") if query else {}
     if any(key not in allowed or len(value) != 1 for key, value in values.items()):
         raise ValueError("unknown or repeated parameter")

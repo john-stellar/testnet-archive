@@ -3,7 +3,7 @@
 
 import argparse
 from datetime import timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
 import json
 from urllib.parse import urlsplit
 
@@ -52,7 +52,7 @@ def statistics(connection, route):
 
 
 def handler(dsn):
-    class StatisticsHandler(BaseHTTPRequestHandler):
+    class StatisticsHandler(PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -108,7 +108,7 @@ def main():
     args = parser.parse_args()
     # Database credentials come from the process's standard PostgreSQL
     # connection environment, never from public requests.
-    with ThreadingHTTPServer((args.host, args.port), handler("")) as server:
+    with PublicHTTPServer((args.host, args.port), handler("")) as server:
         server.serve_forever()
 
 

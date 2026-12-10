@@ -70,6 +70,8 @@ class PublicSearchHTTPTest(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(pool.connection_instance.sql[0][0], "SET TRANSACTION READ ONLY")
+        self.assertIn("set_config('statement_timeout'", pool.connection_instance.sql[1][0])
+        self.assertEqual(pool.connection_instance.sql[1][1], (2000, 2000))
         self.assertEqual(self.request(port, "/api/v1/search/ledgers?q=2", "HEAD")[:2], (200, None))
         for route in ("/api/v1/search?q=2&limit=0", "/api/v1/search?q=2&q=3",
                       "/api/v1/search/transactions?q=2"):

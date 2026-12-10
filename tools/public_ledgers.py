@@ -5,7 +5,7 @@ import binascii
 from datetime import date
 import json
 import re
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 from archive_pagination import Cursor, MAX_PAGE_SIZE, ledger_page
 from database_pool import connect_public
@@ -70,7 +70,7 @@ def decode_cursor(raw, reset):
 def parameters(path, query):
     """Return validated list parameters or exact reset/sequence identity."""
     if path == ROUTE:
-        values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+        values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                           max_num_fields=3, errors="strict") if query else {}
         if any(key not in {"reset", "limit", "cursor"} or len(v) != 1
                for key, v in values.items()):

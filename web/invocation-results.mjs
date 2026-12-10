@@ -1,3 +1,5 @@
+import {quoteArchiveText} from "./archive-text.mjs";
+
 // Decode the exact bounded SCVal XDR without floating-point integer conversion.
 const maxBytes = 512;
 const names = ["SCV_BOOL","SCV_VOID","SCV_ERROR","SCV_U32","SCV_I32","SCV_U64",
@@ -77,7 +79,7 @@ export function decodeInvocationResult(raw) {
       if (take((4 - length % 4) % 4).some(byte => byte !== 0)) invalid();
       if (kind !== 13) {
         try {
-          return name + " " + JSON.stringify(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(data));
+          return name + " " + quoteArchiveText(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(data));
         } catch { /* Retain byte-exact strings that are not UTF-8. */ }
       }
       return name + " 0x" + hex(data);
