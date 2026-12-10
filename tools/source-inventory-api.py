@@ -6,6 +6,7 @@ from collections import OrderedDict
 from contextlib import closing, ExitStack
 from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
+from public_cors import PublicCors
 import json
 import logging
 import math
@@ -229,7 +230,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
     if rate_limiter is None:
         rate_limiter = PublicRateLimiter()
 
-    class InventoryHandler(PublicSecurityHeaders, PublicHTTPHandler):
+    class InventoryHandler(PublicCors, PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -294,6 +295,15 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 self.respond(*api_error("rate_limited"), retry_after=retry)
                 return False
             return True
+
+        def cors_route(self):
+            try:
+                return self.public_url() is not None
+            except (ValueError, UnicodeError):
+                return False
+
+        def admit_preflight(self):
+            return self.admit()
 
         def do_GET(self):
             export_format = None
@@ -393,7 +403,7 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             if self.admit():
                 self.respond(*error_response(405, "Read-only endpoint"))
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+        do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
 
         def send_error(self, code, message=None, explain=None):
             # Do not expose request-derived protocol error text.

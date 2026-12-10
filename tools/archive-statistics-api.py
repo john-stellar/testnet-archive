@@ -5,6 +5,7 @@ import argparse
 from datetime import timezone
 from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
+from public_cors import PublicCors, public_route
 import json
 from urllib.parse import urlsplit
 
@@ -53,7 +54,7 @@ def statistics(connection, route):
 
 
 def handler(dsn):
-    class StatisticsHandler(PublicSecurityHeaders, PublicHTTPHandler):
+    class StatisticsHandler(PublicCors, PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -70,6 +71,9 @@ def handler(dsn):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+
+        def cors_route(self):
+            return public_route(self.path, exact=(SUMMARY_ROUTE, RESETS_ROUTE))
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -97,7 +101,7 @@ def handler(dsn):
         def reject_write(self):
             self.respond(405, {"error": "Read-only endpoint"})
 
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = reject_write
+        do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
 
     return StatisticsHandler
 
