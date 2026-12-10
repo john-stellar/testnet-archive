@@ -1,6 +1,6 @@
 # Automated PostgreSQL database backups
 
-This complements the [object backup runbook](backup-recovery.md): it protects
+This complements the [object backup runbook](../backup-recovery.md): it protects
 the hosted PostgreSQL database, including private ingestion and control
 schemas, migration history, sequences, ownership, and ACLs. It does not
 copy raw Galexie objects, separate SQLite catalogs, cluster-wide roles,
