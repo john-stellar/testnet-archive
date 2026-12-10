@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {transactionConditionDetails} from "../../web/transaction-conditions.mjs";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
+import {transactionConditionDetails} from "../../web/transaction/transaction-conditions.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
 
 const u32 = n => n.toString(16).padStart(8, "0");
 const u64 = n => BigInt.asUintN(64, BigInt(n)).toString(16).padStart(16, "0");

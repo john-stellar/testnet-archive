@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {loadArchiveState} from "../../web/archive-state.mjs";
+import {loadArchiveState} from "../../web/archive/archive-state.mjs";
 
 test("shared loader handles non-count data and clears prior data during reload", async () => {
   const events = [];

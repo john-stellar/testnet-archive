@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {offerSummary} from "../../web/operation-offers.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {offerSummary} from "../../web/operation/operation-offers.mjs";
 
 const hash = "ab".repeat(32), seller = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const amount = "9007199254740993";

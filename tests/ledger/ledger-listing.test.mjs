@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {ledgerPage} from "../../web/ledger-listing.mjs";
-import {formatCloseTime, searchIndexes, validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
+import {ledgerPage} from "../../web/ledger/ledger-listing.mjs";
+import {formatCloseTime, searchIndexes, validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
 
 function fixture(reset,first,last,source){return {reset_date:reset,source_uri:source,artifact_sha256:"a".repeat(64),ledgers:Array.from({length:last-first+1},(_,i)=>({sequence:first+i,transaction_hashes:[]}))}}
 

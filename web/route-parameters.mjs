@@ -1,5 +1,5 @@
 import {validDate} from "./manifest.mjs";
-import {parseQuery} from "./search.mjs";
+import {parseQuery} from "./search/search.mjs";
 
 const MAX_UINT32 = 4294967295;
 const DECIMAL = /^(?:0|[1-9][0-9]*)$/;

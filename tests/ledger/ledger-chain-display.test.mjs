@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ledgerChainDetails} from "../../web/ledger-chain-display.mjs";
+import {ledgerChainDetails} from "../../web/ledger/ledger-chain-display.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
 const previous = "ab".repeat(32), current = "cd".repeat(32), wrong = "ef".repeat(32);

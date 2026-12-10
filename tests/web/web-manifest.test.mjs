@@ -72,7 +72,7 @@ test("inspect validates metadata without artifact bytes", async () => {
   await assert.rejects(inspect(asFile(record.json), "0".repeat(64)), /manifest hash does not match/);
 });
 
-import {resetCoverage, formatRanges} from "../../web/coverage.mjs";
+import {resetCoverage, formatRanges} from "../../web/coverage/coverage.mjs";
 
 test("reset coverage merges claims without double counting or crossing resets", async () => {
   const row = async (reset, first, last) => {
@@ -105,7 +105,7 @@ test("reset coverage handles the maximum ledger without enumerating sequences", 
   assert.deepEqual(result[0].missing_ranges, []);
 });
 
-import {parseQuery, validateIndex, searchIndexes, readIndex, MAX_INDEX_BYTES} from "../../web/search.mjs";
+import {parseQuery, validateIndex, searchIndexes, readIndex, MAX_INDEX_BYTES} from "../../web/search/search.mjs";
 
 const txHash = "ab".repeat(32);
 const searchIndex = (reset, hashes = [txHash]) => ({
@@ -271,7 +271,7 @@ test("archive homepage exposes source evidence and working reset-qualified sampl
   assert.match(home, /Hosted search is not yet available/);
   assert.doesNotMatch(home, /<input[^>]*type="file"/);
   assert.match(home, /<form class="global-search"/);
-  assert.match(home, /src="archive-count\.mjs"/);
+  assert.match(home, /src="archive\/archive-count\.mjs"/);
   assert.match(home, /id="archived-reset-count"/);
   assert.match(home, /connect-src 'self'/);
   for (const page of ["downloads.html", "search.html", "local.html"]) {

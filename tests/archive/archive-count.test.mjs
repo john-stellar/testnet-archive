@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {archivedResetCount, showArchivedResetCount} from "../../web/archive-count.mjs";
+import {archivedResetCount, showArchivedResetCount} from "../../web/archive/archive-count.mjs";
 
 const catalog = resets => ({schema:"stellar-testnet-archive-catalog-v1", resets});
 
@@ -57,7 +57,7 @@ test("public catalog is valid and the landing page exposes its count", () => {
   const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
   assert.ok(archivedResetCount(JSON.parse(read("../../web/archive-catalog.json"))) >= 0);
   const page = read("../../web/index.html");
-  assert.match(page, /src="archive-count\.mjs"/);
+  assert.match(page, /src="archive\/archive-count\.mjs"/);
   assert.match(page, /id="archived-reset-count"/);
   assert.match(page, /connect-src 'self'/);
 });

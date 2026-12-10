@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {operationDetailHref, parseOperationDetail, operationObservations} from "../../web/operation-reference.mjs";
+import {operationDetailHref, parseOperationDetail, operationObservations} from "../../web/operation/operation-reference.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14", hash = "ab".repeat(32), sibling = "cd".repeat(32);
 const reference = {reset, sequence:2, hash, position:1, operation:1};

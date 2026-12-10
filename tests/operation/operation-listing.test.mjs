@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const older = "2025-06-18", newer = "2025-08-14";
 const a = "ab".repeat(32), b = "cd".repeat(32), c = "ef".repeat(32);

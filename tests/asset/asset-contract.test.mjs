@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {assetContractAddress,assetContractReference} from "../../web/asset-contract.mjs";
+import {assetContractAddress,assetContractReference} from "../../web/asset/asset-contract.mjs";
 
 const issuer = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const other = "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H";
@@ -39,7 +39,7 @@ test("invalid and non-SAC identities are not guessed", async () => {
 test("asset lookup remains offline and labels derived addresses as unverified", () => {
   const html = readFileSync(new URL("../../web/assets.html",import.meta.url),"utf8");
   assert.match(html,/connect-src 'none'/);
-  assert.match(html,/src="asset-contract-page\.mjs"/);
+  assert.match(html,/src="asset\/asset-contract-page\.mjs"/);
   assert.match(html,/Derivation does not establish deployment/);
   assert.match(html,/id="asset-contract-link" hidden/);
 });

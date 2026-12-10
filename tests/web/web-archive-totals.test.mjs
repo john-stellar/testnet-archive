@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {RECORD_TYPES, SUMMARY_SCHEMA, validateSummary, renderSummary} from "../../web/archive-totals.mjs";
+import {RECORD_TYPES, SUMMARY_SCHEMA, validateSummary, renderSummary} from "../../web/archive/archive-totals.mjs";
 
 const snapshot = (totals) => ({
   schema: SUMMARY_SCHEMA, as_of: "2026-08-14T00:00:00Z", totals
@@ -55,7 +55,7 @@ test("only complete nonnegative safe integer counts are accepted", () => {
 
 test("homepage wires each metric and the published snapshot validates", () => {
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
-  assert.match(html, /src="archive-totals\.mjs"/);
+  assert.match(html, /src="archive\/archive-totals\.mjs"/);
   assert.match(html, /connect-src 'self'/);
   for (const key of RECORD_TYPES) assert.ok(html.includes('data-archive-total="' + key + '"'));
   const published = JSON.parse(readFileSync(new URL("../../web/archive-summary.json", import.meta.url), "utf8"));

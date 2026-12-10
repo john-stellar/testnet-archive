@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {assetDetailHref,parseAssetDetail,assetIdentity} from "../../web/asset-reference.mjs";
+import {assetDetailHref,parseAssetDetail,assetIdentity} from "../../web/asset/asset-reference.mjs";
 
 const reset = "2025-06-18", issuer = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4", pool = "ab".repeat(32);

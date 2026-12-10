@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {transactionRecordExport} from "../../web/transaction-download.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {transactionRecordExport} from "../../web/transaction/transaction-download.mjs";
 
 const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
 const index = (source, hashes, details = {}, date = reset, sequence = 2) => validateIndex({

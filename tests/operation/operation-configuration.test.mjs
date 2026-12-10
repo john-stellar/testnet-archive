@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {validateIndex} from "../../web/search.mjs";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {configurationSummary} from "../../web/operation-configuration.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {configurationSummary} from "../../web/operation/operation-configuration.mjs";
 
 const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const options = {source, clear_flags:0, master_weight:255, home_domain_hex:"",

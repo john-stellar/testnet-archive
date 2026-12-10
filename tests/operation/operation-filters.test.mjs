@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {operationFilters, operationPage} from "../../web/operation-listing.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {operationFilters, operationPage} from "../../web/operation/operation-listing.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";

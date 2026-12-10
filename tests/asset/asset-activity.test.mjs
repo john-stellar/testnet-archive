@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {assetActivityFilter, matchesAssetActivity} from "../../web/asset-activity.mjs";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {validateIndex, indexesForReset} from "../../web/search.mjs";
+import {assetActivityFilter, matchesAssetActivity} from "../../web/asset/asset-activity.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {validateIndex, indexesForReset} from "../../web/search/search.mjs";
 
 const issuer = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const hash = "ab".repeat(32), pool = "cd".repeat(32), usd = "USD:" + issuer;

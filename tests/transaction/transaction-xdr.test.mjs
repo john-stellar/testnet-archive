@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {transactionXdrDetails} from "../../web/transaction-xdr.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {transactionXdrDetails} from "../../web/transaction/transaction-xdr.mjs";
 
 const reset = "2025-06-18", hash = "ab".repeat(32), sibling = "cd".repeat(32);
 const xdr = {envelope_xdr:"AQIDBA==", result_xdr:"AQIDBAUGBwg=", metadata_xdr:"AQIDBAUGBwgJCgsM"};

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {filterLedgers, formatCloseTime, validateIndex} from "../../web/search.mjs";
+import {filterLedgers, formatCloseTime, validateIndex} from "../../web/search/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
 const seconds = value => String(Date.parse(value + "Z") / 1000);

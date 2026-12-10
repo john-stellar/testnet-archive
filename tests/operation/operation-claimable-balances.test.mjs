@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {claimableBalanceSummary} from "../../web/operation-claimable-balances.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {claimableBalanceSummary} from "../../web/operation/operation-claimable-balances.mjs";
 
 const hash = "ab".repeat(32), source = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const balance_id = "00000000" + hash;

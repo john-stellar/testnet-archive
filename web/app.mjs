@@ -1,8 +1,8 @@
 import {prepareResultTables, restoreFormFocus} from "./accessibility.mjs";
 import {capture, inspectRecord} from "./manifest.mjs";
-import {createVerificationEvidence} from "./verification-evidence.mjs";
-import {verificationProvenance} from "./verification-provenance.mjs";
-import {resetCoverage, formatRanges} from "./coverage.mjs";
+import {createVerificationEvidence} from "./verification/verification-evidence.mjs";
+import {verificationProvenance} from "./verification/verification-provenance.mjs";
+import {resetCoverage, formatRanges} from "./coverage/coverage.mjs";
 import {readCheckpointReport} from "./checkpoint-report.mjs";
 const el = id => document.getElementById(id);
 prepareResultTables();

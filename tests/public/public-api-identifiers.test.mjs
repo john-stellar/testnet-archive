@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {publicRecordId, parsePublicRecordId} from "../../web/public-api-identifiers.mjs";
-import {ledgerDetailHref} from "../../web/ledger-reference.mjs";
-import {transactionDetailHref} from "../../web/transaction-reference.mjs";
-import {operationDetailHref} from "../../web/operation-reference.mjs";
-import {accountDetailHref} from "../../web/account-reference.mjs";
-import {contractDetailHref} from "../../web/contract-reference.mjs";
-import {assetDetailHref} from "../../web/asset-reference.mjs";
+import {ledgerDetailHref} from "../../web/ledger/ledger-reference.mjs";
+import {transactionDetailHref} from "../../web/transaction/transaction-reference.mjs";
+import {operationDetailHref} from "../../web/operation/operation-reference.mjs";
+import {accountDetailHref} from "../../web/account/account-reference.mjs";
+import {contractDetailHref} from "../../web/contract/contract-reference.mjs";
+import {assetDetailHref} from "../../web/asset/asset-reference.mjs";
 import {shareDownload} from "../../web/downloads.mjs";
 
 const reset = "2025-06-18", hash = "ab".repeat(32);

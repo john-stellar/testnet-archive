@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {contractActivityPage} from "../../web/contract-activity.mjs";
-import {contractLifecycleSummary} from "../../web/contract-lifecycle.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {contractActivityPage} from "../../web/contract/contract-activity.mjs";
+import {contractLifecycleSummary} from "../../web/contract/contract-lifecycle.mjs";
 
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const other = "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526";

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {formatInvocationArgument, invocationArgumentSummary} from "../../web/invocation-arguments.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {formatInvocationArgument, invocationArgumentSummary} from "../../web/invocation/invocation-arguments.mjs";
 
 const hash = "ab".repeat(32);
 const address = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {accountDetailHref,parseAccountDetail,accountRecord,accountCoverageMessage,accountTransactions} from "../../web/account-reference.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {accountDetailHref,parseAccountDetail,accountRecord,accountCoverageMessage,accountTransactions} from "../../web/account/account-reference.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const reset = "2025-06-18", other = "2025-08-14", digest = "ab".repeat(32);

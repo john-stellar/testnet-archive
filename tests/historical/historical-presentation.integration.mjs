@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {readIndex, validateIndex, searchIndexes, filterLedgers} from "../../web/search.mjs";
-import {relatedRecord, createRecordNavigator} from "../../web/record-navigation.mjs";
-import {operationPage} from "../../web/operation-listing.mjs";
-import {transactionRecordExport} from "../../web/transaction-download.mjs";
+import {readIndex, validateIndex, searchIndexes, filterLedgers} from "../../web/search/search.mjs";
+import {relatedRecord, createRecordNavigator} from "../../web/record/record-navigation.mjs";
+import {operationPage} from "../../web/operation/operation-listing.mjs";
+import {transactionRecordExport} from "../../web/transaction/transaction-download.mjs";
 
 // This file is invoked explicitly by Archive integrity after Python generates
 // actual indexes from compressed XDR; no hand-maintained JSON mirror.

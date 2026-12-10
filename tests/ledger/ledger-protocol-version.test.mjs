@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const reset = "2025-06-18";
 const index = (source, version, date = reset) => validateIndex({

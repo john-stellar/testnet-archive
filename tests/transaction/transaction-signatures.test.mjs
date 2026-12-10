@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {transactionSignatureDetails} from "../../web/transaction-signatures.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {transactionSignatureDetails} from "../../web/transaction/transaction-signatures.mjs";
 
 const hash = "ab".repeat(32), other = "cd".repeat(32), reset = "2025-06-18";
 const signature = {hint:"00112233", signature:"ab".repeat(64)};

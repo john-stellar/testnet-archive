@@ -83,7 +83,7 @@ test("citation view is selectable, clears stale text, and refreshes the reset", 
 
 test("all existing detail routes and the batch page install the citation view", () => {
   for (const page of ["ledger","transaction","operation","account","contract","asset","download"]) {
-    const name = page === "download" ? "download-page" : page + "-detail-page";
+    const name = page === "download" ? "download-page" : page + "/" + page + "-detail-page";
     const source = readFileSync(new URL("../web/" + name + ".mjs", import.meta.url),"utf8");
     assert.match(source,/createCitationView\(/);
     assert.match(source,/citation\.clear\(\)/);

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {permanentRecordUrl, appendPermanentRecordLink} from "../../web/permanent-record-link.mjs";
-import {ledgerDetailHref} from "../../web/ledger-reference.mjs";
-import {transactionDetailHref} from "../../web/transaction-reference.mjs";
-import {accountDetailHref} from "../../web/account-reference.mjs";
-import {contractDetailHref} from "../../web/contract-reference.mjs";
-import {assetDetailHref} from "../../web/asset-reference.mjs";
-import {operationDetailHref} from "../../web/operation-reference.mjs";
+import {ledgerDetailHref} from "../../web/ledger/ledger-reference.mjs";
+import {transactionDetailHref} from "../../web/transaction/transaction-reference.mjs";
+import {accountDetailHref} from "../../web/account/account-reference.mjs";
+import {contractDetailHref} from "../../web/contract/contract-reference.mjs";
+import {assetDetailHref} from "../../web/asset/asset-reference.mjs";
+import {operationDetailHref} from "../../web/operation/operation-reference.mjs";
 
 const origin = "https://archive.example.test/explorer/";
 const reset = "2025-06-18";
@@ -73,10 +73,10 @@ test("all published record detail views mount the shared copy control", () => {
   const pages = ["ledger", "transaction", "operation", "account", "contract", "asset"];
   for (const name of pages) {
     const html = readFileSync(new URL("../../web/" + name + ".html", import.meta.url), "utf8");
-    const js = readFileSync(new URL("../../web/" + name + "-detail-page.mjs", import.meta.url), "utf8");
+    const js = readFileSync(new URL("../../web/" + name + "/" + name + "-detail-page.mjs", import.meta.url), "utf8");
     assert.match(html, /id="permanent-record-link"/, name);
     assert.match(js, /appendPermanentRecordLink\(/, name);
   }
-  const navigation = readFileSync(new URL("../../web/record-navigation.mjs", import.meta.url), "utf8");
+  const navigation = readFileSync(new URL("../../web/record/record-navigation.mjs", import.meta.url), "utf8");
   assert.match(navigation, /appendPermanentRecordLink\(/);
 });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {accountConfigurationRecord, configurationChangeSummary} from "../../web/account-configuration-changes.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {accountConfigurationRecord, configurationChangeSummary} from "../../web/account/account-configuration-changes.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";

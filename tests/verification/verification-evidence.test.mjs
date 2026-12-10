@@ -4,8 +4,8 @@ import {File} from "node:buffer";
 import {webcrypto} from "node:crypto";
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", {value:webcrypto});
 import {capture, MAX_ARTIFACT, MAX_MANIFEST} from "../../web/manifest.mjs";
-import {createVerificationEvidence} from "../../web/verification-evidence.mjs";
-import {verificationProvenance} from "../../web/verification-provenance.mjs";
+import {createVerificationEvidence} from "../../web/verification/verification-evidence.mjs";
+import {verificationProvenance} from "../../web/verification/verification-provenance.mjs";
 
 const artifact = new File(["abc"], "batch.xdr.zst");
 async function fixture() {

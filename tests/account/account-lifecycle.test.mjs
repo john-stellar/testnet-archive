@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {accountRecord} from "../../web/account-reference.mjs";
-import {accountLifecycleSummary} from "../../web/account-lifecycle.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {accountRecord} from "../../web/account/account-reference.mjs";
+import {accountLifecycleSummary} from "../../web/account/account-lifecycle.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";

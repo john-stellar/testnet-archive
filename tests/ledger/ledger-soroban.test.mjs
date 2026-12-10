@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {ledgerSorobanDetails} from "../../web/ledger-soroban.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {ledgerSorobanDetails} from "../../web/ledger/ledger-soroban.mjs";
 
 const reset = "2025-06-18";
 function index(source, resources, date = reset) {

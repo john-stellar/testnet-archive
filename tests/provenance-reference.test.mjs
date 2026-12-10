@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {existsSync, readFileSync} from "node:fs";
 import {provenanceDetailHref, parseProvenanceDetail,
-  verificationDetailHref, parseVerificationDetail} from "../web/provenance-reference.mjs";
+  verificationDetailHref, parseVerificationDetail} from "../web/provenance/provenance-reference.mjs";
 
 const reset = "2025-06-18";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";

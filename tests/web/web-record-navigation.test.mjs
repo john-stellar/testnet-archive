@@ -1,8 +1,8 @@
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
-import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails, ledgerActivityDetails, recordVerificationDetails} from "../../web/record-navigation.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {relatedRecord, createRecordNavigator, sourceObjectDetails, archiveDigestDetails, ledgerActivityDetails, recordVerificationDetails} from "../../web/record/record-navigation.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
 const tx = "ab".repeat(32), sibling = "cd".repeat(32);
@@ -318,7 +318,7 @@ test("original source object identifiers retain exact keys and reset scope", () 
 });
 
 test("standalone ledger and transaction details share the artifact link display", () => {
-  for (const name of ["ledger-detail-page.mjs","transaction-detail-page.mjs"]) {
+  for (const name of ["ledger/ledger-detail-page.mjs","transaction/transaction-detail-page.mjs"]) {
     const page = readFileSync(new URL("../../web/" + name,import.meta.url),"utf8");
     assert.match(page,/\.\.\.sourceObjectDetails\(observation\)/);
     assert.match(page,/appendOriginalArtifact\(document, metadata, observation\)/);
@@ -515,7 +515,7 @@ test("ledger navigation renders chain comparisons for each observation, not tran
   assert.match(details[0]["Chain verification basis"], /not independently verified/);
   navigator.recordButton(reset, 3, tx).click();
   assert.ok(!descendants(output).some(node => node.tag === "dt" && node.textContent === "Previous-ledger chain link"));
-  const page = readFileSync(new URL("../../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../web/ledger/ledger-detail-page.mjs", import.meta.url), "utf8");
   assert.ok(page.includes("...ledgerChainDetails(indexes, reset, sequence, observation)"));
 });
 
@@ -611,7 +611,7 @@ test("record verification is an exporter claim scoped to each observation", () =
   const displayed = descendants(output).filter(node => node.tag === "dd").map(node => node.textContent);
   assert.ok(displayed.includes("Passed at index export (recorded only; exact range 2–3)"));
   assert.ok(displayed.includes("Not recorded — regenerate this index from XDR"));
-  const page = readFileSync(new URL("../../web/ledger-detail-page.mjs", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../web/ledger/ledger-detail-page.mjs", import.meta.url), "utf8");
   assert.match(page, /\.\.\.recordVerificationDetails\(observation\)/);
   assert.match(page, /Not checked — index only/);
 });

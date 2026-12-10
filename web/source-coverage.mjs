@@ -1,6 +1,6 @@
 import {strictManifest, validDate, validateBounds} from "./manifest.mjs";
-import {resetCoverage} from "./coverage.mjs";
-import {loadArchiveState} from "./archive-state.mjs";
+import {resetCoverage} from "./coverage/coverage.mjs";
+import {loadArchiveState} from "./archive/archive-state.mjs";
 
 function parseSource(snapshot) {
   const stamp = snapshot?.observed_at_utc;

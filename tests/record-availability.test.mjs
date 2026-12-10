@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {readCoverage} from "../web/hosted-coverage.mjs";
-import {lookupAvailability, lookupAvailabilityMessage, indexedLedgerPresent} from "../web/record-availability.mjs";
+import {lookupAvailability, lookupAvailabilityMessage, indexedLedgerPresent} from "../web/record/record-availability.mjs";
 
 const reset = "2026-08-14", other = "2026-05-01";
 const known = {state:"ready", value:readCoverage(JSON.stringify({
@@ -48,14 +48,14 @@ test("absence needs examined ledger evidence; missing or stale snapshots remain 
 });
 
 test("permanent ledger and transaction detail routes use coverage-aware lookup messages", () => {
-  for (const page of ["ledger-detail-page.mjs","transaction-detail-page.mjs"]) {
+  for (const page of ["ledger/ledger-detail-page.mjs","transaction/transaction-detail-page.mjs"]) {
     const source = readFileSync(new URL("../web/" + page, import.meta.url),"utf8");
     assert.match(source,/showCoverage\(result =>/);
     assert.match(source,/lookupAvailability\(importedCoverage, reset, sequence/);
     assert.match(source,/lookupAvailabilityMessage\(state,/);
   }
-  const transaction = readFileSync(new URL("../web/transaction-detail-page.mjs",import.meta.url),"utf8");
+  const transaction = readFileSync(new URL("../web/transaction/transaction-detail-page.mjs",import.meta.url),"utf8");
   assert.match(transaction,/assessed: indexedLedgerPresent\(indexes, reset, sequence\)/);
-  const navigation = readFileSync(new URL("../web/record-navigation.mjs",import.meta.url),"utf8");
+  const navigation = readFileSync(new URL("../web/record/record-navigation.mjs",import.meta.url),"utf8");
   assert.match(navigation,/indexedLedgerPresent\(getIndexes\(\) \?\? \[\], reset, sequence\)/);
 });

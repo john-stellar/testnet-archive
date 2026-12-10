@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {relatedRecord} from "../../web/record-navigation.mjs";
-import {transactionChangeDetails} from "../../web/transaction-changes.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {relatedRecord} from "../../web/record/record-navigation.mjs";
+import {transactionChangeDetails} from "../../web/transaction/transaction-changes.mjs";
 
 const hash = "ab".repeat(32), reset = "2025-06-18";
 const row = {scope:"fee_processing",operation_index:null,stream_index:0,change_index:1,

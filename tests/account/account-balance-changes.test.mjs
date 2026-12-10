@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateIndex} from "../../web/search.mjs";
-import {accountBalanceRecord,balanceChangeDetails} from "../../web/account-balance-changes.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
+import {accountBalanceRecord,balanceChangeDetails} from "../../web/account/account-balance-changes.mjs";
 
 const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const hash = "ab".repeat(32), reset = "2025-06-18";

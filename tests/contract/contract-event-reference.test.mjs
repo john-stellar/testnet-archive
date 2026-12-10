@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {existsSync} from "node:fs";
-import {contractEventHref, parseContractEvent, contractEventObservations} from "../../web/contract-event-reference.mjs";
-import {validateIndex} from "../../web/search.mjs";
+import {contractEventHref, parseContractEvent, contractEventObservations} from "../../web/contract/contract-event-reference.mjs";
+import {validateIndex} from "../../web/search/search.mjs";
 
 const reset = "2025-06-18", other = "2025-08-14";
 const hash = "ab".repeat(32), sibling = "cd".repeat(32);
