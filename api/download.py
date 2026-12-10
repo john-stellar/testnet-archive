@@ -6,16 +6,19 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from datalake_discovery import object_key
 from public_security_headers import PublicSecurityHeaders
+from public_query import parse_query
+from download_budget import DownloadBudget, WINDOW_SECONDS
 
 SCHEMA = "stellar-testnet-public-downloads-v1"
 CATALOG = Path(__file__).resolve().parents[1] / "web" / "public-downloads.json"
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 MAX_CATALOG = 2 * 1024 * 1024
+DOWNLOAD_BUDGET = DownloadBudget()
 
 
 def _pairs(pairs):
@@ -43,7 +46,7 @@ def _catalog(path):
 
 def resolve_download(query, entries, origin):
     """Resolve only uniquely published, digest-verified retained Testnet exports."""
-    params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+    params = parse_query(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
     if set(params) != {"reset", "key"} or any(len(v) != 1 for v in params.values()):
         raise ValueError("Expected exactly one reset and key")
     reset, key = params["reset"][0], params["key"][0]
@@ -76,8 +79,11 @@ def resolve_download(query, entries, origin):
 
 def handle_download(query, *, path=CATALOG, origin=None):
     """Return (status, headers, body) without contacting upstream or reading secrets."""
+    if not DOWNLOAD_BUDGET.allow_request():
+        return 429, {"Cache-Control": "no-store",
+                     "Retry-After": str(WINDOW_SECONDS)}, b"Download temporarily limited\n"
     try:
-        params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        params = parse_query(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
         if set(params) != {"reset", "key"} or any(len(v) != 1 for v in params.values()):
             raise ValueError("Invalid parameters")
         object_key(params["reset"][0], params["key"][0])

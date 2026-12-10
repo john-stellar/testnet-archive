@@ -11,6 +11,7 @@ import sys
 import tempfile
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -122,6 +123,29 @@ class PublishedArtifactAPITest(unittest.TestCase):
         self.target.write_bytes(b"x" * len(BYTES))
         self.assertEqual(self.request()[0], 503)
         self.assertEqual(self.request(method="HEAD")[:2], (503, b""))
+
+    def test_download_budget_charges_full_artifact_for_ranges_and_head(self):
+        from download_budget import DownloadBudget
+        budget = DownloadBudget(bytes_per_window=len(BYTES), clock=lambda: 0)
+        with patch("public_artifact_downloads.DOWNLOAD_BUDGET", budget):
+            self.assertEqual(self.request(headers={"Range": "bytes=0-0"})[:2],
+                             (206, BYTES[:1]))
+            status, body, headers = self.request(method="HEAD")
+            self.assertEqual((status, body), (429, b""))
+            self.assertIn("Retry-After", headers)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_download_slot_released_after_failure(self):
+        from download_budget import DownloadBudget
+        budget = DownloadBudget(active=1, clock=lambda: 0)
+        with patch("public_artifact_downloads.DOWNLOAD_BUDGET", budget):
+            self.assertTrue(budget.acquire())
+            try:
+                self.assertEqual(self.request()[0], 429)
+            finally:
+                budget.release()
+            self.assertEqual(self.request(ROUTE + "&extra=1")[0], 400)
+            self.assertEqual(self.request()[0], 200)
 
     def test_publication_conflicts_and_configuration(self):
         self.entries.append(dict(self.entries[0]))

@@ -9,7 +9,7 @@ import binascii
 from datetime import date
 import json
 import re
-from urllib.parse import parse_qs
+from public_query import parse_query
 
 from archive_pagination import Cursor, transaction_page
 from testnet_backref import MAX_LEDGER, validate_reset_date
@@ -45,7 +45,7 @@ def _hash(raw):
 
 
 def _query(raw, allowed):
-    values = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(raw, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=len(allowed), errors="strict") if raw else {}
     if any(key not in allowed or len(value) != 1 for key, value in values.items()):
         raise ValueError("Unknown or repeated transaction parameter")

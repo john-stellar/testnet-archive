@@ -4,11 +4,13 @@
 import argparse
 import base64
 import binascii
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 import json
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
+
+from public_query import parse_query
 
 from database_pool import connect_utc
 import testnet_backref as backref
@@ -68,7 +70,7 @@ def parse_request(path, query):
     if resource not in ("ledgers", "transactions"):
         raise ValueError("Invalid resource")
     key = asset_key(parts[1], parts[2:-1])
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+    values = parse_query(query, keep_blank_values=True, strict_parsing=True,
                       max_num_fields=2) if query else {}
     if any(k not in ("limit", "cursor") or len(v) != 1 for k, v in values.items()):
         raise ValueError("Invalid parameters")
@@ -122,7 +124,7 @@ def query_activity(connection, request):
 
 
 def handler(dsn=""):
-    class Handler(PublicSecurityHeaders, BaseHTTPRequestHandler):
+    class Handler(PublicSecurityHeaders, PublicHTTPHandler):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -175,7 +177,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8082)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), handler()) as server:
+    with PublicHTTPServer((args.host, args.port), handler()) as server:
         server.serve_forever()
 
 
