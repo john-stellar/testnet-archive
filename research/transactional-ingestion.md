@@ -142,3 +142,5 @@ database/SQL failures, and errors in optional external evidence configuration
 are not recorded as rejected historical records. Quarantine storage failures
 also fail ingestion. The existing separate upstream object-conflict quarantine
 continues to retain conflicting collector responses.
+
+Follow the [administrator conflict-resolution procedure](administrator/conflict-resolution.md) before retrying a disputed import or recovering committed history.
