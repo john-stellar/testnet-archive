@@ -48,6 +48,12 @@ field is null at the end or an opaque URL-safe token for another page. Pass
 it back with the *same* `q`, reset filter, and typed route. The cursor is
 bound to the normalized query, identifier kind, reset, and last returned
 primary-key position. It uses indexed descending keyset seeks, never OFFSET.
+Search accepts only exact identifiers and limits the raw query string to 4096
+characters. Each search transaction applies a two-second PostgreSQL statement
+budget without relaxing a stricter existing timeout. If storage cannot finish
+within the budget, the service returns HTTP 503 rather than incomplete matches.
+The existing cross-reset search and cursor contract remains unchanged.
+
 As with other archive readers, separate requests do not constitute a
 fixed database snapshot when a backfill occurs between pages.
 

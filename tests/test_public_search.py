@@ -73,6 +73,12 @@ class PublicSearchValidationTest(unittest.TestCase):
             with self.subTest(path=path, query=query), self.assertRaises(ValueError):
                 search._parameters(path, query)
 
+    def test_search_parameter_budget_rejects_oversized_query_before_lookup(self):
+        db = FakeConnection()
+        with self.assertRaisesRegex(ValueError, "too large"):
+            search.read_endpoint(db, search.SEARCH_ROUTE, "q=" + " " * 4096)
+        self.assertEqual(db.statements, [])
+
     def test_keyset_pagination_scoped_to_query_and_reset(self):
         db = FakeConnection([(NEW, 200, 3), (NEW, 100, 2)])
         value = address("G", ACCOUNT)
@@ -170,6 +176,19 @@ class PublicSearchPostgreSQLTest(unittest.TestCase):
                                     (reset, ledger, transaction_index, "native"))
                     self.db.execute("INSERT INTO muxed_account_transaction_activity VALUES (%s,%s,%s,%s,%s)",
                                     (reset, ledger, transaction_index, ACCOUNT, 0))
+
+    def test_search_budget_is_local_and_preserves_stricter_timeout(self):
+        self.db.execute("SET statement_timeout = 0")
+        with self.db.transaction():
+            search.apply_search_budget(self.db)
+            self.assertEqual(self.db.execute("SELECT setting FROM pg_settings WHERE "
+                                             "name = 'statement_timeout'").fetchone(), ("2000",))
+        self.assertEqual(self.db.execute("SHOW statement_timeout").fetchone(), ("0",))
+        self.db.execute("SET statement_timeout = '1s'")
+        with self.db.transaction():
+            search.apply_search_budget(self.db)
+            self.assertEqual(self.db.execute("SHOW statement_timeout").fetchone(), ("1s",))
+        self.assertEqual(self.db.execute("SHOW statement_timeout").fetchone(), ("1s",))
 
     def test_all_search_kinds_with_scoped_pagination(self):
         cases = (("ledgers", "2", 2), ("transactions", HASH.hex(), 4),
