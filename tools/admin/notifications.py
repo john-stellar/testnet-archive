@@ -101,24 +101,32 @@ def _save_state(path, state):
 
 
 def notify_admin(component, alerts, *, recipient=None, state_path=None,
-                 send=send_notification_email, environ=None):
-    """Notify once per active condition; clear conditions re-arm future alerts."""
+                 identity_fields=None, send=send_notification_email, environ=None):
+    """Notify once per active condition; clear conditions re-arm future alerts.
+
+    By default the complete alert object defines its identity. Monitors with
+    volatile measurements can provide stable identity_fields such as
+    ("kind", "endpoint") while retaining the full alert in the email.
+    """
     recipient = resolve_recipient(recipient, environ=environ)
     if recipient is None:
         return 0
     if not isinstance(component, str) or not COMPONENT.fullmatch(component):
         raise ValueError("Invalid administrator notification component")
+    fields = None
+    if identity_fields is not None:
+        if isinstance(identity_fields, str):
+            raise ValueError("Notification identity fields must be a sequence of field names")
+        fields = tuple(identity_fields)
+        if not fields or len(set(fields)) != len(fields) or any(
+                not isinstance(field, str) or not field for field in fields):
+            raise ValueError("Notification identity fields must be unique nonempty names")
     rows = list(alerts)
     active = {}
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Administrator alerts must be JSON objects")
-        identity = dict(row)
-        # Probe measurements vary on every run; deduplicate on the endpoint's
-        # active condition rather than its changing duration or error detail.
-        if component == "public-service":
-            identity.pop("response_seconds", None)
-            identity.pop("error", None)
+        identity = row if fields is None else {field: row[field] for field in fields}
         encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False)
         key = hashlib.sha256((component + "\0" + encoded).encode("utf-8")).hexdigest()
         active[key] = row

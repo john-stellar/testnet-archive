@@ -124,7 +124,8 @@ def main(argv=None):
                       "slow_seconds": args.slow_seconds, "probes": results}, indent=2))
     try:
         notify_admin("public-service", alerts, recipient=recipient,
-                     state_path=args.notification_state)
+                     state_path=args.notification_state,
+                     identity_fields=("kind", "endpoint"))
     except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
         print("ALERT: administrator notification failed: " + type(exc).__name__, file=sys.stderr)
         return 2

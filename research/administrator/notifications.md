@@ -70,6 +70,15 @@ and alert conditions.
 - `tools/public/monitor.py` reports unavailable or slow public endpoints when
   run on a host with the configured local relay.
 
+For another monitor, import `notify_admin` and `resolve_recipient` from
+`tools.admin.notifications`, then pass JSON-object alerts to
+`notify_admin(component, alerts, recipient=resolve_recipient(args.recipient),
+state_path=args.notification_state)`. The complete alert object defines its
+identity by default. If a measurement changes on every scan, supply stable
+`identity_fields` (for example `("kind", "endpoint")`) so one active
+condition does not generate repeat email; the full alert remains in the
+message.
+
 The collection, storage, and public-service monitors share a private
 notification snapshot. By default it is stored in the systemd-provided
 `STATE_DIRECTORY`, `$XDG_STATE_HOME/testnet-archive/`, or

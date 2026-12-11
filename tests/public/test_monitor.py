@@ -25,7 +25,7 @@ class PublicMonitorTests(unittest.TestCase):
             self.assertEqual(kwargs["timeout"], 12)
             Path(command[command.index("--output") + 1]).write_text(body, encoding="utf-8")
             return subprocess.CompletedProcess(
-                command, code, f"{status}\n{mime}\n{elapsed}", ""
+                command, code, f"{status}\\n{mime}\\n{elapsed}", ""
             )
         return run
 
@@ -98,7 +98,8 @@ class PublicMonitorTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(monitor.main([]), 1)
         notify.assert_called_once_with("public-service", expected,
-                                       recipient="operator@example.org", state_path=None)
+                                       recipient="operator@example.org", state_path=None,
+                                       identity_fields=("kind", "endpoint"))
 
 
 if __name__ == "__main__":

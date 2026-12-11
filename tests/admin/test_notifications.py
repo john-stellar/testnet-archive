@@ -19,10 +19,10 @@ class AdministratorNotificationsTest(unittest.TestCase):
         self.state = self.root / "state" / "notifications.json"
         self.send = Mock()
 
-    def notify(self, alerts, recipient="operator@example.org"):
+    def notify(self, alerts, recipient="operator@example.org", identity_fields=None):
         return notifications.notify_admin(
             "public-service", alerts, recipient=recipient,
-            state_path=self.state, send=self.send,
+            state_path=self.state, identity_fields=identity_fields, send=self.send,
         )
 
     def test_active_alerts_are_sent_once_and_rearm_after_clear(self):
@@ -36,14 +36,21 @@ class AdministratorNotificationsTest(unittest.TestCase):
         self.assertEqual(self.notify([alert]), 1)
         self.assertEqual(self.send.call_count, 2)
 
-    def test_public_probe_measurements_do_not_rearm_active_alerts(self):
+    def test_volatile_measurements_can_use_stable_identity_fields(self):
         first = {"kind": "public-endpoint-slow", "endpoint": "catalog",
                  "response_seconds": 3.1}
         second = {"kind": "public-endpoint-slow", "endpoint": "catalog",
                   "response_seconds": 4.8}
-        self.assertEqual(self.notify([first]), 1)
-        self.assertEqual(self.notify([second]), 0)
+        fields = ("kind", "endpoint")
+        self.assertEqual(self.notify([first], identity_fields=fields), 1)
+        self.assertEqual(self.notify([second], identity_fields=fields), 0)
         self.send.assert_called_once_with("operator@example.org", "public-service", [first])
+
+    def test_identity_fields_must_exist(self):
+        with self.assertRaises(KeyError):
+            self.notify([{"kind": "endpoint-slow"}], identity_fields=("kind", "endpoint"))
+        with self.assertRaises(ValueError):
+            self.notify([{"kind": "endpoint-slow"}], identity_fields="kind")
 
     def test_changed_recipient_rearms_active_alerts(self):
         alert = {"kind": "endpoint-slow", "endpoint": "catalog"}
