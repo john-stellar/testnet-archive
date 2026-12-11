@@ -1,6 +1,6 @@
 # The worker image needs Python source and dependency specifications only.
 **
 !requirements.txt
-!deploy/worker/requirements.lock
+!deploy/worker/requirements-worker.txt
 !tools/*.py
 !tools/**/*.py

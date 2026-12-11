@@ -43,7 +43,7 @@ CONFIG_PATHS = (
     "deploy/worker/Dockerfile",
     "deploy/worker/Dockerfile.dockerignore",
     "deploy/worker/README.md",
-    "deploy/worker/requirements.lock",
+    "deploy/worker/requirements-worker.txt",
     "requirements.txt",
     "tools/development/infrastructure-backup.py",
     "vercel.json",

@@ -3,10 +3,20 @@
 The image packages the existing continuous SQLite-backed import worker, not a
 new ingestion implementation. The supported build target is Linux AMD64 with
 Python 3.12. The base image is pinned by OCI index digest; the complete runtime
-dependency version set is committed in `requirements.lock`. Installation is
-wheel-only, without dependency resolution or bytecode compilation. The build
-also checks dependency consistency, including agreement with the repository's
-direct requirements.
+dependency version set is committed in `requirements-worker.txt`, a pip
+requirements file that Dependabot can update. Installation is wheel-only,
+without dependency resolution or bytecode compilation. The build also checks
+dependency consistency, including agreement with the repository's direct
+requirements.
+
+The repository's Dependency and supply-chain security workflow audits the
+base, optional PostgreSQL, connection-pool, and worker requirements with a
+pinned `pip-audit` release on pull requests, pushes to `main`, and weekly.
+Pull requests fail on any known Python dependency vulnerability or dependency
+resolution error. A weekly OpenSSF Scorecard run publishes a supply-chain
+assessment and retains its SARIF report as a workflow artifact. Dependabot
+checks Python requirements, the worker Docker base image, and GitHub Actions
+weekly.
 
 From a clean, reviewed checkout, use Docker with Buildx and BuildKit 0.13 or
 later. From the repository root:
