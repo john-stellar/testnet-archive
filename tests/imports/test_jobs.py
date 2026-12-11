@@ -53,6 +53,12 @@ class ImportJobsTest(unittest.TestCase):
         reopened.control(first, "resume")
         self.assertEqual(run_next(reopened, seen.append)["state"], "completed")
         self.assertEqual(seen, PLAN["objects"])
+        with reopened.connection() as db:
+            attempts = db.execute(
+                "SELECT retry, outcome FROM import_job_attempts ORDER BY id"
+            ).fetchall()
+        self.assertEqual([(row["retry"], row["outcome"]) for row in attempts],
+                         [(0, "succeeded"), (0, "succeeded")])
         self.assertEqual(reopened.get(second)["state"], "canceled")
         with self.assertRaises(ValueError):
             reopened.control(second, "resume")
@@ -87,6 +93,12 @@ class ImportJobsTest(unittest.TestCase):
         self.now += 30
         result = run_next(self.store, fail)
         self.assertEqual((result["state"], result["next_object"]), ("failed", 0))
+        with self.store.connection() as db:
+            attempts = db.execute(
+                "SELECT retry, outcome FROM import_job_attempts ORDER BY id"
+            ).fetchall()
+        self.assertEqual([(row["retry"], row["outcome"]) for row in attempts],
+                         [(0, "interrupted"), (1, "failed")])
         self.assertIsNone(run_next(self.store, self.fail))
 
     def test_expiration_recovers_checkpoint_and_fences_old_worker(self):

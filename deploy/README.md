@@ -85,9 +85,11 @@ on ephemeral runners; it is not the persistent collection or backup host.
 Monitor the explorer, catalog API, retained-download origin, worker,
 and scheduled collection independently. The catalog liveness and readiness
 probes cover different conditions; neither proves historical completeness.
-Use [public service monitoring](../research/public/service-monitoring.md)
-and [worker heartbeats](../research/worker-heartbeats.md) alongside
-storage capacity, queue progress, backup freshness, and verification alerts.
+Use [public service monitoring](../research/public/service-monitoring.md),
+[worker heartbeats](../research/worker-heartbeats.md), and
+[database disk consumption monitoring](../research/database/disk-monitoring.md)
+alongside storage capacity, queue progress, backup freshness, and verification
+alerts.
 A component outage must not be reported as an empty archive or trigger
 unauthorized writes. Deployments, ingress restrictions, provider permissions,
 and restore readiness still require operator verification before production use.
@@ -99,12 +101,15 @@ of retained archive data and database recovery.
 
 ## Infrastructure costs and operational responsibilities
 
-Production costs are not yet measured in this repository. Do not treat a
-free preview, an illustrative rate, or a missing invoice as a funded
-production service. Before commissioning each component, obtain dated
-provider quotes for its region, billing unit, minimum commitment, and
-included allowances. Record actual usage and invoices separately from
-forecasts, including currency, tax, and the billing period.
+This repository records claim-scoped import payload and CPU usage and can
+ingest normalized provider billing and usage snapshots with
+[operating-cost monitoring](../research/operating-cost-monitoring.md). It does
+not contact billing APIs or provision provider alerts. Before commissioning
+each component, obtain dated provider quotes for its region, billing unit,
+minimum commitment, and included allowances. Record actual usage and invoices
+separately from forecasts, including currency, tax, and the billing period.
+Worker estimates are partial operational measurements, not complete bills;
+unknown provider usage or charges remain unknown.
 
 | Cost center | Recurring and variable charges | Operational owner (role) |
 | --- | --- | --- |
