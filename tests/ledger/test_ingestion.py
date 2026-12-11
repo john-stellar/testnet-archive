@@ -67,6 +67,73 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_incremental_imports_in_both_chronological_orders(self):
+        import runpy
+        from psycopg import sql
+        from uuid import uuid4
+        from archive_statistics import read_archive_statistics
+        from tests.ledger.test_order import ordered_fixture
+
+        publish = runpy.run_path(str(tool_path("publish/coverage.py")))["build_committed_coverage"]
+        old, new = "2025-06-18", "2025-08-14"
+        raw = {sequence: hashed_metadata(ordered_fixture(sequence=sequence)[0])
+               for sequence in (2, 3, 4, 6)}
+        batches = (self.batch(2, 3, [raw[2], raw[3]], old),
+                   self.batch(3, 4, [raw[3], raw[4]], old),
+                   self.batch(6, 6, [raw[6]], old),
+                   self.batch(2, 2, [raw[2]], new))
+        identities = ({(old, 2), (old, 3)}, {(old, 3), (old, 4)},
+                      {(old, 6)}, {(new, 2)})
+        original_files = [path.read_bytes() for pair in batches for path in pair]
+
+        def snapshot():
+            with self.db.transaction():
+                return (
+                    set(self.db.execute("SELECT * FROM ingested_batches").fetchall()),
+                    set(self.db.execute("SELECT * FROM ingested_ledgers").fetchall()),
+                )
+
+        self.db.autocommit = True
+        final = []
+        for order in (range(len(batches)), reversed(range(len(batches)))):
+            schema = sql.Identifier("import_order_" + uuid4().hex)
+            self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+            self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+            self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+            ingestion.initialize(self.db)
+            seen = set()
+            previous = snapshot()
+            self.assertEqual(previous, (set(), set()))
+            for index in order:
+                with self.subTest(order=len(final), batch=index):
+                    ingestion.ingest(self.db, *batches[index])
+                    seen.update(identities[index])
+                    current = snapshot()
+                    self.assertTrue(all(before <= after for before, after in zip(previous, current)))
+                    self.assertEqual(len(current[0]), len(previous[0]) + 1)
+                    self.assertEqual({(row[0].isoformat(), row[1], bytes(row[2]))
+                                      for row in current[1]},
+                                     {(reset, seq, raw[seq]) for reset, seq in seen})
+                    coverage = publish(self.db)
+                    covered = {(row["reset_date"], seq) for row in coverage["resets"]
+                               for first, last in row["ranges"]
+                               for seq in range(first, last + 1)}
+                    self.assertEqual(covered, seen)
+                    stats = read_archive_statistics(self.db)
+                    ingestion.ingest(self.db, *batches[index])
+                    self.assertEqual(snapshot(), current)
+                    self.assertEqual(publish(self.db), coverage)
+                    self.assertEqual(read_archive_statistics(self.db), stats)
+                    previous = current
+            self.assertEqual(publish(self.db)["resets"], [
+                {"reset_date": old, "ranges": [[2, 4], [6, 6]]},
+                {"reset_date": new, "ranges": [[2, 2]]},
+            ])
+            final.append((snapshot(), read_archive_statistics(self.db),
+                          ingestion.archive_summary(self.db)["totals"]))
+        self.assertEqual(final[0], final[1])
+        self.assertEqual([path.read_bytes() for pair in batches for path in pair], original_files)
+
     def test_incremental_account_and_contract_activity(self):
         from psycopg import sql
         from uuid import uuid4
