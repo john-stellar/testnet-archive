@@ -67,10 +67,10 @@ class BackupRetentionTest(unittest.TestCase):
             self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         yesterday = self.snapshot(
             self.backups, datetime(2026, 12, 10, 1, tzinfo=timezone.utc))
-        november_early = self.snapshot(
-            self.backups, datetime(2026, 11, 10, 1, tzinfo=timezone.utc))
-        november_latest = self.snapshot(
-            self.backups, datetime(2026, 11, 28, 1, tzinfo=timezone.utc))
+        october_early = self.snapshot(
+            self.backups, datetime(2026, 10, 10, 1, tzinfo=timezone.utc))
+        october_latest = self.snapshot(
+            self.backups, datetime(2026, 10, 28, 1, tzinfo=timezone.utc))
         january_latest = self.snapshot(
             self.backups, datetime(2026, 1, 15, 1, tzinfo=timezone.utc))
         outside_window = self.snapshot(
@@ -78,9 +78,9 @@ class BackupRetentionTest(unittest.TestCase):
 
         report = prune_backups(self.backups, now=self.now)
         self.assertEqual(set(report["keep"]), {
-            today_latest, yesterday, november_latest, january_latest})
+            today_latest, yesterday, october_latest, january_latest})
         self.assertEqual(set(report["eligible"]), {
-            today_early, november_early, outside_window})
+            today_early, october_early, outside_window})
         self.assertEqual(report["prune"], [])
         self.assertEqual(len(report["blocked"]), 3)
 
