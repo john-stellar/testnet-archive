@@ -30,6 +30,7 @@ class PublicMonitorTests(unittest.TestCase):
         target = monitor.targets()[0]
         result = monitor.probe(target, 3, self.runner())
         self.assertTrue(result["available"])
+        self.assertEqual(result["status_code"], 200)
         self.assertEqual(result["response_seconds"], 0.2)
         self.assertFalse(result["slow"])
         result = monitor.probe(target, 3, self.runner(elapsed="3.1"))
@@ -45,6 +46,8 @@ class PublicMonitorTests(unittest.TestCase):
                 result = monitor.probe(target, 3, self.runner(**options))
                 self.assertFalse(result["available"])
                 self.assertIsNotNone(result["error"])
+                if "status" in options:
+                    self.assertEqual(result["status_code"], int(options["status"]))
 
     def test_json_contract(self):
         target = monitor.targets()[1]
@@ -62,10 +65,17 @@ class PublicMonitorTests(unittest.TestCase):
         self.assertFalse(result["available"])
         self.assertEqual(result["error"], "probe deadline exceeded")
 
-    def test_optional_api_and_all_probes(self):
+    def test_optional_api_probes_and_all_endpoints_continue(self):
         self.assertEqual(len(monitor.targets()), 3)
         api = monitor.api_origin("https://archive.example/")
-        self.assertEqual(monitor.targets(api)[-1][1], "https://archive.example/api/v1")
+        api_targets = monitor.targets(api)[-3:]
+        self.assertEqual([row[0] for row in api_targets],
+                         ["api_discovery", "api_liveness", "api_readiness"])
+        self.assertEqual([row[1] for row in api_targets], [
+            "https://archive.example/api/v1",
+            "https://archive.example/api/v1/health/live",
+            "https://archive.example/api/v1/health/ready",
+        ])
         for invalid in ("http://archive.example", "https://user@archive.example",
                         "https://archive.example/admin", "https://archive.example?x=1"):
             with self.assertRaises(argparse.ArgumentTypeError):
@@ -73,9 +83,42 @@ class PublicMonitorTests(unittest.TestCase):
         seen = []
         def check(target, threshold):
             seen.append(target[0])
-            return {"available": False}
-        self.assertEqual(len(monitor.monitor(api, 3, check)), 4)
-        self.assertEqual(seen, ["homepage", "catalog", "openapi", "api"])
+            return {"endpoint": target[0], "available": False,
+                    "response_seconds": 0.1, "slow": False}
+        results = monitor.monitor(api, 3, check)
+        self.assertEqual(len(results), 6)
+        self.assertEqual(seen, ["homepage", "catalog", "openapi",
+                                "api_discovery", "api_liveness", "api_readiness"])
+
+    def test_api_error_rate_and_latency_summary(self):
+        results = [
+            {"endpoint": "api_discovery", "available": True,
+             "response_seconds": 0.1, "slow": False},
+            {"endpoint": "api_liveness", "available": False,
+             "response_seconds": 0.4, "slow": False},
+            {"endpoint": "api_readiness", "available": True,
+             "response_seconds": 0.2, "slow": False},
+        ]
+        metrics = monitor.api_metrics(results)
+        self.assertTrue(metrics["configured"])
+        self.assertEqual(metrics["probe_count"], 3)
+        self.assertEqual(metrics["error_count"], 1)
+        self.assertEqual(metrics["error_rate"], 0.3333)
+        self.assertEqual(metrics["slow_count"], 0)
+        self.assertEqual(metrics["latency_ms"], {"p50": 200.0, "p95": 400.0, "max": 400.0})
+
+    def test_unconfigured_api_has_no_fabricated_rate(self):
+        metrics = monitor.api_metrics([])
+        self.assertFalse(metrics["configured"])
+        self.assertEqual(metrics["probe_count"], 0)
+        self.assertIsNone(metrics["error_rate"])
+        self.assertEqual(metrics["latency_ms"], {"p50": None, "p95": None, "max": None})
+
+    def test_api_error_rate_threshold_validation(self):
+        for value in (float("nan"), float("inf"), -0.01, 1.01):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                monitor.api_error_rate(value)
+        self.assertEqual(monitor.api_error_rate(0.05), 0.05)
 
 
 if __name__ == "__main__":

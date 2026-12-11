@@ -1,4 +1,4 @@
-"""Check public protocol and diagnostic privacy with synthetic data."""
+"""Check public protocol, request telemetry, and diagnostic privacy with synthetic data."""
 
 from contextlib import closing
 from http.client import HTTPConnection
@@ -46,7 +46,7 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
             response = conn.getresponse()
             return response.status, dict(response.getheaders()), response.read()
 
-    def test_protocol_errors_and_request_logs_are_sanitized(self):
+    def test_protocol_errors_and_request_metrics_are_sanitized(self):
         with self.assertLogs("archive.public_http", level="INFO") as captured:
             status, headers, body = self.request("GET")
             self.assertEqual(status, 204)
@@ -57,16 +57,23 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
             self.assertNotIn(MARKER.encode(), body)
         output = "\n".join(captured.output)
         self.assertNotIn(MARKER, output)
+        self.assertNotIn("/example", output)
         self.assertIn("status=204", output)
         self.assertIn("status=400", output)
+        self.assertIn("latency_ms=", output)
+        self.assertIn("completed=true", output)
 
-    def test_unexpected_failure_logs_only_fixed_message(self):
+    def test_unexpected_failure_records_incomplete_request_without_details(self):
         from http.client import RemoteDisconnected
-        with self.assertLogs("archive.public_http", level="ERROR") as captured:
+        with self.assertLogs("archive.public_http", level="INFO") as captured:
             with self.assertRaises(RemoteDisconnected):
                 self.request("PUT")
-        self.assertNotIn(MARKER, "\n".join(captured.output))
-        self.assertIn("Public HTTP request failed", captured.output[0])
+        output = "\n".join(captured.output)
+        self.assertNotIn(MARKER, output)
+        self.assertIn("Public HTTP request failed", output)
+        self.assertIn("status=500", output)
+        self.assertIn("latency_ms=", output)
+        self.assertIn("completed=false", output)
 
     def test_all_public_http_handlers_use_shared_boundary(self):
         for name in ("source-inventory-api", "public-ledger-api",

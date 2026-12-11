@@ -8,12 +8,18 @@ on:
     paths:
       - 'tools/public/monitor.py'
       - 'tests/public/test_monitor.py'
+      - 'tools/public/http.py'
+      - 'tests/public/test_http_privacy.py'
+      - 'research/public/service-monitoring.md'
       - '.github/workflows/public-service-monitoring.yml'
   push:
     branches: [main]
     paths:
       - 'tools/public/monitor.py'
       - 'tests/public/test_monitor.py'
+      - 'tools/public/http.py'
+      - 'tests/public/test_http_privacy.py'
+      - 'research/public/service-monitoring.md'
       - '.github/workflows/public-service-monitoring.yml'
 
 permissions:
@@ -25,7 +31,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests/public -p test_monitor.py -v
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: '3.12'
+          dependencies: base
+      - run: python -m unittest discover -s tests/public -p test_monitor.py -v
+      - run: python -m unittest discover -s tests/public -p test_http_privacy.py -v
 
   public-service:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -33,7 +44,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - name: Measure availability and response times
+      - name: Measure availability, API latency, and error rates
         env:
           API_ORIGIN: ${{ vars.PUBLIC_API_ORIGIN }}
         run: |
