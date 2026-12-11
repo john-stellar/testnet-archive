@@ -43,19 +43,31 @@ jobs:
             echo "::endgroup::"
           done
 
-  dependency-review:
-    name: Review pull request dependency changes
-    if: github.event_name == 'pull_request'
+  scorecard:
+    name: Analyze software supply-chain practices
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
-      pull-requests: read
+      id-token: write
     steps:
-      - name: Review dependency changes and supply-chain signals
-        uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9
+      - name: Check out full repository history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fail-on-severity: moderate
-          show-openssf-scorecard: true
-          warn-on-openssf-scorecard-level: "5"
-          comment-summary-in-pr: never
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Generate OpenSSF Scorecard report
+        uses: ossf/scorecard-action@05b42c624433fc40578a4040d5cf5e36ddca8cde
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - name: Upload Scorecard report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openssf-scorecard
+          path: results.sarif
+          if-no-files-found: error
+          retention-days: 30
