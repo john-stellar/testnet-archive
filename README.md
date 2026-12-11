@@ -6,6 +6,8 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
 
+See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
+
 ## Local development
 
 Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
