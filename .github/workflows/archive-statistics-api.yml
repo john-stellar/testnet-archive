@@ -2,6 +2,8 @@ name: Public archive statistics API
 
 on:
   push:
+    branches:
+      - main
     paths:
       - ".github/actions/setup-python/**"
       - "tools/archive/statistics-api.py"
@@ -18,6 +20,10 @@ on:
       - "tests/archive/test_statistics_api.py"
       - ".github/workflows/archive-statistics-api.yml"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event_name == 'schedule' && github.run_id || github.event_name == 'workflow_dispatch' && 'manual' || 'ci' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
