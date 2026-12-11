@@ -354,7 +354,7 @@ def assess(period_start, period_end, *, provider_report=None, worker_usage=None,
             "status": egress_status,
         },
         "warning_percent": warning_percent,
-        "unknown_thresholds": unknown_thresholds,
+        "unknown_thresholds": sorted(unknown_thresholds),
         "alerts": alerts,
         "scope": (
             "Provider totals are actual only to the extent the normalized export is complete. "
