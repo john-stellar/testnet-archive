@@ -9,6 +9,8 @@ import argparse
 import json
 import re
 
+from tools.storage.permissions import archive_deletion_denials
+
 
 def storage_policy(bucket, prefix, role):
     """Return a policy for one nonempty namespace in a general-purpose bucket."""
@@ -40,6 +42,7 @@ def storage_policy(bucket, prefix, role):
             "Resource": objects,
         },
     ]
+    statements.extend(archive_deletion_denials(bucket_arn, objects))
     if role == "publisher":
         statements.append({
             "Effect": "Allow",

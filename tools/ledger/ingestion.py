@@ -19,7 +19,7 @@ from activity_associations import generate_activity
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
 from archive_statistics import (add_counts, initialize_statistics, read_archive_statistics,
-                                rebuild_statistics)
+                                read_import_growth, rebuild_statistics)
 from historical_quarantine import ConflictingHistoricalRecord, quarantine_rejected
 
 # Version the materialized ledger projections and statistics, not the source
@@ -426,7 +426,7 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                 archive.verify_sequences(staged, first, last, max_decoded_bytes,
                                          on_record=store)
                 flush()
-                add_counts(connection, reset, delta)
+                add_counts(connection, reset, delta, key)
         # The outer transaction has committed before the caller sees success.
         return {"reset_date": reset, "source_key": key,
                 "ledger_count": last - first + 1, "independent_verification": evidence}
@@ -438,6 +438,8 @@ def main(argv=None):
     mode.add_argument("--initialize", action="store_true")
     mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
     mode.add_argument("--statistics", action="store_true", help="Emit per-reset statistics as JSON")
+    mode.add_argument("--import-history", action="store_true",
+                      help="Emit cumulative logical storage growth and recent imports as JSON")
     mode.add_argument("--projection-version", action="store_true",
                       help="Report stored and supported derived database versions")
     mode.add_argument("--rebuild-derived", action="store_true",
@@ -453,7 +455,11 @@ def main(argv=None):
     parser.add_argument("--checkpoint-reset")
     parser.add_argument("--checkpoint-ledger", type=int)
     parser.add_argument("--checkpoint-hash")
+    parser.add_argument("--history-limit", type=int)
+    parser.add_argument("--history-before", type=int)
     args = parser.parse_args(argv)
+    if not args.import_history and (args.history_limit is not None or args.history_before is not None):
+        parser.error("History pagination requires --import-history")
     checkpoint = (args.checkpoint_reset, args.checkpoint_ledger, args.checkpoint_hash)
     if any(value is not None for value in checkpoint):
         if any(value is None for value in checkpoint):
@@ -463,7 +469,7 @@ def main(argv=None):
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
     if (args.initialize or args.summary or args.statistics or args.rebuild_derived
-            or args.projection_version or args.update_activity):
+            or args.import_history or args.projection_version or args.update_activity):
         if args.artifact or args.manifest or args.pin_catalog or checkpoint or args.index_activity:
             parser.error("Run maintenance or summary separately from ingestion")
     elif not args.artifact or not args.manifest:
@@ -485,6 +491,10 @@ def main(argv=None):
                 print(json.dumps(archive_summary(connection)))
             elif args.statistics:
                 print(json.dumps(read_archive_statistics(connection)))
+            elif args.import_history:
+                print(json.dumps(read_import_growth(connection,
+                    limit=100 if args.history_limit is None else args.history_limit,
+                    before=args.history_before)))
             else:
                 print(json.dumps(ingest(connection, args.artifact, args.manifest,
                                         pin_catalog=args.pin_catalog,
