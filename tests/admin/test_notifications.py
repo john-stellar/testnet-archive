@@ -36,6 +36,15 @@ class AdministratorNotificationsTest(unittest.TestCase):
         self.assertEqual(self.notify([alert]), 1)
         self.assertEqual(self.send.call_count, 2)
 
+    def test_public_probe_measurements_do_not_rearm_active_alerts(self):
+        first = {"kind": "public-endpoint-slow", "endpoint": "catalog",
+                 "response_seconds": 3.1}
+        second = {"kind": "public-endpoint-slow", "endpoint": "catalog",
+                  "response_seconds": 4.8}
+        self.assertEqual(self.notify([first]), 1)
+        self.assertEqual(self.notify([second]), 0)
+        self.send.assert_called_once_with("operator@example.org", "public-service", [first])
+
     def test_changed_recipient_rearms_active_alerts(self):
         alert = {"kind": "endpoint-slow", "endpoint": "catalog"}
         self.assertEqual(self.notify([alert]), 1)

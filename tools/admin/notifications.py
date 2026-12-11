@@ -113,7 +113,13 @@ def notify_admin(component, alerts, *, recipient=None, state_path=None,
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Administrator alerts must be JSON objects")
-        encoded = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        identity = dict(row)
+        # Probe measurements vary on every run; deduplicate on the endpoint's
+        # active condition rather than its changing duration or error detail.
+        if component == "public-service":
+            identity.pop("response_seconds", None)
+            identity.pop("error", None)
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False)
         key = hashlib.sha256((component + "\0" + encoded).encode("utf-8")).hexdigest()
         active[key] = row
 
