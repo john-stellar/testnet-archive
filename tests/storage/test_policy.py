@@ -21,6 +21,15 @@ class StoragePolicyTest(unittest.TestCase):
                  "Condition": {"StringLike": {"s3:prefix": "testnet/reset/*"}}},
                 {"Effect": "Allow", "Action": "s3:GetObject",
                  "Resource": "arn:aws:s3:::archive-bucket/testnet/reset/*"},
+                {"Effect": "Deny", "Action": [
+                    "s3:DeleteObject", "s3:DeleteObjectVersion",
+                    "s3:BypassGovernanceRetention", "s3:PutObjectRetention",
+                    "s3:PutObjectLegalHold",
+                ], "Resource": "arn:aws:s3:::archive-bucket/testnet/reset/*"},
+                {"Effect": "Deny", "Action": [
+                    "s3:DeleteBucket", "s3:PutLifecycleConfiguration",
+                    "s3:PutBucketVersioning", "s3:PutBucketObjectLockConfiguration",
+                ], "Resource": "arn:aws:s3:::archive-bucket"},
             ],
         })
         pattern = policy["Statement"][0]["Condition"]["StringLike"]["s3:prefix"]
@@ -38,6 +47,19 @@ class StoragePolicyTest(unittest.TestCase):
             "Resource": "arn:aws:s3:::archive-bucket/testnet/*",
             "Condition": {"StringEquals": {"s3:if-none-match": "*"}},
         })
+
+    def test_deletion_denial_covers_only_archive_namespace(self):
+        for role in ("reader", "publisher"):
+            policy = storage_policy("archive-bucket", "testnet", role)
+            denials = [s for s in policy["Statement"] if s["Effect"] == "Deny"]
+            self.assertEqual(len(denials), 2)
+            for reset in ("old-reset", "new-reset"):
+                resource = f"arn:aws:s3:::archive-bucket/testnet/{reset}/manifest.json"
+                self.assertTrue(fnmatch.fnmatchcase(resource, denials[0]["Resource"]))
+            self.assertFalse(fnmatch.fnmatchcase(
+                "arn:aws:s3:::archive-bucket/testnet-other/file",
+                denials[0]["Resource"]))
+            self.assertEqual(denials[1]["Resource"], "arn:aws:s3:::archive-bucket")
 
     def test_rejects_empty_or_policy_expanding_inputs(self):
         for prefix in ("", "/", "*", "testnet?", "testnet/*", "/testnet",
