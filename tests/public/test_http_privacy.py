@@ -3,6 +3,7 @@
 from contextlib import closing
 from http.client import HTTPConnection
 import importlib.util
+import logging
 from pathlib import Path
 import sys
 from threading import Thread
@@ -74,6 +75,31 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
         self.assertIn("status=500", output)
         self.assertIn("latency_ms=", output)
         self.assertIn("completed=false", output)
+
+    def test_server_enables_info_metrics_when_logging_is_unconfigured(self):
+        root = logging.getLogger()
+        request_logger = logging.getLogger("archive.public_http")
+        original_handlers = root.handlers[:]
+        original_root_level = root.level
+        original_logger_level = request_logger.level
+        try:
+            for handler in original_handlers:
+                root.removeHandler(handler)
+            root.setLevel(logging.WARNING)
+            server = PublicHTTPServer(("127.0.0.1", 0), ExampleHandler)
+            try:
+                self.assertEqual(request_logger.level, logging.INFO)
+                self.assertTrue(root.handlers)
+                self.assertEqual(root.level, logging.INFO)
+            finally:
+                server.server_close()
+        finally:
+            for handler in root.handlers[:]:
+                root.removeHandler(handler)
+            for handler in original_handlers:
+                root.addHandler(handler)
+            root.setLevel(original_root_level)
+            request_logger.setLevel(original_logger_level)
 
     def test_all_public_http_handlers_use_shared_boundary(self):
         for name in ("source-inventory-api", "public-ledger-api",

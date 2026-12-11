@@ -31,9 +31,11 @@ sanitized INFO log event after processing each request, with numeric `status`,
 query strings, headers, peer addresses, and response bodies. A deployment log
 collector can aggregate `status >= 400` as the HTTP error rate, `status >= 500`
 as the server-error rate, and latency percentiles from `latency_ms`; count
-`completed=false` as failed even if a response status was already sent. No
-in-process counters, public metrics endpoint, or production log aggregation
-service is provisioned by this repository.
+`completed=false` as failed even if a response status was already sent. The
+shared server enables INFO logging by default when the process has no logging
+configuration; deployments with their own handlers must retain INFO events
+from `archive.public_http`. No in-process counters, public metrics endpoint,
+or production log aggregation service is provisioned by this repository.
 
 Run manually from the repository root with Python 3.10+ and curl:
 

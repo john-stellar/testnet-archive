@@ -53,6 +53,12 @@ class PublicHTTPHandler(BaseHTTPRequestHandler):
 
 
 class PublicHTTPServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        LOGGER.setLevel(logging.INFO)
+        if not logging.getLogger().handlers:
+            logging.basicConfig(level=logging.INFO)
+        super().__init__(*args, **kwargs)
+
     def handle_error(self, request, client_address):
         # Keep the default failure/connection lifecycle without printing a
         # traceback, local filesystem paths, or exception arguments.
