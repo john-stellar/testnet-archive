@@ -67,7 +67,8 @@ def read_workers(database, now):
             "stopped_at": row["stopped_at"],
             "status": status,
         })
-    status = workers[0]["status"] if workers else "unknown"
+    current = next((worker for worker in workers if worker["status"] != "stopped"), None)
+    status = current["status"] if current else ("stopped" if workers else "unknown")
     return {"configured": True, "status": status, "workers": workers}
 
 
@@ -246,7 +247,8 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
         worker_report = read_workers(database, now)
         has_work = queue_depth > 0 or any(row["state"] in ACTIVE for row in rows)
         if worker_report["status"] == "stale":
-            worker = worker_report["workers"][0]
+            worker = next(worker for worker in worker_report["workers"]
+                          if worker["status"] != "stopped")
             alerts["worker-heartbeat:" + worker["worker_id"]] = {
                 "kind": "import-worker-heartbeat-stale",
                 "worker_id": worker["worker_id"],

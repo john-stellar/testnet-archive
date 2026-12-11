@@ -114,7 +114,8 @@ class WorkerMonitoringTest(unittest.TestCase):
         self.notify.assert_called_once()
 
     def test_stopped_worker_heartbeat_alerts_when_work_is_queued(self):
-        self.job(1)
+        with contextlib.closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("INSERT INTO import_jobs VALUES (1, 'queued', 0, 5, NULL)")
         self.worker_table()
         self.worker("d" * 32, registered_at=90, heartbeat_at=90, stopped_at=95)
         result, report = self.scan()
@@ -122,6 +123,26 @@ class WorkerMonitoringTest(unittest.TestCase):
         self.assertEqual(report["worker_heartbeats"]["status"], "stopped")
         self.assertEqual(report["alerts"][0]["kind"], "import-worker-heartbeat-missing")
         self.assertEqual(report["alerts"][0]["worker_status"], "stopped")
+        self.assertEqual(report["alerts"][0]["queued_jobs"], 1)
+        self.assertEqual(report["alerts"][0]["active_jobs"], 0)
+
+    def test_newest_stopped_worker_does_not_mask_an_older_live_worker(self):
+        self.worker_table()
+        self.worker("e" * 32, registered_at=90, heartbeat_at=100)
+        self.worker("f" * 32, registered_at=99, heartbeat_at=99, stopped_at=100)
+        _, report = self.scan()
+        self.assertEqual(report["worker_heartbeats"]["status"], "online")
+        self.assertEqual(report["alerts"], [])
+
+    def test_newest_stopped_worker_does_not_mask_an_older_stale_worker(self):
+        self.worker_table()
+        self.worker("a" * 32, registered_at=90, heartbeat_at=60)
+        self.worker("b" * 32, registered_at=99, heartbeat_at=99, stopped_at=100)
+        result, report = self.scan()
+        self.assertEqual(result, 1)
+        self.assertEqual(report["worker_heartbeats"]["status"], "stale")
+        self.assertEqual(report["alerts"][0]["kind"], "import-worker-heartbeat-stale")
+        self.assertEqual(report["alerts"][0]["worker_id"], "a" * 32)
 
     def test_fresh_claim_rates_aggregate_and_low_rate_alerts_are_configurable(self):
         self.job(1)

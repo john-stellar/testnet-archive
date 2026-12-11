@@ -21,9 +21,11 @@ When the worker has created its `import_workers` table, the monitor reports the
 100 most recent registrations and derives their status from the persisted
 heartbeat interval and timestamp. A registration is online until three
 heartbeat intervals have elapsed, stale after that, and stopped when the
-worker recorded an orderly shutdown. The latest registration determines the
-current worker status, so an older crashed process does not override a newer
-worker. A stale latest registration emits `import-worker-heartbeat-stale`;
+worker recorded an orderly shutdown. The newest registration that has not
+recorded a stop determines the current worker status, so an older crashed
+process does not override a newer live worker, and a newer stopped one does not
+hide an older live worker. A stale current registration emits
+`import-worker-heartbeat-stale`;
 repeated notifications are suppressed until the condition clears. A missing
 registry table or an empty registry is reported as `unknown`, not as a healthy
 worker. If queued or active work exists while the registry is unknown or the
