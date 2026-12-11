@@ -1,5 +1,5 @@
 [Unit]
-Description=Monitor Stellar Testnet archive import backlog and failures
+Description=Monitor Stellar Testnet archive import backlog, failures, and retries
 # Optional administrator email: see research/imports/alerts.md.
 
 [Service]
@@ -9,5 +9,5 @@ StateDirectory=testnet-archive
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=true
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --queue-depth-threshold 100
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --queue-depth-threshold 100 --rate-window-seconds 3600 --minimum-attempts 10 --failure-rate-threshold 0.1 --retry-rate-threshold 0.25
 TimeoutStartSec=60s

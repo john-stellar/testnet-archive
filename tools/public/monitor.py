@@ -50,7 +50,7 @@ def probe(target, threshold, run=subprocess.run):
                 "curl", "--disable", "--silent", "--show-error", "--proto", "=https",
                 "--connect-timeout", "5", "--max-time", str(TIMEOUT),
                 "--max-filesize", str(LIMIT), "--output", str(body),
-                "--write-out", "%{http_code}\\n%{content_type}\\n%{time_total}",
+                "--write-out", "%{http_code}\n%{content_type}\n%{time_total}",
                 url,
             ], capture_output=True, text=True, timeout=TIMEOUT + 2, check=False)
             if completed.returncode:

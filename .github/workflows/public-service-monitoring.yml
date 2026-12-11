@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s tests/public -p test_monitor.py -v
 
   public-service:
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Measure availability and response times
         env:
           API_ORIGIN: ${{ vars.PUBLIC_API_ORIGIN }}
@@ -45,7 +45,7 @@ jobs:
           python3 tools/public/monitor.py "${args[@]}" | tee public-monitor.json
       - name: Retain measurements
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-service-measurements
           path: public-monitor.json

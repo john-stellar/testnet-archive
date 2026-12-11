@@ -25,7 +25,7 @@ class PublicMonitorTests(unittest.TestCase):
             self.assertEqual(kwargs["timeout"], 12)
             Path(command[command.index("--output") + 1]).write_text(body, encoding="utf-8")
             return subprocess.CompletedProcess(
-                command, code, f"{status}\\n{mime}\\n{elapsed}", ""
+                command, code, f"{status}\n{mime}\n{elapsed}", ""
             )
         return run
 

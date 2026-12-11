@@ -3,6 +3,7 @@
 import configparser
 import contextlib
 import importlib.util
+import json
 import io
 from pathlib import Path
 import sqlite3
@@ -29,8 +30,9 @@ class ImportAlertsTest(unittest.TestCase):
                        objects TEXT, lease_token TEXT)""")
         self.notify = Mock()
         self.now = 100
-        for redirect in (contextlib.redirect_stdout, contextlib.redirect_stderr):
-            stream = io.StringIO()
+        self.stdout, self.stderr = io.StringIO(), io.StringIO()
+        for redirect, stream in ((contextlib.redirect_stdout, self.stdout),
+                                 (contextlib.redirect_stderr, self.stderr)):
             self.addCleanup(stream.close)
             context = redirect(stream)
             context.__enter__()
@@ -41,10 +43,30 @@ class ImportAlertsTest(unittest.TestCase):
             db.execute("INSERT OR REPLACE INTO import_jobs VALUES (?,?,?,?,?,?,?)",
                        (job_id, state, cursor, 5, expires, "private object", "private token"))
 
-    def scan(self, recipient="operator@example.org", *, queue_depth_threshold=100):
+    def attempt(self, job_id, object_index, started_at, *, retry=False, outcome="succeeded"):
+        with contextlib.closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS import_job_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                object_index INTEGER NOT NULL,
+                started_at REAL NOT NULL,
+                finished_at REAL,
+                retry INTEGER NOT NULL,
+                outcome TEXT NOT NULL
+            )""")
+            db.execute("""INSERT INTO import_job_attempts
+                (job_id, object_index, started_at, finished_at, retry, outcome)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                       (job_id, object_index, started_at,
+                        None if outcome == "running" else started_at + 1,
+                        int(retry), outcome))
+
+    def scan(self, recipient="operator@example.org", *, queue_depth_threshold=100,
+             **rate_options):
         return alerts.monitor(self.database, self.state, 60, recipient,
                               clock=lambda: self.now, notify=self.notify,
-                              queue_depth_threshold=queue_depth_threshold)
+                              queue_depth_threshold=queue_depth_threshold,
+                              **rate_options)
 
     def test_failure_and_expiry_notify_once_even_after_restart(self):
         self.row(1, "failed")
@@ -132,9 +154,9 @@ class ImportAlertsTest(unittest.TestCase):
     def test_cli_uses_shared_administrator_recipient(self):
         self.row(1, "failed")
         args = ["--database", str(self.database), "--state", str(self.state)]
-        with patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}), \
-                patch.object(alerts, "mail_alerts") as notify:
-            self.assertEqual(alerts.main(args), 1)
+        with patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}):
+            with patch.object(alerts, "mail_alerts") as notify:
+                self.assertEqual(alerts.main(args), 1)
         notify.assert_called_once()
         self.assertEqual(notify.call_args.args[0], "operator@example.org")
         self.assertEqual(notify.call_args.args[1][0]["kind"], "import-failed")
@@ -152,6 +174,55 @@ class ImportAlertsTest(unittest.TestCase):
             alerts.main(args + ["--recipient", "a@example.org\nBcc: b@example.org"])
         self.assertEqual(raised.exception.code, 2)
 
+    def test_failure_and_retry_rates_alert_and_report_recent_attempts(self):
+        for index in range(10):
+            outcome = ("failed" if index == 0 else
+                       "interrupted" if index == 1 else "succeeded")
+            self.attempt(index + 1, index, self.now - index,
+                         retry=index < 3, outcome=outcome)
+        self.assertEqual(self.scan(
+            rate_window_seconds=60,
+            minimum_attempts=10,
+            failure_rate_threshold=0.2,
+            retry_rate_threshold=0.3,
+        ), 1)
+        kinds = {alert["kind"] for alert in self.notify.call_args.args[1]}
+        self.assertEqual(kinds, {"import-failure-rate", "import-retry-rate"})
+        report = json.loads(self.stdout.getvalue().splitlines()[-1])
+        self.assertEqual(report["attempt_rates"], {
+            "window_seconds": 60,
+            "minimum_attempts": 10,
+            "attempts": 10,
+            "failed_attempts": 1,
+            "interrupted_attempts": 1,
+            "failure_attempts": 2,
+            "retry_attempts": 3,
+            "in_progress_attempts": 0,
+            "failure_rate": 0.2,
+            "retry_rate": 0.3,
+            "failure_rate_threshold": 0.2,
+            "retry_rate_threshold": 0.3,
+        })
+
+    def test_attempt_rates_ignore_old_attempts_and_wait_for_minimum_sample(self):
+        for index in range(3):
+            self.attempt(index + 1, index, 0, retry=True, outcome="failed")
+        for index in range(4):
+            self.attempt(index + 4, index, self.now - index,
+                         retry=True, outcome="failed")
+        options = {
+            "rate_window_seconds": 60,
+            "minimum_attempts": 5,
+            "failure_rate_threshold": 0.2,
+            "retry_rate_threshold": 0.25,
+        }
+        self.assertEqual(self.scan(**options), 0)
+        report = json.loads(self.stdout.getvalue().splitlines()[-1])
+        self.assertEqual(report["attempt_rates"]["attempts"], 4)
+        self.attempt(8, 4, self.now, retry=True, outcome="failed")
+        self.assertEqual(self.scan(**options), 1)
+        self.assertEqual(self.notify.call_count, 1)
+
     def test_sendmail_uses_fixed_command_and_sanitized_payload(self):
         with patch("tools.admin.notifications.subprocess.run") as run:
             alerts.mail_alerts("operator@example.org", [{"job_id": 1}])
@@ -164,6 +235,10 @@ class ImportAlertsTest(unittest.TestCase):
         cfg.read(ROOT / "deploy/systemd/testnet-archive-import-alerts.service")
         self.assertIn("--database %S/testnet-archive/import-jobs.sqlite", cfg["Service"]["ExecStart"])
         self.assertEqual(cfg["Service"]["UMask"], "0077")
+        self.assertIn("--rate-window-seconds 3600", cfg["Service"]["ExecStart"])
+        self.assertIn("--minimum-attempts 10", cfg["Service"]["ExecStart"])
+        self.assertIn("--failure-rate-threshold 0.1", cfg["Service"]["ExecStart"])
+        self.assertIn("--retry-rate-threshold 0.25", cfg["Service"]["ExecStart"])
         cfg.read(ROOT / "deploy/systemd/testnet-archive-import-alerts.timer")
         self.assertEqual(cfg["Timer"]["OnCalendar"], "*:0/5")
         self.assertTrue(cfg["Timer"].getboolean("Persistent"))

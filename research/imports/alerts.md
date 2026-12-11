@@ -18,6 +18,25 @@ controls jobs, modifies the queue, or reads object payloads or lease tokens.
 The first scan starts the progress observation window; it cannot reconstruct
 stalls that ended between scans.
 
+The worker records one durable row for each whole-object attempt in the private
+SQLite queue. A retry is an attempt to resume an object whose earlier attempt
+did not commit its whole-object checkpoint. Lease recovery marks the abandoned
+attempt as interrupted before the next attempt starts. The monitor reports
+attempts started during a rolling window (one hour by default), counts both
+explicit failures and interrupted attempts in the failure rate, and counts
+retry-marked attempts in the retry rate. Both rates use all starts in the window
+as their denominator; the report separately exposes in-progress attempts.
+Old queues without the attempt table remain readable and report zero attempts
+until a worker writes its first new attempt.
+
+Rate alerts require at least 10 attempts in the window by default. The monitor
+alerts when the failure rate reaches 10% or the retry rate reaches 25%. Tune
+these settings with `--rate-window-seconds`, `--minimum-attempts`,
+`--failure-rate-threshold`, and `--retry-rate-threshold`; thresholds are
+fractions from greater than zero through 1. Attempt history is retained in the
+private queue and contains only job IDs, object ordinals, timestamps, retry
+flags, and outcomes, not object keys, payloads, or worker lease tokens.
+
 Install the units as described in [the systemd runbook](../../deploy/systemd/README.md).
 After initializing the worker queue, enable the independent timer:
 

@@ -10,6 +10,7 @@ import argparse
 from contextlib import closing
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -35,6 +36,31 @@ def read_jobs(database):
                 FROM import_jobs
                 WHERE state IN ('queued','running','pausing','canceling','failed')
                 ORDER BY id""")]
+
+
+def read_attempts(database, start, end):
+    """Count recent object attempts without reading import payloads or lease data."""
+    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro",
+                                 uri=True, timeout=5)) as db:
+        db.row_factory = sqlite3.Row
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                          "AND name = 'import_job_attempts'").fetchone():
+            return {"attempts": 0, "failed_attempts": 0, "interrupted_attempts": 0,
+                    "retry_attempts": 0, "in_progress_attempts": 0}
+        row = db.execute("""
+            SELECT COUNT(*) AS attempts,
+                   SUM(CASE WHEN outcome = 'failed' THEN 1 ELSE 0 END) AS failed_attempts,
+                   SUM(CASE WHEN outcome = 'interrupted' THEN 1 ELSE 0 END)
+                       AS interrupted_attempts,
+                   SUM(CASE WHEN retry = 1 THEN 1 ELSE 0 END) AS retry_attempts,
+                   SUM(CASE WHEN outcome = 'running' THEN 1 ELSE 0 END)
+                       AS in_progress_attempts
+            FROM import_job_attempts
+            WHERE started_at >= ? AND started_at <= ?
+        """, (start, end)).fetchone()
+    return {key: int(row[key] or 0) for key in
+            ("attempts", "failed_attempts", "interrupted_attempts",
+             "retry_attempts", "in_progress_attempts")}
 
 
 def assess(rows, previous, now, stall_seconds):
@@ -83,10 +109,20 @@ def mail_alerts(recipient, alerts):
 
 
 def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.time,
-            notify=mail_alerts, queue_depth_threshold=100):
+             notify=mail_alerts, queue_depth_threshold=100, rate_window_seconds=3600,
+             minimum_attempts=10, failure_rate_threshold=0.1, retry_rate_threshold=0.25):
     if (type(queue_depth_threshold) is not int
             or not 1 <= queue_depth_threshold <= 1_000_000):
         raise ValueError("Queue depth threshold must be between 1 and 1000000")
+    if type(rate_window_seconds) is not int or not 1 <= rate_window_seconds <= 604800:
+        raise ValueError("Rate window must be between 1 and 604800 seconds")
+    if type(minimum_attempts) is not int or not 1 <= minimum_attempts <= 1_000_000:
+        raise ValueError("Minimum attempts must be between 1 and 1000000")
+    for name, threshold in (("failure", failure_rate_threshold),
+                            ("retry", retry_rate_threshold)):
+        if (type(threshold) not in (int, float) or not math.isfinite(threshold)
+                or not 0 < threshold <= 1):
+            raise ValueError(f"{name.title()} rate threshold must be greater than 0 and at most 1")
     if database.resolve() == state_path.resolve():
         raise ValueError("Monitor state must not be the job database")
     lock_path = state_path.with_name(state_path.name + ".lock")
@@ -95,24 +131,69 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         previous = json.loads(state_path.read_text()) if state_path.exists() else {}
+        now = clock()
         rows = read_jobs(database)
+        counts = read_attempts(database, now - rate_window_seconds, now)
         queue_depth = sum(row["state"] == "queued" for row in rows)
         observed, alerts = assess(rows, previous.get("observed", {}),
-                                  clock(), stall_seconds)
+                                  now, stall_seconds)
+        attempts = counts["attempts"]
+        failure_attempts = counts["failed_attempts"] + counts["interrupted_attempts"]
+        failure_rate = failure_attempts / attempts if attempts else None
+        retry_rate = counts["retry_attempts"] / attempts if attempts else None
         if queue_depth > queue_depth_threshold:
             alerts["queue-depth"] = {
                 "kind": "import-queue-depth",
                 "queue_depth": queue_depth,
                 "threshold": queue_depth_threshold,
             }
+        if attempts >= minimum_attempts and failure_rate >= failure_rate_threshold:
+            alerts["attempt-failure-rate"] = {
+                "kind": "import-failure-rate",
+                "window_seconds": rate_window_seconds,
+                "attempts": attempts,
+                "failure_attempts": failure_attempts,
+                "failed_attempts": counts["failed_attempts"],
+                "interrupted_attempts": counts["interrupted_attempts"],
+                "failure_rate": failure_rate,
+                "threshold": failure_rate_threshold,
+                "minimum_attempts": minimum_attempts,
+            }
+        if attempts >= minimum_attempts and retry_rate >= retry_rate_threshold:
+            alerts["attempt-retry-rate"] = {
+                "kind": "import-retry-rate",
+                "window_seconds": rate_window_seconds,
+                "attempts": attempts,
+                "retry_attempts": counts["retry_attempts"],
+                "retry_rate": retry_rate,
+                "threshold": retry_rate_threshold,
+                "minimum_attempts": minimum_attempts,
+            }
         # Notification credit is recipient-specific and retained only while
         # the same condition remains visible. Failed sends are retried.
         sent = set(previous.get("sent", [])) if previous.get("recipient") == recipient else set()
         sent.intersection_update(alerts)
         pending = [alert for key, alert in alerts.items() if key not in sent]
-        report = {"queue_depth": queue_depth,
-                  "queue_depth_threshold": queue_depth_threshold,
-                  "alerts": list(alerts.values()), "failed": len(alerts)}
+        report = {
+            "queue_depth": queue_depth,
+            "queue_depth_threshold": queue_depth_threshold,
+            "attempt_rates": {
+                "window_seconds": rate_window_seconds,
+                "minimum_attempts": minimum_attempts,
+                "attempts": attempts,
+                "failed_attempts": counts["failed_attempts"],
+                "interrupted_attempts": counts["interrupted_attempts"],
+                "failure_attempts": failure_attempts,
+                "retry_attempts": counts["retry_attempts"],
+                "in_progress_attempts": counts["in_progress_attempts"],
+                "failure_rate": failure_rate,
+                "retry_rate": retry_rate,
+                "failure_rate_threshold": failure_rate_threshold,
+                "retry_rate_threshold": retry_rate_threshold,
+            },
+            "alerts": list(alerts.values()),
+            "failed": len(alerts),
+        }
         print(json.dumps(report), flush=True)
         for alert in alerts.values():
             print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
@@ -133,19 +214,42 @@ def main(argv=None):
     parser.add_argument("--stall-seconds", type=int, default=3600)
     parser.add_argument("--queue-depth-threshold", type=int, default=100,
                         help="Alert when the number of queued jobs exceeds this count")
+    parser.add_argument("--rate-window-seconds", type=int, default=3600,
+                        help="Rolling window for object attempt rates (1-604800 seconds)")
+    parser.add_argument("--minimum-attempts", type=int, default=10,
+                        help="Minimum attempts required before rate alerts are evaluated")
+    parser.add_argument("--failure-rate-threshold", type=float, default=0.1,
+                        help="Alert at or above this failure rate (0-1)")
+    parser.add_argument("--retry-rate-threshold", type=float, default=0.25,
+                        help="Alert at or above this retry rate (0-1)")
     parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
     args = parser.parse_args(argv)
     if not 1 <= args.stall_seconds <= 604800:
         parser.error("Stall threshold must be between 1 and 604800 seconds")
     if not 1 <= args.queue_depth_threshold <= 1_000_000:
         parser.error("Queue depth threshold must be between 1 and 1000000")
+    if not 1 <= args.rate_window_seconds <= 604800:
+        parser.error("Rate window must be between 1 and 604800 seconds")
+    if not 1 <= args.minimum_attempts <= 1_000_000:
+        parser.error("Minimum attempts must be between 1 and 1000000")
+    for name, threshold in (("failure", args.failure_rate_threshold),
+                            ("retry", args.retry_rate_threshold)):
+        if not math.isfinite(threshold) or not 0 < threshold <= 1:
+            parser.error(f"{name.title()} rate threshold must be greater than 0 and at most 1")
     try:
         recipient = resolve_recipient(args.recipient)
     except ValueError as exc:
         parser.error(str(exc))
     try:
-        return monitor(args.database, args.state, args.stall_seconds, recipient,
-                       notify=mail_alerts, queue_depth_threshold=args.queue_depth_threshold)
+        return monitor(
+            args.database, args.state, args.stall_seconds, recipient,
+            notify=mail_alerts,
+            queue_depth_threshold=args.queue_depth_threshold,
+            rate_window_seconds=args.rate_window_seconds,
+            minimum_attempts=args.minimum_attempts,
+            failure_rate_threshold=args.failure_rate_threshold,
+            retry_rate_threshold=args.retry_rate_threshold,
+        )
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
         # Do not expose paths, email addresses, database contents, or MTA output.
         print("ALERT: import monitoring failed: " + type(exc).__name__, file=sys.stderr)
