@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m unittest tests.worker.test_configuration_backup -v
@@ -28,7 +28,7 @@ jobs:
           python tools/development/infrastructure-backup.py verify "$RUNNER_TEMP/configuration.zip"
           cd "$RUNNER_TEMP"
           sha256sum configuration.zip > configuration.zip.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         with:
           name: infrastructure-configuration-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
