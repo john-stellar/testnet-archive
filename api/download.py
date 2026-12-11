@@ -13,6 +13,7 @@ import tools
 from datalake_discovery import object_key
 from public_security_headers import PublicSecurityHeaders
 from public_query import parse_query
+from tools.public.environment import validate_download_origin
 from download_budget import DownloadBudget, WINDOW_SECONDS
 
 SCHEMA = "stellar-testnet-public-downloads-v1"
@@ -53,15 +54,7 @@ def resolve_download(query, entries, origin):
     reset, key = params["reset"][0], params["key"][0]
     object_key(reset, key)
 
-    if not isinstance(origin, str):
-        raise RuntimeError("Retained publication origin not configured")
-    parsed = urlsplit(origin)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-            or parsed.password is not None or parsed.query or parsed.fragment
-            or parsed.path not in ("", "/") or parsed.port not in (None, 443)
-            or parsed.hostname in ("aws-public-blockchain.s3.amazonaws.com", "localhost")
-            or parsed.hostname.endswith(".localhost")):
-        raise RuntimeError("Invalid public retained archive origin")
+    parsed = validate_download_origin(origin)
 
     matches = [item for item in entries if isinstance(item, dict)
                and item.get("reset") == reset and item.get("key") == key]
