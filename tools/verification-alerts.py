@@ -89,7 +89,7 @@ def read_failures(connection, start, end):
     """Read bounded, non-sensitive failure metadata from a read-only snapshot."""
     rows = connection.execute(
         """SELECT id, check_kind, checked_at
-           FROM archive_verification_results
+           FROM archive_internal.archive_verification_results
            WHERE outcome = 'failed' AND checked_at >= %s AND checked_at <= %s
            ORDER BY checked_at, id
            LIMIT %s""",

@@ -104,6 +104,7 @@ class VerificationAlertsTests(unittest.TestCase):
         self.assertIn("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
                       self.connection.statements[0][0])
         self.assertIn("SELECT id, check_kind, checked_at", statement)
+        self.assertIn("FROM archive_internal.archive_verification_results", statement)
         self.assertIn("outcome = 'failed'", statement)
         self.assertIn("checked_at >= %s", statement)
         self.assertIn("checked_at <= %s", statement)

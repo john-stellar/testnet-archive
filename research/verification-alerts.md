@@ -44,11 +44,29 @@ chmod 700 ~/.config/testnet-archive
 ```
 
 Create `~/.config/testnet-archive/verification-alerts.conf` with an
-`ARCHIVE_EVIDENCE_DSN` value for a read-only database login that can SELECT
-from `archive_verification_results`. Use the `archive` schema search path,
-verified TLS for remote connections, and the operator's secret-management
-process. Protect the file with mode 0600; never put a connection string in
-Git, a command-line argument, or a public service environment.
+`ARCHIVE_EVIDENCE_DSN` value for a dedicated read-only database login. The
+monitor reads `archive_internal.archive_verification_results` explicitly and
+needs only column-level SELECT on `id`, `check_kind`, `outcome`, and
+`checked_at`, plus USAGE on `archive_internal`. For example, create a
+non-login capability role, then grant it to the login provisioned through the
+operator's identity or secret-management system:
+
+```sql
+CREATE ROLE archive_verification_monitor NOLOGIN NOSUPERUSER NOCREATEDB
+    NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT USAGE ON SCHEMA archive_internal TO archive_verification_monitor;
+GRANT SELECT (id, check_kind, outcome, checked_at)
+    ON archive_internal.archive_verification_results
+    TO archive_verification_monitor;
+GRANT CONNECT ON DATABASE archive TO verification_monitor_login;
+GRANT archive_verification_monitor TO verification_monitor_login;
+```
+
+Replace `verification_monitor_login` with the actual dedicated login role.
+Do not reuse an application login with broader access. Use verified TLS for
+remote connections and the operator's secret-management process. Protect the
+file with mode 0600; never put a connection string in Git, a command-line
+argument, or a public service environment.
 
 The systemd unit is installed with the other user units. Enable the timer and
 run one initial check:
