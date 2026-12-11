@@ -38,6 +38,21 @@ def _policy(*statements):
     return {"Version": "2012-10-17", "Statement": list(statements)}
 
 
+def archive_deletion_denials(bucket_arn, object_arn):
+    """Protect a validated archive namespace and its bucket from runtime deletion."""
+    return [
+        {"Effect": "Deny", "Action": [
+            "s3:DeleteObject", "s3:DeleteObjectVersion",
+            "s3:BypassGovernanceRetention", "s3:PutObjectRetention",
+            "s3:PutObjectLegalHold",
+        ], "Resource": object_arn},
+        {"Effect": "Deny", "Action": [
+            "s3:DeleteBucket", "s3:PutLifecycleConfiguration",
+            "s3:PutBucketVersioning", "s3:PutBucketObjectLockConfiguration",
+        ], "Resource": bucket_arn},
+    ]
+
+
 def storage_policies(ingestion_bucket, publication_bucket, *, prefix="testnet"):
     """Return separate identity policies; no anonymous access is enabled."""
     private = _bucket(ingestion_bucket)
@@ -47,7 +62,11 @@ def storage_policies(ingestion_bucket, publication_bucket, *, prefix="testnet"):
     namespace = _prefix(prefix)
     private_objects = private + "/" + namespace + "*"
     public_objects = public + "/" + namespace + "*"
-    return {
+    denials = [
+        *archive_deletion_denials(private, private_objects),
+        *archive_deletion_denials(public, public_objects),
+    ]
+    policies = {
         "ingestion": _policy(
             _allow(["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"], private_objects),
             _allow(["s3:ListBucket"], private, Condition={
@@ -60,6 +79,9 @@ def storage_policies(ingestion_bucket, publication_bucket, *, prefix="testnet"):
         ),
         "download": _policy(_allow(["s3:GetObject"], public_objects)),
     }
+    for policy in policies.values():
+        policy["Statement"].extend(denials)
+    return policies
 
 
 def anonymous_download_policy(ingestion_bucket, publication_bucket, *, prefix="testnet"):

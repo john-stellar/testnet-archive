@@ -2,9 +2,11 @@
 
 A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
 
-## Deployment ordering
+## Deployment and infrastructure
 
-See the [coordinated release runbook](deploy/README.md) for migration, API, worker, and frontend deployment gates.
+See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
+
+See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
 
 ## Local PostgreSQL environments
 

@@ -43,7 +43,7 @@ class TransactionTest(unittest.TestCase):
         # CI supplies an isolated, disposable database.
         ingestion.initialize(self.db)
         with self.db.transaction():
-            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics")
+            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics, ingested_archive_growth")
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
@@ -66,6 +66,73 @@ class TransactionTest(unittest.TestCase):
         with psycopg.connect(DSN) as reader:
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
+
+    def test_incremental_imports_in_both_chronological_orders(self):
+        import runpy
+        from psycopg import sql
+        from uuid import uuid4
+        from archive_statistics import read_archive_statistics
+        from tests.ledger.test_order import ordered_fixture
+
+        publish = runpy.run_path(str(tool_path("publish/coverage.py")))["build_committed_coverage"]
+        old, new = "2025-06-18", "2025-08-14"
+        raw = {sequence: hashed_metadata(ordered_fixture(sequence=sequence)[0])
+               for sequence in (2, 3, 4, 6)}
+        batches = (self.batch(2, 3, [raw[2], raw[3]], old),
+                   self.batch(3, 4, [raw[3], raw[4]], old),
+                   self.batch(6, 6, [raw[6]], old),
+                   self.batch(2, 2, [raw[2]], new))
+        identities = ({(old, 2), (old, 3)}, {(old, 3), (old, 4)},
+                      {(old, 6)}, {(new, 2)})
+        original_files = [path.read_bytes() for pair in batches for path in pair]
+
+        def snapshot():
+            with self.db.transaction():
+                return (
+                    set(self.db.execute("SELECT * FROM ingested_batches").fetchall()),
+                    set(self.db.execute("SELECT * FROM ingested_ledgers").fetchall()),
+                )
+
+        self.db.autocommit = True
+        final = []
+        for order in (range(len(batches)), reversed(range(len(batches)))):
+            schema = sql.Identifier("import_order_" + uuid4().hex)
+            self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+            self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+            self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+            ingestion.initialize(self.db)
+            seen = set()
+            previous = snapshot()
+            self.assertEqual(previous, (set(), set()))
+            for index in order:
+                with self.subTest(order=len(final), batch=index):
+                    ingestion.ingest(self.db, *batches[index])
+                    seen.update(identities[index])
+                    current = snapshot()
+                    self.assertTrue(all(before <= after for before, after in zip(previous, current)))
+                    self.assertEqual(len(current[0]), len(previous[0]) + 1)
+                    self.assertEqual({(row[0].isoformat(), row[1], bytes(row[2]))
+                                      for row in current[1]},
+                                     {(reset, seq, raw[seq]) for reset, seq in seen})
+                    coverage = publish(self.db)
+                    covered = {(row["reset_date"], seq) for row in coverage["resets"]
+                               for first, last in row["ranges"]
+                               for seq in range(first, last + 1)}
+                    self.assertEqual(covered, seen)
+                    stats = read_archive_statistics(self.db)
+                    ingestion.ingest(self.db, *batches[index])
+                    self.assertEqual(snapshot(), current)
+                    self.assertEqual(publish(self.db), coverage)
+                    self.assertEqual(read_archive_statistics(self.db), stats)
+                    previous = current
+            self.assertEqual(publish(self.db)["resets"], [
+                {"reset_date": old, "ranges": [[2, 4], [6, 6]]},
+                {"reset_date": new, "ranges": [[2, 2]]},
+            ])
+            final.append((snapshot(), read_archive_statistics(self.db),
+                          ingestion.archive_summary(self.db)["totals"]))
+        self.assertEqual(final[0], final[1])
+        self.assertEqual([path.read_bytes() for pair in batches for path in pair], original_files)
 
     def test_incremental_account_and_contract_activity(self):
         from psycopg import sql
@@ -372,6 +439,50 @@ class TransactionTest(unittest.TestCase):
         with psycopg.connect(DSN) as reader:
             return read_archive_statistics(reader)
 
+    def test_import_growth_baseline_append_retry_and_rollback(self):
+        from archive_statistics import GROWTH_FIELDS, read_import_growth
+        import psycopg
+
+        def history(**options):
+            with psycopg.connect(DSN) as reader:
+                return read_import_growth(reader, **options)
+
+        self.assertEqual(history()["totals"], dict.fromkeys(GROWTH_FIELDS, 0))
+        first = self.batch(2, 3, [record(2), record(3)])
+        overlap = self.batch(3, 4, [record(3), record(4)])
+        other = self.batch(2, 2, [record(2)], "2025-08-14")
+        ingestion.ingest(self.db, *first)
+        # An upgrade records the already existing archive as a baseline, not
+        # invented historical imports. Reinitialization must not duplicate it.
+        with self.db.transaction():
+            self.db.execute("DROP TABLE ingested_archive_growth")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        baseline = history()["entries"][0]
+        self.assertEqual(baseline["kind"], "baseline")
+        self.assertEqual(baseline["growth"]["ledger_count"], 2)
+        self.assertIsNone(baseline["source_key"])
+        ingestion.ingest(self.db, *first)
+        self.assertEqual(history()["entries"], [baseline])
+        ingestion.ingest(self.db, *overlap)
+        ingestion.ingest(self.db, *other)
+        before = history()
+        self.assertEqual([row["kind"] for row in before["entries"]],
+                         ["import", "import", "baseline"])
+        self.assertEqual(before["entries"][1]["growth"]["ledger_count"], 1)
+        self.assertEqual(before["entries"][2], baseline)
+        self.assertEqual(before["totals"], {field: sum(row[field] for row in self.statistics())
+                                          for field in GROWTH_FIELDS})
+        first_page = history(limit=1)
+        self.assertEqual(first_page["entries"], before["entries"][:1])
+        self.assertEqual(history(before=first_page["next_before"])["entries"],
+                         before["entries"][1:])
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *self.batch(5, 6, [record(5), record(6)[:-1]]))
+        self.assertEqual(history(), before)
+        ingestion.rebuild_derived(self.db)
+        self.assertEqual(history(), before)
+
     def test_incremental_statistics_retry_overlap_and_backfill(self):
         from tests.ledger.test_order import ordered_fixture
         raw = hashed_metadata(ordered_fixture(sequence=2)[0])
@@ -554,6 +665,78 @@ class TransactionTest(unittest.TestCase):
             with self.db.transaction():
                 self.db.execute("ALTER TABLE ingested_archive_statistics DROP CONSTRAINT reject_four")
 
+    def test_existing_records_are_readable_during_additional_imports(self):
+        import psycopg
+        from unittest.mock import patch
+
+        reset = "2025-06-18"
+        other = "2025-08-14"
+        first = record(2)
+        second = record(3)
+        third = record(4)
+        ingestion.ingest(self.db, *self.batch(2, 2, [first], reset))
+        ingestion.ingest(self.db, *self.batch(2, 2, [first], other))
+
+        with psycopg.connect(DSN) as reader:
+            def snapshot():
+                with reader.transaction():
+                    reader.execute("SET TRANSACTION READ ONLY")
+                    reader.execute("SET LOCAL statement_timeout = '2s'")
+                    return reader.execute(
+                        "SELECT reset_date::text, sequence, close_meta "
+                        "FROM ingested_ledgers ORDER BY reset_date, sequence"
+                    ).fetchall()
+
+            initial = [(reset, 2, first), (other, 2, first)]
+            self.assertEqual(snapshot(), initial)
+            original = ingestion.insert_ledger_chunk
+            expected = initial
+            observed = []
+
+            def inspect(connection, reset_date, rows):
+                result = original(connection, reset_date, rows)
+                # Read independently after the INSERT and locking read, while
+                # the import is still uncommitted. A blocked read must fail.
+                self.assertEqual(snapshot(), expected)
+                observed.extend(row[0] for row in rows)
+                return result
+
+            with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1), patch.object(
+                    ingestion, "insert_ledger_chunk", side_effect=inspect):
+                # Overlap locks an existing ledger; the next chunk adds one.
+                ingestion.ingest(self.db, *self.batch(2, 3, [first, second], reset))
+                self.assertEqual(observed, [2, 3])
+                expected = [(reset, 2, first), (reset, 3, second), (other, 2, first)]
+                self.assertEqual(snapshot(), expected)
+
+                # Reject a later valid record at the database boundary, after
+                # the first chunk has actually been written and independently read.
+                observed.clear()
+                with self.db.transaction():
+                    self.db.execute("ALTER TABLE ingested_ledgers ADD CONSTRAINT "
+                                    "reject_five CHECK (sequence <> 5)")
+                try:
+                    with self.assertRaises(psycopg.errors.CheckViolation):
+                        ingestion.ingest(self.db, *self.batch(4, 5, [third, record(5)], reset))
+                    self.assertEqual(observed, [4])
+                    self.assertEqual(snapshot(), expected)
+                finally:
+                    with self.db.transaction():
+                        self.db.execute("ALTER TABLE ingested_ledgers "
+                                        "DROP CONSTRAINT reject_five")
+
+                # Retry a valid batch, then extend a different reset.
+                observed.clear()
+                ingestion.ingest(self.db, *self.batch(4, 4, [third], reset))
+                self.assertEqual(observed, [4])
+                expected = [(reset, 2, first), (reset, 3, second), (reset, 4, third),
+                            (other, 2, first)]
+                self.assertEqual(snapshot(), expected)
+                observed.clear()
+                ingestion.ingest(self.db, *self.batch(2, 3, [first, second], other))
+                self.assertEqual(observed, [2, 3])
+                self.assertEqual(snapshot(), expected + [(other, 3, second)])
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
@@ -587,7 +770,7 @@ class TransactionTest(unittest.TestCase):
             self.assertEqual(self.statistics()[0]["ledger_count"], 5)
             self.assertEqual(self.statistics()[0]["batch_count"], 1)
             with self.db.transaction():
-                self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics")
+                self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics, ingested_archive_growth")
             ingestion.ingest(self.db, *self.batch(6, 6, [record(6)]))
             with self.db.transaction():
                 self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "

@@ -89,13 +89,25 @@ def collect_bulk(root, reset=None, *, max_bytes=1024**3,
     return report
 
 
-def collect_missing(root, max_batches, max_bytes, max_decoded_bytes):
-    """Resume by exact reset-specific backup path; never replace a backup."""
+def collect_missing(root, max_batches, max_bytes, max_decoded_bytes, *, resets=None):
+    """Resume by exact reset-specific backup path; never replace a backup.
+
+    None preserves all-reset collection; explicit dates limit source listings
+    and downloads to those resets, without changing existing backups.
+    """
     if max_batches < 1:
         raise ValueError("max-batches must be positive")
     report = {"collected": [], "existing": 0, "deferred": 0}
-    inventory = archive.inventory()
-    for reset, data in sorted(inventory["resets"].items()):
+    if resets is None:
+        inventories = [archive.inventory()]
+    else:
+        dates = sorted({archive.backref.validate_reset_date(date) for date in resets})
+        if not dates:
+            raise ValueError("select at least one reset")
+        inventories = [archive.inventory(reset=date) for date in dates]
+    selected = {reset: data for inventory in inventories
+                for reset, data in inventory["resets"].items()}
+    for reset, data in sorted(selected.items()):
         for entry in sorted(data["batches"], key=lambda row: (row["first"], row["key"])):
             key = entry["key"]
             location = archive.backup_path(reset, key)
