@@ -84,6 +84,17 @@ class OperationHTTPTest(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if raw else None, dict(response.getheaders())
 
+    def test_cache_only_complete_operation_details(self):
+        path = operations.ROUTE + "/2025-06-18/2/0/0"
+        for result, expected in ((None, "no-store"),
+                                 ("ZWZnaA==", "public, max-age=300, must-revalidate")):
+            payload = {"operation": {"result_xdr_base64": result}}
+            with patch.object(api, "read_operation_endpoint", return_value=(200, payload)):
+                for method in ("GET", "HEAD"):
+                    self.assertEqual(self.request(path, method)[2]["Cache-Control"], expected)
+        with patch.object(api, "read_operation_endpoint", return_value=(503, {"error": "unavailable"})):
+            self.assertEqual(self.request(path)[2]["Cache-Control"], "no-store")
+
     def test_get_head_errors_and_write_rejection(self):
         payload = {"schema": operations.SCHEMA, "operations": [], "next_cursor": None}
         with patch.object(api, "read_operation_endpoint", return_value=(200, payload)) as mocked:

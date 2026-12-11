@@ -30,7 +30,7 @@ The source inventory endpoint retains the existing `reset`, `status`,
 Its data describes upstream listings, not imported or verified archive records.
 
 Responses have `Content-Type: application/json; charset=utf-8` and
-`Cache-Control: no-store`. Errors use a machine-readable v1 object:
+`Cache-Control: no-store` by default. Errors use a machine-readable v1 object:
 `{"error":{"code":"invalid_request","message":"...","detail_code":"invalid_query","status":400}}`.
 Existing category codes remain stable: `invalid_request` (400), `not_found`
 (404), `method_not_allowed` (405), `conflict` (409), `rate_limited` (429),
@@ -67,6 +67,22 @@ verification freshness. Monitor those dependencies separately. Both routes
 support HEAD, reject query parameters, are uncached, and share the public
 rate limit and CORS policy. Use the liveness route for process restarts and
 readiness for traffic admission; avoid restarting on a catalog outage.
+
+## Historical record caching
+
+Successful GET and HEAD responses for exact reset-qualified ledger headers,
+complete transaction envelope/result pairs, and operation details with an
+imported result use `Cache-Control: public, max-age=300, must-revalidate`.
+Browsers and shared caches can reuse these public representations for five
+minutes without contacting the origin; once stale, they must revalidate.
+The bounded lifetime accommodates corrections and reimports without assuming
+the URL is permanently content-addressed.
+
+Listings, missing records, incomplete operations, errors, exports, search,
+verification evidence, and publication-controlled downloads retain
+`no-store`. Contract event IDs are database-local rather than stable
+reset-qualified path identities and are not cached by this policy.
+Administrator endpoints are unaffected.
 
 ## Rate limiting
 

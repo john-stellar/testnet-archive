@@ -17,7 +17,8 @@ import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
-from archive_statistics import add_counts, initialize_statistics, read_archive_statistics
+from archive_statistics import (add_counts, initialize_statistics, read_archive_statistics,
+                                rebuild_statistics)
 from historical_quarantine import ConflictingHistoricalRecord, quarantine_rejected
 
 SCHEMA = (
@@ -158,6 +159,44 @@ def initialize(connection):
         initialize_statistics(connection)
 
 
+def rebuild_derived(connection):
+    """Correct cached projections using only retained, reset-qualified XDR."""
+    require_idle(connection)
+    from stellar_sdk import xdr
+
+    checked = corrected = 0
+    with connection.transaction():
+        # Serialize with ingestion in its existing table order. Ordinary
+        # readers continue to see the previously committed projections.
+        connection.execute("LOCK TABLE ingested_batches, ingested_ledgers, "
+                           "ingested_archive_statistics IN SHARE ROW EXCLUSIVE MODE")
+        # A server-side cursor limits client buffering to one ledger, even
+        # for a large archive. No source identity or evidence column is written.
+        with connection.cursor(name="rebuild_derived_ledgers") as rows:
+            rows.itersize = 1
+            rows.execute("""SELECT reset_date, sequence, close_meta, protocol_version,
+                        transaction_count, operation_count, contract_event_count
+                FROM ingested_ledgers ORDER BY reset_date, sequence""")
+            for reset, sequence, raw, *previous in rows:
+                payload = bytes(raw)
+                record = xdr.LedgerCloseMeta.from_xdr_bytes(payload)
+                header = validate_ledger_hash(record)
+                if (record.to_xdr_bytes() != payload
+                        or header["ledger_sequence"] != sequence):
+                    raise ValueError("Invalid stored ledger during derived rebuild")
+                values = (ledger_protocol_version(record), *ledger_counts(record))
+                checked += 1
+                if values != tuple(previous):
+                    connection.execute("""UPDATE ingested_ledgers SET protocol_version = %s,
+                        transaction_count = %s, operation_count = %s, contract_event_count = %s
+                        WHERE reset_date = %s AND sequence = %s""",
+                        (*values, reset, sequence))
+                    corrected += 1
+        # Recompute totals even when only the aggregate cache was incorrect.
+        rebuild_statistics(connection)
+    return {"ledgers_checked": checked, "ledgers_corrected": corrected}
+
+
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
            max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT,
            pin_catalog=None, pin_catalog_sha256=None, checkpoint=None):
@@ -262,6 +301,8 @@ def main(argv=None):
     mode.add_argument("--initialize", action="store_true")
     mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
     mode.add_argument("--statistics", action="store_true", help="Emit per-reset statistics as JSON")
+    mode.add_argument("--rebuild-derived", action="store_true",
+                      help="Recompute derived ledger fields and totals from retained XDR")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--pin-catalog", type=Path)
@@ -278,9 +319,9 @@ def main(argv=None):
         checkpoint = None
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
-    if args.initialize or args.summary or args.statistics:
+    if args.initialize or args.summary or args.statistics or args.rebuild_derived:
         if args.artifact or args.manifest or args.pin_catalog or checkpoint:
-            parser.error("Initialize or read summary separately from ingestion")
+            parser.error("Run maintenance or summary separately from ingestion")
     elif not args.artifact or not args.manifest:
         parser.error("Supply an artifact and manifest")
     import psycopg
@@ -290,6 +331,8 @@ def main(argv=None):
         with connect_utc() as connection:
             if args.initialize:
                 initialize(connection)
+            elif args.rebuild_derived:
+                print(json.dumps(rebuild_derived(connection)))
             elif args.summary:
                 print(json.dumps(archive_summary(connection)))
             elif args.statistics:
