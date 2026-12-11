@@ -1,0 +1,39 @@
+name: Infrastructure configuration backups
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "15 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  configuration-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest tests.worker.test_configuration_backup -v
+      - name: Create and verify configuration snapshot
+        run: |
+          python tools/development/infrastructure-backup.py create "$RUNNER_TEMP/configuration.zip"
+          python tools/development/infrastructure-backup.py verify "$RUNNER_TEMP/configuration.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum configuration.zip > configuration.zip.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        with:
+          name: infrastructure-configuration-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/configuration.zip
+            ${{ runner.temp }}/configuration.zip.sha256
+          if-no-files-found: error
+          retention-days: 90
