@@ -6,7 +6,7 @@ requirements and use a dedicated existing bucket and noncolliding object prefix.
 
 ```python
 from tools.s3_object_storage import S3ObjectStorage
-from tools.object_storage import LocalObjectStorage, copy_objects
+from tools.object.storage import LocalObjectStorage, copy_objects
 
 remote = S3ObjectStorage.connect(
     "archive-bucket", endpoint_url="https://s3.example.com",
@@ -96,9 +96,22 @@ Offline SDK stub tests cover request parameters, conditional creation, streamed
 reads, independent upload readback (including misleading ETags and same-size
 corruption), truncated data, pagination, encryption, HTTPS enforcement,
 multipart boundaries, bounded input, conditional completion, aborts, and
-error handling. No live bucket or
-credentials are used in CI; validate conditional-write support against your
-selected provider before production deployment.
+error handling. The dedicated object-storage integration workflow also exercises the real SDK
+HTTP transport against a local Moto S3 emulator over certificate-verified HTTPS,
+using synthetic credentials and disposable buckets. It checks reset-prefix
+isolation, paginated listings, immutable single-PUT replay, version metadata,
+streamed local-to-S3-to-local transfers, and multipart publication. Run it locally
+with Python 3.12, OpenSSL, and the repository's base dependencies:
+
+```sh
+python -m pip install 'moto[server]==5.1.19'
+python -m tests.object.storage_integration -v
+```
+
+No live bucket or production credentials are used in CI. Emulation does not
+establish real provider encryption at rest, IAM policy enforcement, durability,
+or atomic multipart conflict semantics; validate those against the selected
+provider before production deployment.
 
 For separate worker, publication, and public-download permissions, see
 [storage permissions](storage/permissions.md). Use different execution identities
