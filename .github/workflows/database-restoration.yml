@@ -38,7 +38,7 @@ jobs:
       PGPASSWORD: archive-test-only
       ARCHIVE_TEST_RESTORE: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"

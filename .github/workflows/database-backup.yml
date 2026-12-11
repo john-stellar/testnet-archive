@@ -39,7 +39,7 @@ jobs:
       PGUSER: archive_backup_ci
       PGPASSWORD: archive-test-only
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"

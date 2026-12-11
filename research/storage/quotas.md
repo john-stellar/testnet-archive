@@ -91,6 +91,12 @@ separate safeguard. The repository does not provision a live account,
 configure a billing recipient, or claim that provider notifications are
 already enabled. No credentials or billing account identifiers belong in Git.
 
+
+For provider-reported network transfer and costs outside retained storage,
+use the read-only [operating-cost monitor](../operating-cost-monitoring.md).
+Keep provider-native billing notifications enabled; a repository report is
+not a hard spending cap or a substitute for the provider's billing system.
+
 ## Monitor object-storage growth and forecast quota exhaustion
 
 The one-shot capacity and billing check reports current usage. Add `--state` to

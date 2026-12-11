@@ -101,12 +101,15 @@ of retained archive data and database recovery.
 
 ## Infrastructure costs and operational responsibilities
 
-Production costs are not yet measured in this repository. Do not treat a
-free preview, an illustrative rate, or a missing invoice as a funded
-production service. Before commissioning each component, obtain dated
-provider quotes for its region, billing unit, minimum commitment, and
-included allowances. Record actual usage and invoices separately from
-forecasts, including currency, tax, and the billing period.
+This repository records claim-scoped import payload and CPU usage and can
+ingest normalized provider billing and usage snapshots with
+[operating-cost monitoring](../research/operating-cost-monitoring.md). It does
+not contact billing APIs or provision provider alerts. Before commissioning
+each component, obtain dated provider quotes for its region, billing unit,
+minimum commitment, and included allowances. Record actual usage and invoices
+separately from forecasts, including currency, tax, and the billing period.
+Worker estimates are partial operational measurements, not complete bills;
+unknown provider usage or charges remain unknown.
 
 | Cost center | Recurring and variable charges | Operational owner (role) |
 | --- | --- | --- |

@@ -54,6 +54,45 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(later["changed_batches"][0]["current"]["size_bytes"], 11)
         self.assertEqual(later["changed_batches"][0]["changed_fields"], ["size_bytes"])
 
+    def test_coverage_changes_compare_reset_qualified_ledger_ranges(self):
+        first = scan(
+            listing(resets=[OLDER]),
+            listing(objects=[(OLDER, batch(2, 5), 10)]),
+        )
+        later = scan(
+            listing(resets=[RESET, OLDER]),
+            listing(objects=[(OLDER, batch(2, 3), 10)], token="older"),
+            listing(objects=[(OLDER, batch(7, 8), 20)]),
+            listing(objects=[(RESET, batch(4, 4), 5)]),
+            previous=first["snapshot"],
+        )
+        changes = later["coverage_changes"]
+        self.assertTrue(changes["baseline_available"])
+        self.assertEqual(changes["new_resets"], [RESET])
+        self.assertEqual(changes["missing_resets"], [])
+        by_reset = {row["reset_date"]: row for row in changes["resets"]}
+        self.assertEqual(by_reset[OLDER]["added_ranges"], [[7, 8]])
+        self.assertEqual(by_reset[OLDER]["removed_ranges"], [[4, 5]])
+        self.assertEqual(by_reset[RESET]["added_ranges"], [[4, 4]])
+        self.assertEqual(by_reset[RESET]["removed_ranges"], [])
+        self.assertEqual(changes["added_ledger_count"], 3)
+        self.assertEqual(changes["removed_ledger_count"], 2)
+
+    def test_initial_scan_does_not_report_every_existing_ledger_as_a_change(self):
+        report = scan(
+            listing(resets=[RESET]),
+            listing(objects=[(RESET, batch(2, 4), 10)]),
+        )
+        self.assertTrue(report["initial_scan"])
+        self.assertEqual(report["coverage_changes"], {
+            "baseline_available": False,
+            "new_resets": [],
+            "missing_resets": [],
+            "resets": [],
+            "added_ledger_count": 0,
+            "removed_ledger_count": 0,
+        })
+
     def test_observation_history_survives_absence_reappearance_and_reset(self):
         key = batch(2, 3)
         first = scan(listing(resets=[OLDER]), listing(objects=[(OLDER, key, 10)]))

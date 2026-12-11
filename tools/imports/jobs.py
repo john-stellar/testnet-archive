@@ -204,6 +204,55 @@ class JobStore:
                              (job_id,)).fetchone()
             return json.loads(row["snapshot"]) if row else None
 
+    def metrics_history(self, period_start=None, period_end=None):
+        """Read durable per-claim usage snapshots without upgrading the queue."""
+        if not self.database.exists():
+            return None
+        with self.connection() as db:
+            if not db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                    "AND name = 'import_job_metrics_history'").fetchone():
+                return None
+            clauses, args = [], []
+            if period_start is not None:
+                clauses.append("recorded_at >= ?")
+                args.append(period_start)
+            if period_end is not None:
+                clauses.append("recorded_at < ?")
+                args.append(period_end)
+            query = "SELECT snapshot FROM import_job_metrics_history"
+            if clauses:
+                query += " WHERE " + " AND ".join(clauses)
+            query += " ORDER BY recorded_at, claim_id"
+            return [json.loads(row["snapshot"]) for row in db.execute(query, args)]
+
+    @staticmethod
+    def _store_claim_metrics(db, job_id, snapshot):
+        db.execute("""CREATE TABLE IF NOT EXISTS import_job_metrics_history (
+            claim_id TEXT PRIMARY KEY,
+            job_id INTEGER NOT NULL,
+            recorded_at TEXT NOT NULL,
+            snapshot TEXT NOT NULL
+        )""")
+        db.execute("""CREATE INDEX IF NOT EXISTS import_job_metrics_history_recorded_at
+            ON import_job_metrics_history(recorded_at)""")
+        db.execute("""INSERT INTO import_job_metrics_history(
+            claim_id, job_id, recorded_at, snapshot
+        ) VALUES (?, ?, ?, ?)
+        ON CONFLICT(claim_id) DO UPDATE SET
+            job_id = excluded.job_id,
+            recorded_at = excluded.recorded_at,
+            snapshot = excluded.snapshot""",
+                   (snapshot["claim_id"], job_id, snapshot["recorded_at"],
+                    json.dumps(snapshot, allow_nan=False)))
+
+    def record_metrics(self, job, metrics):
+        """Persist the final snapshot for a claim, including interrupted claims."""
+        snapshot = metrics.snapshot(job)
+        with self.connection(write=True) as db:
+            self._store_claim_metrics(db, job["id"], snapshot)
+        return snapshot
+
     def control(self, job_id, action):
         if not self.database.exists():
             return None
@@ -347,12 +396,14 @@ class JobStore:
                     )""", (outcome, now, job_id, row["next_object"]))
             result = {**self.public(row), "state": state, "next_object": cursor}
             if metrics is not None:
+                snapshot = metrics.snapshot(result)
                 db.execute("""CREATE TABLE IF NOT EXISTS import_job_metrics (
                     job_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL
                 )""")
                 db.execute("""INSERT INTO import_job_metrics(job_id, snapshot) VALUES (?, ?)
                     ON CONFLICT(job_id) DO UPDATE SET snapshot = excluded.snapshot""",
-                           (job_id, json.dumps(metrics.snapshot(result), allow_nan=False)))
+                           (job_id, json.dumps(snapshot, allow_nan=False)))
+                self._store_claim_metrics(db, job_id, snapshot)
             if started and state == "running":
                 db.execute("""INSERT INTO import_job_attempts
                     (job_id, object_index, started_at, retry, outcome)
@@ -436,7 +487,8 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     """Renew this job's lease during whole-object work, including parallel jobs."""
     job, objects = claimed
     job_id, token = job["id"], job["lease_token"]
-    metrics = JobMetrics(job)
+    attempt_id = uuid.uuid4().hex  # Independent of the private lease token.
+    metrics = JobMetrics(job, claim_id=attempt_id)
     stop = threading.Event()
     lost = threading.Event()
 
@@ -453,7 +505,6 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
             raise LeaseLost("Job lease renewal failed")
         return store.boundary(job_id, token=token, metrics=metrics, **kwargs)
 
-    attempt_id = uuid.uuid4().hex  # Independent of the private lease token.
     started_at = time.monotonic_ns()
 
     def log(event, **details):
@@ -506,6 +557,10 @@ def process_claimed(store, process_object, claimed, stop_requested, resume_objec
     finally:
         stop.set()
         thread.join()
+        try:
+            store.record_metrics(job, metrics)
+        except (OSError, sqlite3.Error):
+            log("metrics_persistence_failed", error_kind="database", level=logging.WARNING)
 
 
 def run_next(store, process_object, *, stop_requested=lambda: False, resume_object=None, job_processor=None):

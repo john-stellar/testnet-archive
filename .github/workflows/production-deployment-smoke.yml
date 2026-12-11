@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test production deployment smoke checks
         run: python3 -m unittest discover -s tests/public -p test_deployment_smoke.py -v
 
@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out the deployed commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.client_payload.git.sha || github.sha }}
       - name: Smoke test promoted production deployment

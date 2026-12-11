@@ -8,6 +8,7 @@ import math
 import resource
 import sys
 import time
+import uuid
 
 _active = ContextVar("import_job_metrics", default=None)
 
@@ -87,9 +88,11 @@ def record_child_report(output):
 
 
 class JobMetrics:
-    def __init__(self, job, *, clock=time.monotonic):
+    def __init__(self, job, *, clock=time.monotonic, claim_id=None):
         self.clock = clock
         self.started = clock()
+        self.claim_id = claim_id or uuid.uuid4().hex
+        self.claim_started_at_utc = datetime.now(timezone.utc).isoformat()
         self.cpu_started = time.thread_time()
         self.initial_cursor = job["next_object"]
         self.received_bytes = 0
@@ -135,6 +138,8 @@ class JobMetrics:
             "job_id": job["id"],
             "state": job["state"],
             "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "claim_id": self.claim_id,
+            "claim_started_at_utc": self.claim_started_at_utc,
             "claim_start_object": self.initial_cursor,
             "checkpointed_objects": completed,
             "remaining_objects": remaining,
