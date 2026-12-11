@@ -1,10 +1,11 @@
 """Offline deployment configuration checks using only synthetic values."""
 
+from importlib.util import find_spec
 from pathlib import Path
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools.public.environment import (
     validate_download_origin, validate_public_api_environment,
@@ -23,6 +24,7 @@ class EnvironmentValidationTest(unittest.TestCase):
         self.assertIsNone(settings.search_dsn)
         self.assertIsNone(settings.evidence_dsn)
 
+    @unittest.skipUnless(find_spec("psycopg"), "requires optional PostgreSQL driver")
     def test_valid_connection_settings_do_not_connect(self):
         with patch("psycopg.connect") as connect:
             settings = validate_public_api_environment({
@@ -35,6 +37,7 @@ class EnvironmentValidationTest(unittest.TestCase):
         self.assertEqual(settings.evidence_dsn, DSN)
         self.assertNotIn("synthetic-private-value", repr(settings))
 
+    @unittest.skipUnless(find_spec("psycopg"), "requires optional PostgreSQL driver")
     def test_invalid_dsn_errors_only_identify_setting(self):
         for name in ("TESTNET_ARCHIVE_PUBLIC_DSN",
                      "TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN", "ARCHIVE_EVIDENCE_DSN"):
@@ -52,10 +55,11 @@ class EnvironmentValidationTest(unittest.TestCase):
             {"TESTNET_ARCHIVE_DB_POOL_MAX_SIZE": "0"},
             {"TESTNET_ARCHIVE_DB_POOL_MIN_SIZE": "5", "TESTNET_ARCHIVE_DB_POOL_MAX_SIZE": "4"},
         ):
-            with self.subTest(env=env), patch("psycopg.connect") as connect:
+            driver = Mock()
+            with self.subTest(env=env), patch.dict(sys.modules, {"psycopg": driver}):
                 with self.assertRaises(ValueError):
                     validate_public_api_environment(env)
-                connect.assert_not_called()
+                driver.connect.assert_not_called()
 
     def test_download_origin_validation(self):
         self.assertEqual(validate_download_origin("https://archive.example.test/").hostname,
