@@ -598,12 +598,21 @@ class TransactionTest(unittest.TestCase):
                 expected = [(reset, 2, first), (reset, 3, second), (other, 2, first)]
                 self.assertEqual(snapshot(), expected)
 
-                # A late malformed record rolls back an already written chunk.
+                # Reject a later valid record at the database boundary, after
+                # the first chunk has actually been written and independently read.
                 observed.clear()
-                with self.assertRaises(ValueError):
-                    ingestion.ingest(self.db, *self.batch(4, 5, [third, record(5)[:-1]], reset))
-                self.assertEqual(observed, [4])
-                self.assertEqual(snapshot(), expected)
+                with self.db.transaction():
+                    self.db.execute("ALTER TABLE ingested_ledgers ADD CONSTRAINT "
+                                    "reject_five CHECK (sequence <> 5)")
+                try:
+                    with self.assertRaises(psycopg.errors.CheckViolation):
+                        ingestion.ingest(self.db, *self.batch(4, 5, [third, record(5)], reset))
+                    self.assertEqual(observed, [4])
+                    self.assertEqual(snapshot(), expected)
+                finally:
+                    with self.db.transaction():
+                        self.db.execute("ALTER TABLE ingested_ledgers "
+                                        "DROP CONSTRAINT reject_five")
 
                 # Retry a valid batch, then extend a different reset.
                 observed.clear()
