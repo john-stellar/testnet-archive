@@ -88,6 +88,8 @@ class BackupRetentionTest(unittest.TestCase):
         self.assertEqual(len(report["blocked"]), 3)
 
     def test_dry_run_and_apply_require_matching_independent_copies(self):
+        self.snapshot(
+            self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         old = self.snapshot(
             self.backups, datetime(2025, 12, 20, 1, tzinfo=timezone.utc))
         self.copy_snapshot(old)
@@ -104,6 +106,8 @@ class BackupRetentionTest(unittest.TestCase):
         self.assertTrue((self.copies / old).is_dir())
 
     def test_missing_copy_blocks_deletion(self):
+        self.snapshot(
+            self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         old = self.snapshot(
             self.backups, datetime(2025, 12, 20, 1, tzinfo=timezone.utc))
         report = prune_backups(
@@ -114,6 +118,8 @@ class BackupRetentionTest(unittest.TestCase):
         self.assertTrue((self.backups / old).is_dir())
 
     def test_mismatched_copy_aborts_before_any_deletion(self):
+        self.snapshot(
+            self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         first = self.snapshot(
             self.backups, datetime(2025, 12, 20, 1, tzinfo=timezone.utc))
         second = self.snapshot(
@@ -127,6 +133,8 @@ class BackupRetentionTest(unittest.TestCase):
         self.assertTrue((self.backups / second).is_dir())
 
     def test_apply_requires_copy_root_and_roots_must_be_separate(self):
+        self.snapshot(
+            self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         old = self.snapshot(
             self.backups, datetime(2025, 12, 20, 1, tzinfo=timezone.utc))
         with self.assertRaisesRegex(ValueError, "requires"):
@@ -136,6 +144,8 @@ class BackupRetentionTest(unittest.TestCase):
         self.assertTrue((self.backups / old).is_dir())
 
     def test_corrupt_local_snapshot_fails_closed(self):
+        self.snapshot(
+            self.backups, datetime(2026, 12, 11, 2, tzinfo=timezone.utc))
         old = self.snapshot(
             self.backups, datetime(2025, 12, 20, 1, tzinfo=timezone.utc))
         (self.backups / old / "archive.dump").write_bytes(b"tampered")
