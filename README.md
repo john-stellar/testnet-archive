@@ -26,6 +26,22 @@ Open the [public browser interface](https://testnet-archive-web.vercel.app/) ove
 
 The [public API OpenAPI specification](https://testnet-archive-web.vercel.app/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/inventory-api.md). The static host does not run the API backend.
 
+The [service status page](https://testnet-archive-web.vercel.app/status.html) links to [historical ledger coverage](https://testnet-archive-web.vercel.app/coverage.html). Status is distinct from imported or source-listed history. Publish a same-origin `web/service-status.json` from actual service monitoring observations, using this exact public schema (illustrative only, not a published observation):
+
+```json
+{
+  "schema": "stellar-testnet-service-status-v1",
+  "observed_at_utc": "2026-01-01T00:00:00Z",
+  "services": {
+    "explorer": "unknown",
+    "catalog_api": "unknown",
+    "retained_downloads": "unknown"
+  }
+}
+```
+
+Use only `operational`, `degraded`, `unavailable`, or `unknown` for each service. Publish observations atomically, at least every 30 minutes when monitoring is configured; use unknown for unconfigured or unobserved services, and do not include private endpoints, credentials, or diagnostic details. A missing, invalid, future-dated, or older-than-30-minute observation leaves current service states unknown. The static explorer does not run the backend or the monitor; publishing the observation is the operator's responsibility. Do not infer historical coverage from availability.
+
 The Public interface smoke workflow checks the production HTML, JavaScript modules, and stylesheet over HTTPS. It checks availability and asset delivery, not consensus verification or the identity of a particular deployed commit.
 
 To use the interface without the public host, run a local static server from the repository root:

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Service status | Stellar Testnet Archive</title>
+  <meta name="description" content="View the latest published service availability observations for the Stellar Testnet Archive and its public services.">
+  <meta name="robots" content="noindex, follow">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="status/page.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">✳</span><span class="brand-name">Stellar <span>Testnet Archive</span></span></a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Explore archive</a>
+        <a href="ledgers.html">Ledgers</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="operations.html">Operations</a>
+        <a href="accounts.html">Accounts</a>
+        <a href="assets.html">Assets</a>
+        <a href="contracts.html">Contracts</a>
+        <a href="resets.html">Resets</a>
+        <a href="coverage.html">Ledger coverage</a>
+        <a href="status.html" aria-current="page">Service status</a>
+        <a href="downloads.html">Historical downloads</a>
+        <a href="search.html">Search local indexes</a>
+        <a href="local.html">Local tools</a>
+      </nav>
+      <span class="local">Public Testnet history</span>
+    </div>
+  </header>
+  <main id="main-content" class="shell" tabindex="-1">
+    <section class="intro">
+      <p class="eyebrow">PUBLIC ARCHIVE / AVAILABILITY</p>
+      <h1>Service status</h1>
+      <p>Latest published service observations, separately from historical ledger coverage.</p>
+    </section>
+    <section class="panel" aria-labelledby="service-heading">
+      <h2 id="service-heading">Public services</h2>
+      <p id="service-observation" class="status" role="status" aria-live="polite">No current observation loaded. All service states are unknown.</p>
+      <dl>
+        <dt>Static explorer</dt><dd data-service="explorer">Unknown</dd>
+        <dt>Public catalog API</dt><dd data-service="catalog_api">Unknown</dd>
+        <dt>Retained artifact downloads</dt><dd data-service="retained_downloads">Unknown</dd>
+      </dl>
+      <p class="hint">Observations older than 30 minutes are stale. An unknown state is not an outage or a healthy result. Loading this page is not an independent uptime measurement. A healthy service does not establish that any particular historical record exists.</p>
+      <noscript>Enable JavaScript to load the published observation.</noscript>
+    </section>
+    <section class="panel">
+      <h2>Historical coverage</h2>
+      <p>Explore <a href="coverage.html">historical ledger coverage</a> for reset-qualified imported ranges, source-listed ranges, and assessed gaps. Missing or unpublished coverage is not evidence of a service outage, and operational services do not prove complete coverage or consensus authenticity.</p>
+      <p>See also <a href="resets.html">Testnet resets</a> and <a href="downloads.html">historical downloads</a>.</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Stellar Testnet Archive · Public archive explorer</span>
+      <span><a href="https://github.com/john-stellar/testnet-archive">Source and Python CLI</a> · <a href="https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#the-public-stellar-data-lake">Galexie documentation</a></span>
+    </div>
+  </footer>
+</body>
+</html>

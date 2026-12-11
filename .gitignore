@@ -4,3 +4,4 @@ __pycache__/
 
 /web/archive-coverage.json
 /web/source-coverage.json
+/web/service-status.json
