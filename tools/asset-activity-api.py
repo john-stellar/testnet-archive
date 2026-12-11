@@ -9,7 +9,7 @@ import tools as _tools  # Configure grouped tool imports.
 import argparse
 import base64
 import binascii
-from public_http import PublicHTTPHandler, PublicHTTPServer
+from tools.public.http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors, public_route
 import json

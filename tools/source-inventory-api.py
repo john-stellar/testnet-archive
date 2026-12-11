@@ -9,7 +9,7 @@ import tools as _tools  # Configure grouped tool imports.
 import argparse
 from collections import OrderedDict
 from contextlib import ExitStack
-from public_http import PublicHTTPHandler, PublicHTTPServer
+from tools.public.http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors
 from public_record_cache import record_cache_control

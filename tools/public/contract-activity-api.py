@@ -7,7 +7,7 @@ _tool_sys.path.insert(0, str(_ToolPath(__file__).resolve().parents[2]))
 import tools as _tools  # Configure grouped tool imports.
 
 import argparse
-from public_http import PublicHTTPHandler, PublicHTTPServer
+from tools.public.http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors, public_route
 import json
