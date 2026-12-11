@@ -28,6 +28,11 @@ class ImportAlertsTest(unittest.TestCase):
             db.execute("""CREATE TABLE import_jobs (id INTEGER PRIMARY KEY, state TEXT,
                        next_object INTEGER, total_objects INTEGER, lease_expires_at REAL,
                        objects TEXT, lease_token TEXT)""")
+            db.execute("""CREATE TABLE import_workers (
+                       worker_id TEXT PRIMARY KEY, heartbeat_seconds INTEGER NOT NULL,
+                       registered_at INTEGER NOT NULL, heartbeat_at INTEGER NOT NULL,
+                       stopped_at INTEGER)""")
+            db.execute("INSERT INTO import_workers VALUES ('test-worker', 30, 100, 100, NULL)")
         self.notify = Mock()
         self.now = 100
         self.stdout, self.stderr = io.StringIO(), io.StringIO()
@@ -151,6 +156,16 @@ class ImportAlertsTest(unittest.TestCase):
         self.assertEqual(self.scan(), 1)
         self.notify.assert_called_once()
 
+    def test_cli_uses_shared_administrator_recipient(self):
+        self.row(1, "failed")
+        args = ["--database", str(self.database), "--state", str(self.state)]
+        with patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}):
+            with patch.object(alerts, "mail_alerts") as notify:
+                self.assertEqual(alerts.main(args), 1)
+        notify.assert_called_once()
+        self.assertEqual(notify.call_args.args[0], "operator@example.org")
+        self.assertEqual(notify.call_args.args[1][0]["kind"], "import-failed")
+
     def test_missing_database_is_not_created_and_bad_recipient_is_rejected(self):
         missing = self.database.with_name("missing.sqlite")
         args = ["--database", str(missing), "--state", str(self.state)]
@@ -214,7 +229,7 @@ class ImportAlertsTest(unittest.TestCase):
         self.assertEqual(self.notify.call_count, 1)
 
     def test_sendmail_uses_fixed_command_and_sanitized_payload(self):
-        with patch.object(alerts.subprocess, "run") as run:
+        with patch("tools.admin.notifications.subprocess.run") as run:
             alerts.mail_alerts("operator@example.org", [{"job_id": 1}])
         self.assertEqual(run.call_args.args[0], ["/usr/sbin/sendmail", "-oi", "-t"])
         self.assertIn("To: operator@example.org\n", run.call_args.kwargs["input"])

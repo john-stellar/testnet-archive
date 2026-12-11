@@ -9,8 +9,11 @@ import tools as _tools  # Configure grouped tool imports.
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
+
+from tools.admin.notifications import notify_admin, resolve_recipient
 
 from object_storage import LocalObjectStorage
 from storage_growth import observe_growth
@@ -42,7 +45,14 @@ def main(argv=None):
                         default=os.environ.get(ENV + "GROWTH_WARNING_DAYS", "30"))
     parser.add_argument("--growth-critical-days", type=int,
                         default=os.environ.get(ENV + "GROWTH_CRITICAL_DAYS", "7"))
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
+    parser.add_argument("--notification-state", type=Path,
+                        help="Private persistent deduplication state (defaults to the user state directory)")
     args = parser.parse_args(argv)
+    try:
+        recipient = resolve_recipient(args.recipient)
+    except ValueError as exc:
+        parser.error(str(exc))
     if bool(args.local_root) == bool(args.bucket):
         parser.error("select exactly one of --local-root or --bucket")
     if args.max_bytes is None or args.monthly_budget_usd is None or args.monthly_usd_per_gb is None:
@@ -79,10 +89,23 @@ def main(argv=None):
     except Exception as exc:
         # Do not log SDK exception payloads, endpoint details, or credentials.
         print("ALERT: storage assessment failed: " + type(exc).__name__, file=sys.stderr)
+        try:
+            notify_admin("storage", [{"kind": "storage-assessment-failed",
+                                      "error_type": type(exc).__name__}],
+                         recipient=recipient, state_path=args.notification_state)
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError) as notify_error:
+            print("ALERT: administrator notification failed: "
+                  + type(notify_error).__name__, file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2))
     for alert in report["alerts"]:
         print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
+    try:
+        notify_admin("storage", report["alerts"], recipient=recipient,
+                     state_path=args.notification_state)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        print("ALERT: administrator notification failed: " + type(exc).__name__, file=sys.stderr)
+        return 2
     return 1 if report["alerts"] else 0
 
 

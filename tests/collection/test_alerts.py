@@ -84,6 +84,16 @@ class CollectionAlertsTest(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue()), report)
             self.assertEqual("ALERT:" in err.getvalue(), bool(failed))
 
+    def test_cli_notifies_configured_administrator(self):
+        report = {"failed": 1, "alerts": [{"kind": "source-coverage-gap"}]}
+        with patch.object(alerts, "assess", return_value=report), \
+                patch.object(alerts, "notify_admin") as notify, \
+                patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(alerts.main([]), 1)
+        notify.assert_called_once_with("collection", report["alerts"],
+                                       recipient="operator@example.org", state_path=None)
+
 
 if __name__ == "__main__":
     unittest.main()
