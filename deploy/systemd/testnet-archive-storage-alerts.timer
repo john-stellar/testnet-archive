@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Stellar Testnet archive object-storage growth hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=testnet-archive-storage-alerts.service
+
+[Install]
+WantedBy=timers.target
