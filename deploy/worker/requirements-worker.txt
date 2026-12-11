@@ -1,4 +1,4 @@
-# Python 3.12 on Linux; versions from the successful archive-integrity run
+# Python 3.12+ on Linux; versions from the successful archive-integrity run
 # 48837702303, job 150168833174. Includes all direct and transitive requirements.
 annotated-types==0.8.0
 boto3==1.44.21
@@ -23,4 +23,4 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
 urllib3==2.8.0
 xdrlib3==0.1.1
-zstandard==0.25.0
+zstandard==0.26.0
