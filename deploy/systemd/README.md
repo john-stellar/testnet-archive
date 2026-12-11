@@ -21,6 +21,24 @@ For unattended operation after logout, enable lingering for the dedicated accoun
 
 Collection starts hourly at minute 15 UTC, inventories all currently exposed resets, processes older resets and lower ledgers first, and collects up to 100 missing batches per invocation. Existing backup paths are skipped without replacing their contents. Deferred batches are reconsidered next run. An interrupted or failed run leaves already published backups intact; investigate failures and stale per-batch reservations using the repository's recovery guidance. Adjust limits or paths using a user service override if required. The daily audit begins at 03:45 UTC, verifies stored bytes, decoded sequences, and header hash chains, and fails on corruption, overlapping/mismatched links, or an empty archive. Gaps remain unverified and are not proof of corruption. These checks do not establish consensus authenticity or independently pinned digests.
 
+To restrict automatic collection to explicitly selected reset dates, run
+`systemctl --user edit testnet-archive@collect.service` and install a drop-in
+with the following settings (substitute the desired reset dates):
+
+```ini
+[Service]
+ExecStart=
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/scheduled-archive.py collect --archive %S/testnet-archive/backups --reset 2025-01-01 --reset 2025-04-01
+```
+
+Reload the user units and start the collection service to apply the selection.
+Each hourly run inventories only the selected dates, including newly listed
+batches from older resets. The existing batch limit applies across the entire
+selection. Changing or removing a date never deletes previously preserved
+backups; the full audit still covers the entire archive. Without any
+`--reset` option, the existing all-reset collection behavior is unchanged.
+An empty upstream listing does not prove the end of a reset.
+
 Both modes share an OS lock, so an audit cannot read while the scheduled collector publishes. Each service has a 12-hour timeout. Persistent timers trigger once after missed calendar events rather than replaying every missed hour. The timers do not provide a hard guarantee against data disappearing upstream before collection; monitor backlog, runtime, storage capacity, and failures. Do not run unsynchronized manual writes against the same archive.
 
 ```sh
@@ -112,3 +130,43 @@ snapshots, independent of raw Galexie collection. See the [database backup
 runbook](../../research/database/backups.md) for configuration, verification,
 offsite preservation, and recovery. Enable this timer only after configuring
 an authorized backup identity and durable private storage.
+
+## Deploy the persistent ingestion worker
+
+On the dedicated Linux archive account, first complete the checkout, virtual
+environment, persistent storage, and lingering setup above. Configure the
+administrator API to use the same local queue and archive paths as the worker
+(see [queue and worker operations](../../research/imports/jobs.md)). Do not
+start a second coordinator against the same queue.
+
+From the reviewed checkout at `~/.local/share/testnet-archive`, run:
+
+```sh
+python3 deploy/systemd/deploy-worker.py
+systemctl --user status testnet-archive-worker.service
+journalctl --user -u testnet-archive-worker.service -n 100
+```
+
+The deployment command checks lingering, the user manager, and the worker CLI
+before installing the unit. It preserves drop-ins and refuses to replace a
+different installed unit; reconcile any custom unit manually before retrying.
+It reloads systemd, enables the unit for unattended startup, restarts it at
+its existing checkpoint boundary, and checks enabled and active status.
+The command returns nonzero on failure; enablement or installation may already
+have occurred, so inspect the journal and unit state before retrying.
+
+Active status alone is not proof of successful ingestion. Inspect the durable
+worker registry using the actual queue database path:
+
+```sh
+.venv/bin/python tools/worker/registry.py --database "${XDG_STATE_HOME:-$HOME/.local/state}/testnet-archive/import-jobs.sqlite"
+```
+
+Confirm a new online registration after activation and that its heartbeat
+advances. Verify queue progress on an authorized import, if available. Record
+the reviewed revision, host/environment, and verification time in the
+operator's deployment record. For a rollback, stop the service, restore the
+previous reviewed checkout and compatible dependencies, then run the
+deployment command again; do not roll back queue state or overwrite retained
+archive objects. CI exercises the deployment procedure offline without starting
+a production worker. This repository does not provision a persistent host.

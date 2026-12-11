@@ -13,6 +13,7 @@ class StoragePermissionsTest(unittest.TestCase):
         self.policies = storage_policies("private-archive", "published-archive")
 
     def allowed(self, policy, action, resource, prefix=None):
+        matched_allow = False
         for statement in policy["Statement"]:
             if action not in statement["Action"]:
                 continue
@@ -22,8 +23,10 @@ class StoragePermissionsTest(unittest.TestCase):
                 patterns = statement["Condition"]["StringLike"]["s3:prefix"]
                 if prefix is None or not any(fnmatchcase(prefix, p) for p in patterns):
                     continue
-            return True
-        return False
+            if statement["Effect"] == "Deny":
+                return False
+            matched_allow = True
+        return matched_allow
 
     def test_role_boundaries(self):
         for role, readable, writable in (
@@ -51,6 +54,31 @@ class StoragePermissionsTest(unittest.TestCase):
                                                   bucket + "/testnet-private/file"))
                     self.assertFalse(self.allowed(policy, "s3:GetObject",
                                                   bucket + "/unrelated/file"))
+
+    def test_explicit_denials_override_broader_grants(self):
+        object_actions = ("s3:DeleteObject", "s3:DeleteObjectVersion",
+                          "s3:BypassGovernanceRetention", "s3:PutObjectRetention",
+                          "s3:PutObjectLegalHold")
+        bucket_actions = ("s3:DeleteBucket", "s3:PutLifecycleConfiguration",
+                          "s3:PutBucketVersioning", "s3:PutBucketObjectLockConfiguration")
+        for role, policy in self.policies.items():
+            for bucket in (self.private, self.public):
+                for resource, actions in (
+                    (bucket, bucket_actions),
+                    (bucket + "/testnet/old-reset/batch.xdr.zst", object_actions),
+                    (bucket + "/testnet/new-reset/manifest.json", object_actions),
+                ):
+                    for action in actions:
+                        with self.subTest(role=role, action=action, resource=resource):
+                            broader = {"Statement": [
+                                {"Effect": "Allow", "Action": [action],
+                                 "Resource": resource},
+                                *policy["Statement"],
+                            ]}
+                            self.assertFalse(self.allowed(broader, action, resource))
+            self.assertFalse(any(
+                s["Effect"] == "Deny" and "s3:AbortMultipartUpload" in s["Action"]
+                for s in policy["Statement"]))
 
     def test_listing_is_private_and_prefix_restricted(self):
         for role, policy in self.policies.items():

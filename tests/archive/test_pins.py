@@ -44,6 +44,42 @@ class ArchivePinsTest(unittest.TestCase):
                                 encoding="utf-8")
         return backref.file_digest(self.catalog)
 
+    def test_incremental_catalog_preserves_every_prior_pin(self):
+        previous_digest = self.write_catalog([self.entry])
+        previous = self.catalog.with_name("previous.json")
+        previous.write_bytes(self.catalog.read_bytes())
+        other, _, _ = self.backup("2026-05-01")
+        current_digest = self.write_catalog([other, self.entry])
+        report = pins.verify_catalog(
+            self.root, self.catalog, current_digest,
+            previous_catalog_path=previous, previous_sha256=previous_digest,
+        )
+        self.assertEqual(report["failed"], 0)
+        self.assertEqual(len(report["results"]), 2)
+        for entries in ([other],
+                        [other, {**self.entry, "artifact_sha256": "0" * 64}],
+                        [other, {**self.entry, "manifest_sha256": "0" * 64}]):
+            with self.subTest(entries=entries):
+                digest = self.write_catalog(entries)
+                with self.assertRaisesRegex(ValueError, "previously pinned"):
+                    pins.verify_catalog(
+                        self.root, self.catalog, digest,
+                        previous_catalog_path=previous, previous_sha256=previous_digest,
+                    )
+        digest = self.write_catalog([other, self.entry])
+        with self.assertRaisesRegex(ValueError, "supplied together"):
+            pins.verify_catalog(self.root, self.catalog, digest,
+                                previous_catalog_path=previous)
+        with self.assertRaisesRegex(ValueError, "independent SHA-256"):
+            pins.verify_catalog(self.root, self.catalog, digest,
+                                previous_catalog_path=previous, previous_sha256="0" * 64)
+        self.artifact.write_bytes(b"replaced export")
+        report = pins.verify_catalog(
+            self.root, self.catalog, digest,
+            previous_catalog_path=previous, previous_sha256=previous_digest,
+        )
+        self.assertEqual(report["failed"], 1)
+
     def test_matching_catalog_and_reset_specific_entries(self):
         other, _, _ = self.backup("2026-05-01")
         digest = self.write_catalog([self.entry, other])

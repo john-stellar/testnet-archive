@@ -48,6 +48,21 @@ the catalog and flags other visible backreference manifests; it does not
 inventory arbitrary files or establish complete network history.
 
 Retain earlier catalog versions and their trusted digests when adding pins.
+After an incremental import, verify the expanded catalog and require it to
+preserve every prior reset-qualified key and both digests:
+
+```sh
+python3 tools/archive/pins.py ./backups --pins /trusted/current.json \
+  --expected-pins-sha256 '<independent current catalog SHA-256>' \
+  --previous-pins /trusted/previous.json \
+  --expected-previous-pins-sha256 '<independent previous catalog SHA-256>'
+```
+
+Both catalog hashes must come from independent trusted records. The check
+rejects missing or changed prior pins, permits new entries, and then verifies
+all current pinned bytes using the existing strict inventory check. Run with
+collection writers quiesced; a passing report is not a continuous guarantee.
+
 A newly recorded digest establishes integrity relative to that capture, not
 the historical authenticity of the original bytes. As explained in
 [Galexie data integrity](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format#data-integrity),

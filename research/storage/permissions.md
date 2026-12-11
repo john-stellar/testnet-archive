@@ -35,9 +35,20 @@ each generated identity policy only to its corresponding dedicated role. Use
 the SDK credential chain in the ingestion worker and trusted publisher, with
 different execution identities, and keep the gateway's read-only credentials
 server-side. Never ship ingestion credentials to a browser or reuse a worker
-role for public requests. These policies are allow lists, not account-wide
-denials: remove broader grants, review resource policies and role assumptions,
-and use equivalent permissions boundaries where applicable.
+role for public requests. Each runtime identity policy explicitly denies object
+and version deletion, retention changes, and governance-retention bypass within
+both archive namespaces. Bucket deletion, lifecycle changes, versioning changes,
+and Object Lock configuration changes are denied for both dedicated buckets.
+The single-namespace policy generator (tools/storage/policy.py) applies the
+same denials to its configured namespace and bucket.
+
+These identity-policy denials override other allows for the same principal, but
+do not protect against separate administrators, existing lifecycle expiration,
+or a principal that can remove its own identity policy. Review lifecycle rules,
+remove broader grants, review resource policies and role assumptions, and use
+equivalent permissions boundaries where applicable. Configure versioning and
+independently administered backups as separate layers. No live storage policy
+is applied by this generator.
 
 Keep both buckets private by default and use the read-only gateway for public
 downloads. For an intentional direct public S3 endpoint, pass

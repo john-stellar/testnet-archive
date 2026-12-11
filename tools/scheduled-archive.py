@@ -24,7 +24,8 @@ def run(args):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.mode == "collect":
             report = collect_missing(root, args.max_batches, args.max_bytes,
-                                     args.max_decoded_bytes)
+                                     args.max_decoded_bytes,
+                                     resets=getattr(args, "resets", None))
             print(json.dumps(report, indent=2))
             return 0
         report = archive.audit(root, verify_hash_chain=True,
@@ -37,12 +38,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("collect", "audit"))
     parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--reset", dest="resets", action="append",
+                        help="Collect only this reset date (YYYY-MM-DD); repeat to select multiple")
     parser.add_argument("--max-batches", type=int, default=100)
     parser.add_argument("--max-bytes", type=int, default=1024**3)
     parser.add_argument("--max-decoded-bytes", type=int, default=archive.DEFAULT_DECODED_LIMIT)
     args = parser.parse_args()
     if min(args.max_batches, args.max_bytes, args.max_decoded_bytes) < 1:
         parser.error("limits must be positive")
+    if args.resets is not None:
+        if args.mode != "collect":
+            parser.error("--reset is only valid for collection")
+        try:
+            for date in args.resets:
+                archive.backref.validate_reset_date(date)
+        except ValueError as exc:
+            parser.error(str(exc))
     return run(args)
 
 
