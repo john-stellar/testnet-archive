@@ -1,5 +1,6 @@
 """Offline tests for namespace quota enforcement and billing alerts."""
 
+import contextlib
 import io
 import json
 from pathlib import Path
@@ -12,8 +13,10 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(TOOLS.parent))
 from object_storage import LocalObjectStorage, ObjectInfo
 from storage_quota import QuotaObjectStorage, StoragePolicy, StorageQuotaExceeded, assess, usage
+from tools.storage import alerts as storage_alerts
 
 
 class StorageQuotaTest(unittest.TestCase):
@@ -102,3 +105,19 @@ class StorageQuotaTest(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn("assessment failed", result.stderr)
+
+    def test_cli_notifies_configured_administrator(self):
+        self.storage.put("a", io.BytesIO(b"12345678"))
+        args = ["--local-root", str(self.root), "--max-bytes", "10",
+                "--monthly-budget-usd", "1", "--monthly-usd-per-gb", "0.01"]
+        with patch.object(storage_alerts, "notify_admin") as notify, \
+                patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(storage_alerts.main(args), 1)
+        notify.assert_called_once()
+        self.assertEqual(notify.call_args.args[0], "storage")
+        self.assertEqual(notify.call_args.kwargs["recipient"], "operator@example.org")
+
+
+if __name__ == "__main__":
+    unittest.main()

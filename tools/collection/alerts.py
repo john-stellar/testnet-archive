@@ -9,10 +9,12 @@ import tools as _tools  # Configure grouped tool imports.
 import argparse
 import http.client
 import json
+from pathlib import Path
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
+from tools.admin.notifications import notify_admin, resolve_recipient
 from testnet_archive import audit, coverage, inventory
 
 
@@ -96,13 +98,24 @@ def main(argv=None):
     parser.add_argument("--reset", help="Limit source and local coverage to one reset")
     parser.add_argument("--collection-exit-code", type=int, default=0,
                         help="Exit status of the preceding collection job")
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
+    parser.add_argument("--notification-state", type=Path,
+                        help="Private persistent deduplication state (defaults to the user state directory)")
     args = parser.parse_args(argv)
-    report = assess(archive=args.archive, reset=args.reset,
-                    collection_exit_code=args.collection_exit_code)
-    print(json.dumps(report, indent=2))
-    for alert in report["alerts"]:
-        print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
-    return 1 if report["failed"] else 0
+    try:
+        recipient = resolve_recipient(args.recipient)
+        report = assess(archive=args.archive, reset=args.reset,
+                        collection_exit_code=args.collection_exit_code)
+        print(json.dumps(report, indent=2))
+        for alert in report["alerts"]:
+            print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
+        notify_admin("collection", report["alerts"], recipient=recipient,
+                     state_path=args.notification_state)
+        return 1 if report["failed"] else 0
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+        print("ALERT: collection monitoring or administrator notification failed: "
+              + type(exc).__name__, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
