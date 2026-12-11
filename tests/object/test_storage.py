@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from object_storage import LocalObjectStorage, ObjectInfo, copy_objects
+from object.storage import LocalObjectStorage, ObjectInfo, copy_objects
 
 
 class MemoryStorage:
@@ -86,7 +86,7 @@ class ObjectStorageTest(unittest.TestCase):
             target.write_bytes(b"rival")
             link(stage, target)
 
-        with patch("object_storage.os.link", side_effect=publish_rival):
+        with patch("object.storage.os.link", side_effect=publish_rival):
             with self.assertRaises(FileExistsError):
                 self.store.put("artifact", io.BytesIO(b"mine"))
         with self.store.open("artifact") as source:
