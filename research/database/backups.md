@@ -62,6 +62,23 @@ and fsync. A hard interruption can leave a hidden .incomplete-* directory;
 do not treat it as a snapshot. Inspect and remove abandoned staging only
 when no backup process is active.
 
+The PostgreSQL snapshot retention policy keeps the newest successful snapshot
+for each of the last 35 UTC calendar days and the newest snapshot in each of
+the current and preceding 11 UTC months. See
+[the backup retention policy](../backup-retention.md) for all backup classes.
+
+Review the local retention plan before applying it:
+
+    python tools/database/retention.py --backup-root /mnt/private-db-backups --verified-copy-root /mnt/independent-db-backups
+    python tools/database/retention.py --backup-root /mnt/private-db-backups --verified-copy-root /mnt/independent-db-backups --apply
+
+The first command is read-only. The second removes only eligible local
+snapshots whose exact dump and manifest have been verified in the independent
+copy root. The copy root must be private, separately administered, encrypted,
+and outside the primary backup root. Missing copies stay on the primary host;
+mismatched or malformed copies fail closed. The utility never deletes remote
+copies or historical archive objects.
+
 ## Monitor and preserve
 
 Monitor the journal, nonzero unit status, age of the latest successful
