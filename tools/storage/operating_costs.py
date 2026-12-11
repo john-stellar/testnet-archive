@@ -291,17 +291,22 @@ def assess(period_start, period_end, *, provider_report=None, worker_usage=None,
     }
 
     alerts = []
+    unknown_thresholds = []
     budget_status = "not-configured"
     if budget is not None:
         budget_status = _threshold_alert(
             alerts, "reported-operating-cost", actual_cost, budget, warning_percent
         )
+        if actual_cost is None:
+            unknown_thresholds.append("reported-operating-cost")
     egress_status = "not-configured"
     if max_network_egress_bytes is not None:
         egress_status = _threshold_alert(
             alerts, "reported-network-egress", actual_egress,
             max_network_egress_bytes, warning_percent
         )
+        if actual_egress is None:
+            unknown_thresholds.append("reported-network-egress")
 
     transfer_estimate = None
     if (worker.get("available") and worker.get("network_payload_bytes") is not None
@@ -315,6 +320,10 @@ def assess(period_start, period_end, *, provider_report=None, worker_usage=None,
         compute_estimate = _ceil(
             Fraction(str(worker["worker_cpu_seconds"])) / 3600 * compute_rate
         )
+    if transfer_rate is not None and transfer_estimate is None:
+        unknown_thresholds.append("worker-transfer-estimate")
+    if compute_rate is not None and compute_estimate is None:
+        unknown_thresholds.append("worker-compute-estimate")
 
     return {
         "schema": "stellar-testnet-operating-costs-v1",
@@ -345,6 +354,7 @@ def assess(period_start, period_end, *, provider_report=None, worker_usage=None,
             "status": egress_status,
         },
         "warning_percent": warning_percent,
+        "unknown_thresholds": unknown_thresholds,
         "alerts": alerts,
         "scope": (
             "Provider totals are actual only to the extent the normalized export is complete. "
@@ -419,9 +429,14 @@ def main(argv=None):
     except (OSError, ValueError, TypeError, sqlite3.Error, RecursionError) as exc:
         parser.exit(2, "error: operating-cost assessment failed: " + type(exc).__name__ + "\n")
 
+    if args.database is not None and not result["worker_usage"]["available"]:
+        result["unknown_thresholds"].append("worker-claim-history")
+    result["unknown_thresholds"] = sorted(set(result["unknown_thresholds"]))
     print(json.dumps(result, indent=2))
     for alert in result["alerts"]:
         print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
+    if result["unknown_thresholds"]:
+        return 2
     return int(bool(result["alerts"]))
 
 

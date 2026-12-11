@@ -74,6 +74,9 @@ class OperatingCostsTests(unittest.TestCase):
         self.assertIsNone(usage["reported_cost_usd"])
         self.assertEqual(result["budget"]["status"], "unknown")
         self.assertEqual(result["network_egress"]["status"], "unknown")
+        self.assertEqual(result["unknown_thresholds"], [
+            "reported-network-egress", "reported-operating-cost"
+        ])
         self.assertEqual(result["alerts"], [])
 
     def test_invalid_provider_reports_fail_closed(self):
@@ -131,6 +134,10 @@ class OperatingCostsTests(unittest.TestCase):
             worker = load_worker_usage(database, start, end)
             self.assertFalse(worker["available"])
             self.assertIsNone(worker["network_payload_bytes"])
+            result = assess(
+                start, end, worker_usage=worker, worker_transfer_rate="0.01"
+            )
+            self.assertEqual(result["unknown_thresholds"], ["worker-transfer-estimate"])
 
     def test_cli_reads_a_normalized_report(self):
         from tools.storage.operating_costs import main

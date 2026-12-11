@@ -119,11 +119,13 @@ unknown remains unknown and does not silently pass as zero.
 
 Schedule the command on the persistent operator host after the provider
 export is refreshed, and route nonzero exit status and missing scheduled runs
-to the monitored operator alert destination. Keep provider-native billing
-alerts enabled as well: notifications can be delayed, and neither this
-monitor nor an application quota is a hard provider spending cap. Reconcile
-actual invoices monthly and update provider exports, budgets, and unit rates
-when billing terms change.
+to the monitored operator alert destination. Exit status 2 means a
+configured threshold could not be evaluated, or the configured worker
+database has no claim-history table; restore the data source before treating
+the report as healthy. Keep provider-native billing alerts enabled as well:
+notifications can be delayed, and neither this monitor nor an application
+quota is a hard provider spending cap. Reconcile actual invoices monthly and
+update provider exports, budgets, and unit rates when billing terms change.
 
 Provider-reported actual costs and worker estimates must not be added when
 the provider bill already includes those worker transfers or compute charges.
