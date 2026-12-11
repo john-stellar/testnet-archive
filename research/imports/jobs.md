@@ -215,3 +215,26 @@ and child resource measurements unavailable, rather than falsely reporting
 zero. `child_attempts` and `child_reports` indicate report completeness. Block counts are not disk-space usage; payload bytes exclude
 HTTP headers, transport overhead, and bytes not returned by a read. No
 source URLs, file paths, errors, or lease credentials are recorded.
+
+
+## Usage measurements
+
+Each worker claim persists one replaceable snapshot in the private
+import_job_metrics_history table, keyed by a random claim identifier. The
+existing import_job_metrics table remains the latest-per-job snapshot used
+by the dashboard. Claim history includes received object-payload bytes,
+collector CPU time when every bounded child reports successfully, coordinator
+thread CPU time, and the claim's final recorded timestamp. Interrupted claims
+retain their last available snapshot when the worker's final persistence step
+runs. A hard host or process failure can leave only the last checkpoint.
+
+Received bytes count response-body payload bytes, including retry attempts;
+they exclude HTTP headers, TLS, transport overhead, and unrelated host
+traffic. A missing measurement remains unknown, not zero. Claims are assigned
+to the billing period containing their last recorded checkpoint, so a claim
+spanning a period boundary is not split across periods.
+
+Use [network transfer and operating-cost monitoring](../operating-cost-monitoring.md)
+to aggregate claim history and compare it with provider-reported transfer and
+spend. The report is read-only and does not expose job IDs, object keys,
+source URLs, file paths, errors, or lease credentials.
