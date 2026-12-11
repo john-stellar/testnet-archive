@@ -41,9 +41,10 @@ class ImportAlertsTest(unittest.TestCase):
             db.execute("INSERT OR REPLACE INTO import_jobs VALUES (?,?,?,?,?,?,?)",
                        (job_id, state, cursor, 5, expires, "private object", "private token"))
 
-    def scan(self, recipient="operator@example.org"):
+    def scan(self, recipient="operator@example.org", *, queue_depth_threshold=100):
         return alerts.monitor(self.database, self.state, 60, recipient,
-                              clock=lambda: self.now, notify=self.notify)
+                              clock=lambda: self.now, notify=self.notify,
+                              queue_depth_threshold=queue_depth_threshold)
 
     def test_failure_and_expiry_notify_once_even_after_restart(self):
         self.row(1, "failed")
@@ -84,6 +85,33 @@ class ImportAlertsTest(unittest.TestCase):
         self.row(1, "queued")
         self.assertEqual(self.scan(), 0)
 
+    def test_queue_depth_alerts_once_and_rearms_after_backlog_clears(self):
+        for job_id in (1, 2, 3):
+            self.row(job_id, "queued")
+        self.assertEqual(self.scan(queue_depth_threshold=2), 1)
+        self.assertEqual(self.notify.call_args.args[1], [{
+            "kind": "import-queue-depth", "queue_depth": 3, "threshold": 2
+        }])
+        self.assertEqual(self.scan(queue_depth_threshold=2), 1)
+        self.notify.assert_called_once()
+
+        self.row(3, "paused")
+        self.assertEqual(self.scan(queue_depth_threshold=2), 0)
+        self.row(4, "queued")
+        self.assertEqual(self.scan(queue_depth_threshold=2), 1)
+        self.assertEqual(self.notify.call_count, 2)
+
+    def test_queue_depth_threshold_is_strict_and_excludes_paused_and_active_jobs(self):
+        self.row(1, "queued")
+        self.row(2, "paused")
+        self.row(3, "running", expires=200)
+        self.assertEqual(self.scan(queue_depth_threshold=1), 0)
+        self.row(4, "queued")
+        self.assertEqual(self.scan(queue_depth_threshold=1), 1)
+        self.assertEqual(self.notify.call_args.args[1], [{
+            "kind": "import-queue-depth", "queue_depth": 2, "threshold": 1
+        }])
+
     def test_failed_delivery_retries_and_recipient_change_rearms(self):
         self.row(1, "failed")
         self.notify.side_effect = subprocess.TimeoutExpired("sendmail", 30)
@@ -106,6 +134,10 @@ class ImportAlertsTest(unittest.TestCase):
         args = ["--database", str(missing), "--state", str(self.state)]
         self.assertEqual(alerts.main(args), 2)
         self.assertFalse(missing.exists())
+        with self.assertRaises(SystemExit) as raised:
+            alerts.main(["--database", str(missing), "--state", str(self.state),
+                         "--queue-depth-threshold", "0"])
+        self.assertEqual(raised.exception.code, 2)
         with self.assertRaises(SystemExit) as raised:
             alerts.main(args + ["--recipient", "a@example.org\nBcc: b@example.org"])
         self.assertEqual(raised.exception.code, 2)
