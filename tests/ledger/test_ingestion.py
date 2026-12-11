@@ -333,6 +333,67 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(snapshot(), original)
         self.assertEqual(self.statistics(), totals)
 
+    def test_projection_version_upgrade_preserves_original_evidence(self):
+        from psycopg import sql
+        from uuid import uuid4
+        from unittest.mock import patch
+
+        schema = sql.Identifier("projection_upgrade_" + uuid4().hex)
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+        ingestion.initialize(self.db)
+        first = self.batch(2, 3, [record(2), record(3)])
+        second = self.batch(2, 2, [record(2)], "2025-08-14")
+        for pair in (first, second):
+            ingestion.ingest(self.db, *pair)
+
+        def evidence():
+            return (self.db.execute("SELECT * FROM ingested_batches ORDER BY reset_date, source_key").fetchall(),
+                    self.db.execute("SELECT reset_date, sequence, close_meta FROM ingested_ledgers "
+                                    "ORDER BY reset_date, sequence").fetchall(),
+                    [path.read_bytes() for pair in (first, second) for path in pair])
+
+        original = evidence()
+        version = ingestion.PROJECTION_VERSION
+        self.assertEqual(ingestion.projection_status(self.db),
+                         {"stored_version": version, "supported_version": version})
+        # An older, unversioned installation is not silently certified.
+        self.db.execute("DROP TABLE ingested_projection_version")
+        ingestion.initialize(self.db)
+        self.assertEqual(ingestion.projection_status(self.db)["stored_version"], 0)
+        with self.assertRaises(ingestion.ProjectionVersionMismatch):
+            ingestion.ingest(self.db, *first)
+        self.assertFalse((first[0].parent / ".ledger-quarantine").exists())
+        ingestion.rebuild_derived(self.db)
+        self.assertEqual(ingestion.projection_status(self.db)["stored_version"], version)
+
+        with patch.object(ingestion, "PROJECTION_VERSION", version + 1):
+            with self.assertRaises(ingestion.ProjectionVersionMismatch):
+                ingestion.ingest(self.db, *first)
+            self.db.execute("UPDATE ingested_ledgers SET transaction_count = 99 WHERE sequence = 2")
+            self.db.execute("UPDATE ingested_ledgers SET close_meta = %s WHERE sequence = 3",
+                            (record(4),))
+            with self.assertRaises(ValueError):
+                ingestion.rebuild_derived(self.db)
+            self.assertEqual(ingestion.projection_status(self.db)["stored_version"], version)
+            self.assertEqual(self.db.execute("SELECT transaction_count FROM ingested_ledgers "
+                                              "WHERE sequence = 2").fetchall(), [(99,), (99,)])
+            self.db.execute("UPDATE ingested_ledgers SET close_meta = %s WHERE sequence = 3",
+                            (record(3),))
+            ingestion.rebuild_derived(self.db)
+            self.assertEqual(ingestion.projection_status(self.db)["stored_version"], version + 1)
+            self.assertEqual(evidence(), original)
+            ingestion.ingest(self.db, *first)
+            ingestion.rebuild_derived(self.db)
+            self.assertEqual(evidence(), original)
+        with self.assertRaises(ingestion.ProjectionVersionMismatch):
+            ingestion.rebuild_derived(self.db)
+        with self.assertRaises(ingestion.ProjectionVersionMismatch):
+            ingestion.ingest(self.db, *first)
+        self.assertEqual(evidence(), original)
+
     def test_rebuild_derived_rolls_back_on_late_invalid_evidence(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         ingestion.ingest(self.db, *pair)
