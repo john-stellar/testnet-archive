@@ -21,6 +21,17 @@ jobs:
           dependencies: base
       - run: python -m unittest discover -s tests -t . -v
 
+  storage-growth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.12"
+      - name: Test object-storage growth monitoring
+        run: python -m unittest tests.storage.test_growth -v
+
   reset-discovery:
     runs-on: ubuntu-latest
     timeout-minutes: 5
