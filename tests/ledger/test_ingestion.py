@@ -554,6 +554,69 @@ class TransactionTest(unittest.TestCase):
             with self.db.transaction():
                 self.db.execute("ALTER TABLE ingested_archive_statistics DROP CONSTRAINT reject_four")
 
+    def test_existing_records_are_readable_during_additional_imports(self):
+        import psycopg
+        from unittest.mock import patch
+
+        reset = "2025-06-18"
+        other = "2025-08-14"
+        first = record(2)
+        second = record(3)
+        third = record(4)
+        ingestion.ingest(self.db, *self.batch(2, 2, [first], reset))
+        ingestion.ingest(self.db, *self.batch(2, 2, [first], other))
+
+        with psycopg.connect(DSN) as reader:
+            def snapshot():
+                with reader.transaction():
+                    reader.execute("SET TRANSACTION READ ONLY")
+                    reader.execute("SET LOCAL statement_timeout = '2s'")
+                    return reader.execute(
+                        "SELECT reset_date::text, sequence, close_meta "
+                        "FROM ingested_ledgers ORDER BY reset_date, sequence"
+                    ).fetchall()
+
+            initial = [(reset, 2, first), (other, 2, first)]
+            self.assertEqual(snapshot(), initial)
+            original = ingestion.insert_ledger_chunk
+            expected = initial
+            observed = []
+
+            def inspect(connection, reset_date, rows):
+                result = original(connection, reset_date, rows)
+                # Read independently after the INSERT and locking read, while
+                # the import is still uncommitted. A blocked read must fail.
+                self.assertEqual(snapshot(), expected)
+                observed.extend(row[0] for row in rows)
+                return result
+
+            with patch.object(ingestion, "INSERT_CHUNK_ROWS", 1), patch.object(
+                    ingestion, "insert_ledger_chunk", side_effect=inspect):
+                # Overlap locks an existing ledger; the next chunk adds one.
+                ingestion.ingest(self.db, *self.batch(2, 3, [first, second], reset))
+                self.assertEqual(observed, [2, 3])
+                expected = [(reset, 2, first), (reset, 3, second), (other, 2, first)]
+                self.assertEqual(snapshot(), expected)
+
+                # A late malformed record rolls back an already written chunk.
+                observed.clear()
+                with self.assertRaises(ValueError):
+                    ingestion.ingest(self.db, *self.batch(4, 5, [third, record(5)[:-1]], reset))
+                self.assertEqual(observed, [4])
+                self.assertEqual(snapshot(), expected)
+
+                # Retry a valid batch, then extend a different reset.
+                observed.clear()
+                ingestion.ingest(self.db, *self.batch(4, 4, [third], reset))
+                self.assertEqual(observed, [4])
+                expected = [(reset, 2, first), (reset, 3, second), (reset, 4, third),
+                            (other, 2, first)]
+                self.assertEqual(snapshot(), expected)
+                observed.clear()
+                ingestion.ingest(self.db, *self.batch(2, 3, [first, second], other))
+                self.assertEqual(observed, [2, 3])
+                self.assertEqual(snapshot(), expected + [(other, 3, second)])
+
     def test_commit_retry_overlap_and_reset_identity(self):
         pair = self.batch(2, 3, [record(2), record(3)])
         self.assertEqual(ingestion.ingest(self.db, *pair)["ledger_count"], 2)
