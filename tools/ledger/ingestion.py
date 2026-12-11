@@ -15,6 +15,7 @@ from database_pool import connect_utc
 import testnet_archive as archive
 import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
+from activity_associations import generate_activity
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
 from archive_statistics import (add_counts, initialize_statistics, read_archive_statistics,
@@ -192,7 +193,93 @@ def initialize(connection):
         for column in ("protocol_version", "transaction_count", "operation_count",
                        "contract_event_count"):
             connection.execute(f"ALTER TABLE ingested_ledgers ALTER COLUMN {column} SET NOT NULL")
+        connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
+            activity_indexed BOOLEAN NOT NULL DEFAULT FALSE""")
+        connection.execute("""CREATE INDEX IF NOT EXISTS ingested_pending_activity_idx
+            ON ingested_ledgers (reset_date, sequence) WHERE NOT activity_indexed""")
         initialize_statistics(connection)
+
+
+def persist_activity(connection, activity):
+    """Add typed references in parent-first order, preserving existing rows."""
+    identity = (activity.reset_date, activity.ledger_sequence)
+    refs = activity.references
+    transactions = activity.transactions
+    with connection.cursor() as cursor:
+        for kind, column, ledger_keys, transaction_keys in (
+            ("account", "account_id", refs.accounts,
+             ((tx.transaction_index, key) for tx in transactions
+              for key in tx.references.accounts)),
+            ("contract", "contract_id", refs.contracts,
+             ((tx.transaction_index, key) for tx in transactions
+              for key in tx.references.contracts)),
+        ):
+            cursor.executemany(
+                f"INSERT INTO {kind}_ledger_activity "
+                f"(reset_date, ledger_sequence, {column}) VALUES (%s, %s, %s) "
+                "ON CONFLICT DO NOTHING",
+                ((*identity, key) for key in ledger_keys))
+            cursor.executemany(
+                f"INSERT INTO {kind}_transaction_activity "
+                f"(reset_date, ledger_sequence, transaction_index, {column}) "
+                "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                ((*identity, position, key) for position, key in transaction_keys))
+        cursor.executemany(
+            "INSERT INTO muxed_account_ledger_activity "
+            "(reset_date, ledger_sequence, account_id, muxed_id) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            ((*identity, key, muxed_id) for key, muxed_id in refs.muxed_accounts))
+        cursor.executemany(
+            "INSERT INTO muxed_account_transaction_activity "
+            "(reset_date, ledger_sequence, transaction_index, account_id, muxed_id) "
+            "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            ((*identity, tx.transaction_index, key, muxed_id) for tx in transactions
+             for key, muxed_id in tx.references.muxed_accounts))
+    connection.execute(
+        "UPDATE ingested_ledgers SET activity_indexed = TRUE "
+        "WHERE reset_date = %s AND sequence = %s", identity)
+
+
+def index_pending_activity(connection, *, reset=None, sequences=None, limit=INSERT_CHUNK_ROWS):
+    """Lock a bounded set of pending identities, decoding one ledger at a time."""
+    from stellar_sdk import xdr
+
+    if reset is None:
+        identities = connection.execute(
+            """SELECT reset_date, sequence FROM ingested_ledgers
+               WHERE NOT activity_indexed ORDER BY reset_date, sequence
+               LIMIT %s FOR UPDATE""", (limit,)).fetchall()
+    else:
+        identities = connection.execute(
+            """SELECT reset_date, sequence FROM ingested_ledgers
+               WHERE NOT activity_indexed AND reset_date = %s
+                 AND sequence = ANY(%s::bigint[])
+               ORDER BY sequence FOR UPDATE""", (reset, sequences)).fetchall()
+    for identity in identities:
+        raw, protocol = connection.execute(
+            "SELECT close_meta, protocol_version FROM ingested_ledgers "
+            "WHERE reset_date = %s AND sequence = %s", identity).fetchone()
+        payload = bytes(raw)
+        record = xdr.LedgerCloseMeta.from_xdr_bytes(payload)
+        header = validate_ledger_hash(record)
+        if (record.to_xdr_bytes() != payload or header["ledger_sequence"] != identity[1]
+                or ledger_protocol_version(record) != protocol):
+            raise ValueError("Invalid stored ledger during activity indexing")
+        persist_activity(connection, generate_activity(record, identity[0]))
+    return len(identities)
+
+
+def update_activity(connection, limit=INSERT_CHUNK_ROWS):
+    """Catch up one bounded chunk, committing references and markers together."""
+    require_idle(connection)
+    if type(limit) is not int or not 1 <= limit <= INSERT_CHUNK_ROWS:
+        raise ValueError("Invalid activity indexing chunk size")
+    with connection.transaction():
+        connection.execute("LOCK TABLE ingested_batches IN ROW EXCLUSIVE MODE")
+        if stored_projection_version(connection) != PROJECTION_VERSION:
+            raise ProjectionVersionMismatch("Derived projection version mismatch")
+        count = index_pending_activity(connection, limit=limit)
+    return {"ledgers_indexed": count}
 
 
 def rebuild_derived(connection):
@@ -239,7 +326,8 @@ def rebuild_derived(connection):
 
 def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
            max_decoded_bytes=archive.DEFAULT_DECODED_LIMIT,
-           pin_catalog=None, pin_catalog_sha256=None, checkpoint=None):
+           pin_catalog=None, pin_catalog_sha256=None, checkpoint=None,
+           index_activity=False):
     """Publish a complete batch or nothing, including on late XDR or SQL failure."""
     require_idle(connection)
     if type(max_compressed_bytes) is not int or max_compressed_bytes <= 0:
@@ -313,6 +401,9 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
                             if sequence in inserted:
                                 for i, value in enumerate((1, len(payload), *counts), 2):
                                     delta[i] += value
+                        if index_activity:
+                            index_pending_activity(connection, reset=reset,
+                                                   sequences=[row[0] for row in rows])
                         rows.clear()
                         buffered_bytes = 0
 
@@ -351,6 +442,10 @@ def main(argv=None):
                       help="Report stored and supported derived database versions")
     mode.add_argument("--rebuild-derived", action="store_true",
                       help="Recompute derived ledger fields and totals from retained XDR")
+    mode.add_argument("--update-activity", action="store_true",
+                      help="Index the next bounded chunk of retained ledger activity")
+    parser.add_argument("--index-activity", action="store_true",
+                        help="Update normalized account and contract activity during ingestion")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--pin-catalog", type=Path)
@@ -368,8 +463,8 @@ def main(argv=None):
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
     if (args.initialize or args.summary or args.statistics or args.rebuild_derived
-            or args.projection_version):
-        if args.artifact or args.manifest or args.pin_catalog or checkpoint:
+            or args.projection_version or args.update_activity):
+        if args.artifact or args.manifest or args.pin_catalog or checkpoint or args.index_activity:
             parser.error("Run maintenance or summary separately from ingestion")
     elif not args.artifact or not args.manifest:
         parser.error("Supply an artifact and manifest")
@@ -382,6 +477,8 @@ def main(argv=None):
                 initialize(connection)
             elif args.rebuild_derived:
                 print(json.dumps(rebuild_derived(connection)))
+            elif args.update_activity:
+                print(json.dumps(update_activity(connection)))
             elif args.projection_version:
                 print(json.dumps(projection_status(connection)))
             elif args.summary:
@@ -392,7 +489,8 @@ def main(argv=None):
                 print(json.dumps(ingest(connection, args.artifact, args.manifest,
                                         pin_catalog=args.pin_catalog,
                                         pin_catalog_sha256=args.pin_catalog_sha256,
-                                        checkpoint=checkpoint)))
+                                        checkpoint=checkpoint,
+                                        index_activity=args.index_activity)))
     except ProjectionVersionMismatch as exc:
         parser.exit(1, str(exc) + "\n")
     except (OSError, ValueError, psycopg.Error):

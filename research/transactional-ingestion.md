@@ -202,3 +202,29 @@ also fail ingestion. The existing separate upstream object-conflict quarantine
 continues to retain conflicting collector responses.
 
 Follow the [administrator conflict-resolution procedure](administrator/conflict-resolution.md) before retrying a disputed import or recovering committed history.
+
+## Incremental account and contract activity
+
+For a database that hosts the normalized activity tables, apply the numbered
+PostgreSQL migrations and run `--initialize` before enabling activity indexing.
+Pass `--index-activity` when importing a batch to publish classic account, exact
+muxed-account, and contract ledger/transaction references in the same transaction
+as its source records. Standalone ingestion without the normalized schema remains
+supported without this option.
+
+Existing unindexed ledgers can be processed without reimporting their artifacts:
+
+```sh
+python tools/ledger/ingestion.py --update-activity
+```
+
+Each invocation commits at most 128 pending ledger identities, or reports zero
+when caught up. Run repeatedly after imports that did not enable indexing.
+The per-ledger marker and partial pending index do not depend on a maximum
+sequence: earlier gap fills and distinct resets remain independently eligible.
+Only pending ledgers are decoded, including empty ledgers, and each completion
+marker commits with all its references. Identical overlapping imports skip
+completed ledgers; parent references precede transaction references, and existing
+normalized rows are never replaced. A failed write rolls back the entire batch
+or catch-up chunk. This is additive reference publication, not a correction of
+existing index records, a balance snapshot, or proof of successful invocation.
