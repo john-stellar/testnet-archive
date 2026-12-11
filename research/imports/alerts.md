@@ -37,6 +37,49 @@ fractions from greater than zero through 1. Attempt history is retained in the
 private queue and contains only job IDs, object ordinals, timestamps, retry
 flags, and outcomes, not object keys, payloads, or worker lease tokens.
 
+## Worker heartbeat monitoring
+
+When the worker has created its `import_workers` table, the monitor reports the
+100 most recent registrations and derives their status from the persisted
+heartbeat interval and timestamp. A registration is online until three
+heartbeat intervals have elapsed, stale after that, and stopped when the
+worker recorded an orderly shutdown. The newest registration that has not
+recorded a stop determines the current worker status, so an older crashed
+process does not override a newer live worker, and a newer stopped one does not
+hide an older live worker. A stale current registration emits
+`import-worker-heartbeat-stale`;
+repeated notifications are suppressed until the condition clears. A missing
+registry table or an empty registry is reported as `unknown`, not as a healthy
+worker. If queued or active work exists while the registry is unknown or the
+latest worker has stopped, the monitor emits `import-worker-heartbeat-missing`.
+Start the worker once to create its registry; a healthy registration clears
+that alert.
+
+## Processing throughput
+
+For active jobs, the report reads the latest persisted `import_job_metrics`
+snapshot and publishes each fresh claim's `objects_per_second`, estimated
+remaining seconds, completed and remaining object counts, and measurement age.
+It sums only fresh, valid rates into `aggregate_objects_per_second`; stale or
+unavailable measurements are excluded and counted separately. Freshness uses
+the configured `--stall-seconds` window. The measurements are claim-scoped:
+resuming a job starts a new rate sample at its saved cursor, and the rate is a
+projection rather than a deadline. A job without a completed checkpoint yet
+has no measured rate.
+
+Set `--minimum-throughput N` to alert when a fresh active-job rate falls below
+N completed objects per second after at least one checkpoint. The default is
+`0`, which disables the low-rate threshold while continuing to report
+throughput; choose a threshold appropriate to the expected batch sizes and
+source latency. The existing no-progress alert still detects jobs that stop
+advancing their whole-object cursor, independently of lease renewal or the
+minimum-throughput setting.
+
+The monitor never controls jobs, modifies the queue, or reads object payloads,
+source URLs, lease tokens, or credentials. The private JSON report includes
+only bounded worker and per-job measurements. Email contains alert summaries,
+not the full metrics report.
+
 Install the units as described in [the systemd runbook](../../deploy/systemd/README.md).
 After initializing the worker queue, enable the independent timer:
 

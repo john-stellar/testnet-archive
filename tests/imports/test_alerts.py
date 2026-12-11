@@ -28,6 +28,11 @@ class ImportAlertsTest(unittest.TestCase):
             db.execute("""CREATE TABLE import_jobs (id INTEGER PRIMARY KEY, state TEXT,
                        next_object INTEGER, total_objects INTEGER, lease_expires_at REAL,
                        objects TEXT, lease_token TEXT)""")
+            db.execute("""CREATE TABLE import_workers (
+                       worker_id TEXT PRIMARY KEY, heartbeat_seconds INTEGER NOT NULL,
+                       registered_at INTEGER NOT NULL, heartbeat_at INTEGER NOT NULL,
+                       stopped_at INTEGER)""")
+            db.execute("INSERT INTO import_workers VALUES ('test-worker', 30, 100, 100, NULL)")
         self.notify = Mock()
         self.now = 100
         self.stdout, self.stderr = io.StringIO(), io.StringIO()

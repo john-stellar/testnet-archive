@@ -1,5 +1,5 @@
 [Unit]
-Description=Monitor Stellar Testnet archive import backlog, failures, and retries
+Description=Monitor Stellar Testnet import workers, throughput, backlog, and failures
 # Optional administrator email: see research/imports/alerts.md.
 
 [Service]
