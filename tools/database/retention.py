@@ -31,8 +31,7 @@ def _private_directory(path, label):
 
 @contextmanager
 def _backup_lock(root):
-    fd = os.open(root / ".backup.lock",
-                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fd = os.open(root / ".backup.lock", os.O_RDWR | os.O_NOFOLLOW)
     stream = os.fdopen(fd, "r+")
     try:
         info = os.fstat(stream.fileno())

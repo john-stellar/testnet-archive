@@ -23,6 +23,9 @@ class BackupRetentionTest(unittest.TestCase):
         self.copies.mkdir(mode=0o700)
         self.backups.chmod(0o700)
         self.copies.chmod(0o700)
+        lock_path = self.backups / ".backup.lock"
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o600)
         self.now = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 
     def snapshot(self, root, timestamp, payload=None):

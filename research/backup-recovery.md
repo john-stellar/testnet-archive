@@ -48,13 +48,12 @@ rclone copy --immutable /mnt/preservation/candidate "secondary:archive/snapshots
 ```
 
 Check the exit status of each command separately. Never use sync, move, or
-automatic deletion. Keep prior snapshot prefixes and catalog versions;
---immutable is a client-side guard, not provider-enforced object lock.
-For cold storage, follow the provider's restore/tier workflow before
-readback and budget for retrieval, temporary copies, and egress.
-Keep prior snapshot prefixes and catalog versions. Completed archive objects
-and verified preservation copies are retained indefinitely; do not enable
-lifecycle expiration. See the [backup retention policy](backup-retention.md)
+automatic deletion. Keep prior snapshot prefixes and catalog versions. The
+`--immutable` flag is a client-side guard, not provider-enforced object lock.
+For cold storage, follow the provider's restore/tier workflow before readback
+and budget for retrieval, temporary copies, and egress. Completed archive
+objects and verified preservation copies are retained indefinitely; do not
+enable lifecycle expiration. See the [backup retention policy](backup-retention.md)
 for archive, database, and infrastructure backup schedules.
 
 5. Download each copy into a separate, empty staging directory and verify
