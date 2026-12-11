@@ -2,6 +2,10 @@
 
 A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
 
+## Local development
+
+Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
+
 ## Local PostgreSQL environments
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
