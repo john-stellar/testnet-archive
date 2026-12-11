@@ -13,7 +13,29 @@ leases, and active or queued jobs with no whole-object cursor progress for an
 hour by default. It does not mistake a renewed lease for progress. A legitimate
 burst can exceed the configured queue threshold; investigate before
 intervening. The JSON report always includes the observed `queue_depth` and
-`queue_depth_threshold`, including when no alert is active.
+`queue_depth_threshold`, including when no alert is active. The monitor never
+controls jobs, modifies the queue, or reads object payloads or lease tokens.
+The first scan starts the progress observation window; it cannot reconstruct
+stalls that ended between scans.
+
+The worker records one durable row for each whole-object attempt in the private
+SQLite queue. A retry is an attempt to resume an object whose earlier attempt
+did not commit its whole-object checkpoint. Lease recovery marks the abandoned
+attempt as interrupted before the next attempt starts. The monitor reports
+attempts started during a rolling window (one hour by default), counts both
+explicit failures and interrupted attempts in the failure rate, and counts
+retry-marked attempts in the retry rate. Both rates use all starts in the window
+as their denominator; the report separately exposes in-progress attempts.
+Old queues without the attempt table remain readable and report zero attempts
+until a worker writes its first new attempt.
+
+Rate alerts require at least 10 attempts in the window by default. The monitor
+alerts when the failure rate reaches 10% or the retry rate reaches 25%. Tune
+these settings with `--rate-window-seconds`, `--minimum-attempts`,
+`--failure-rate-threshold`, and `--retry-rate-threshold`; thresholds are
+fractions from greater than zero through 1. Attempt history is retained in the
+private queue and contains only job IDs, object ordinals, timestamps, retry
+flags, and outcomes, not object keys, payloads, or worker lease tokens.
 
 ## Worker heartbeat monitoring
 
@@ -58,8 +80,6 @@ source URLs, lease tokens, or credentials. The private JSON report includes
 only bounded worker and per-job measurements. Email contains alert summaries,
 not the full metrics report.
 
-## Installation and operation
-
 Install the units as described in [the systemd runbook](../../deploy/systemd/README.md).
 After initializing the worker queue, enable the independent timer:
 
@@ -76,21 +96,22 @@ when any alert is present and 2 when assessment or delivery fails. Configure
 host monitoring of failed units even if email is enabled.
 
 For direct administrator email, configure a working local sendmail-compatible
-mail relay and add an explicit recipient using
+mail relay and set the shared recipient in a systemd service drop-in using
 `systemctl --user edit testnet-archive-import-alerts.service`:
 
 ```ini
 [Service]
-ExecStart=
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --recipient administrator@example.org --stall-seconds 3600 --queue-depth-threshold 100 --minimum-throughput 0.01
+Environment=ARCHIVE_ADMIN_NOTIFICATION_EMAIL=administrator@example.org
 ```
 
-Replace the example mailbox with the authorized recipient and the example
-throughput threshold with an operationally appropriate rate, then verify actual
-mail delivery through your relay. No remote mail credentials belong in the
-repository. Without a recipient, the journal and unit failure are the alert
-channel. Mail contains only job IDs, states, queue-depth counts, heartbeat
-status, throughput threshold breaches, and observed stall duration. One message
+Replace the example mailbox with the authorized recipient, then run
+`systemctl --user daemon-reload`. Verify actual delivery through the relay
+and inbox using the
+[administrator notification test](../administrator/notifications.md).
+The monitor also accepts `--recipient` as a per-invocation override. No remote
+mail credentials belong in the repository. Without a recipient, the journal
+and unit failure are the alert channel. Mail contains only job IDs, states,
+queue-depth counts, thresholds, and observed stall duration. One message
 batches newly observed conditions; the private monitor snapshot suppresses
 repeat email until the condition clears or the recipient changes. Failed mail
 submission is retried on subsequent scans. Delivery is at-least-once (a crash

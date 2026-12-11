@@ -145,6 +145,8 @@ class WorkerMonitoringTest(unittest.TestCase):
         self.assertEqual(report["alerts"][0]["worker_id"], "a" * 32)
 
     def test_fresh_claim_rates_aggregate_and_low_rate_alerts_are_configurable(self):
+        self.worker_table()
+        self.worker("healthy-worker", registered_at=100, heartbeat_at=100)
         self.job(1)
         self.job(2)
         self.metric(1, 0.25)
@@ -162,6 +164,8 @@ class WorkerMonitoringTest(unittest.TestCase):
         self.assertEqual(self.notify.call_args.args[1][0]["job_id"], 1)
 
     def test_stale_and_malformed_snapshots_do_not_contribute_to_throughput(self):
+        self.worker_table()
+        self.worker("healthy-worker", registered_at=100, heartbeat_at=100)
         self.job(1)
         self.job(2)
         old = datetime.datetime.fromtimestamp(

@@ -123,6 +123,79 @@ No objects are repaired or removed. To stop future runs, disable the timer
 with `systemctl --user disable --now testnet-archive-object-audit.timer`.
 For offline verification, use the same CLI with `--local-root`.
 
+## Object-storage growth and quota monitoring
+
+The storage-alerts service runs the existing read-only capacity and billing
+assessment hourly, records retained-byte history, and forecasts when the
+configured quota may be reached. It only lists the selected object namespace;
+it does not read or modify archive objects. Run it on the persistent archive
+host, not as the only monitor on an ephemeral CI runner.
+
+Create a non-secret configuration file. Set exactly one of the bucket or local
+root settings; the bucket example uses the production environment naming
+convention:
+
+```sh
+mkdir -p ~/.config/testnet-archive
+chmod 0700 ~/.config/testnet-archive
+cat > ~/.config/testnet-archive/storage-alerts.conf <<'EOF'
+TESTNET_ARCHIVE_STORAGE_ALERTS_BUCKET=example-archive-production
+TESTNET_ARCHIVE_STORAGE_ALERTS_PREFIX=production/
+TESTNET_ARCHIVE_STORAGE_ALERTS_REGION=us-east-1
+TESTNET_ARCHIVE_STORAGE_ALERTS_MAX_BYTES=1000000000000
+TESTNET_ARCHIVE_STORAGE_ALERTS_MONTHLY_BUDGET_USD=10.00
+TESTNET_ARCHIVE_STORAGE_ALERTS_MONTHLY_USD_PER_GB=0.00695
+TESTNET_ARCHIVE_STORAGE_ALERTS_WARNING_PERCENT=80
+TESTNET_ARCHIVE_STORAGE_ALERTS_GROWTH_WINDOW_HOURS=24
+TESTNET_ARCHIVE_STORAGE_ALERTS_GROWTH_WARNING_DAYS=30
+TESTNET_ARCHIVE_STORAGE_ALERTS_GROWTH_CRITICAL_DAYS=7
+EOF
+chmod 0600 ~/.config/testnet-archive/storage-alerts.conf
+```
+
+Supply `TESTNET_ARCHIVE_STORAGE_ALERTS_ENDPOINT_URL` only when using a custom
+S3-compatible endpoint. For local storage, replace the bucket setting with
+`TESTNET_ARCHIVE_STORAGE_ALERTS_LOCAL_ROOT=/path/to/archive` and remove the
+prefix and endpoint settings. Keep the growth state outside that local root.
+The byte quota, monthly budget, and monthly per-GB rate are required; choose
+them from the approved capacity and provider pricing runbook. An optional
+`TESTNET_ARCHIVE_STORAGE_ALERTS_MONTH_TO_DATE_USD` value is operator-supplied
+billing data, not a billing API integration.
+
+The configuration file contains no credentials. Use the standard SDK
+credential chain and a read-only identity with permission to list only the
+selected bucket and prefix. Protect the file and directory as shown above.
+
+After installing the units as described earlier:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now testnet-archive-storage-alerts.timer
+systemctl --user start testnet-archive-storage-alerts.service
+journalctl --user -u testnet-archive-storage-alerts.service -n 100
+systemctl --user status testnet-archive-storage-alerts.timer
+```
+
+The persistent timer runs hourly. Its state file is stored at
+`%S/testnet-archive/storage-growth.json`, outside the object namespace, with
+directory mode `0700` and file mode `0600`. It retains at most one sample per
+hour for 90 days. The first run establishes a baseline; the default 24-hour
+growth forecast becomes available after a full window. Warnings default to
+30 days projected time to quota and critical alerts to 7 days. Configure the
+horizons to match the recovery lead time and storage procurement process.
+
+The JSON report and alert details are written to the service journal. Exit
+status 1 means a quota, cost, or growth threshold was reached; status 2 means
+the listing, state, or configuration check failed. Configure external host
+alerting for failed/nonzero units and monitor journal retention; the unit does
+not send email or configure provider billing notifications.
+
+Disable future checks with:
+
+```sh
+systemctl --user disable --now testnet-archive-storage-alerts.timer
+```
+
 ## Automated PostgreSQL backups
 
 The separate persistent database-backup timer creates private daily logical

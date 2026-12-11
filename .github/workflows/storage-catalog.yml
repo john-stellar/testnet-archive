@@ -27,7 +27,7 @@ jobs:
     env:
       ARCHIVE_TEST_POSTGRES_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"

@@ -52,14 +52,14 @@ jobs:
       PGDATABASE: archive
       ARCHIVE_TEST_MIGRATION_DSN: postgresql://archive:archive-test-only@localhost:5432/archive
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
           dependencies: postgres
       - run: python -m unittest discover -s tests/database -t . -p test_benchmark.py -v
       - run: python tools/database/benchmark.py --synthetic --rows 10000 --repeats 20 > query-benchmarks.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: query-benchmarks
           path: query-benchmarks.json
