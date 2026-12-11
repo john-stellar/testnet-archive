@@ -1,6 +1,7 @@
 """Replay real serialized contract data and TTL changes at historical closes."""
 
 from hashlib import sha256
+import sqlite3
 import struct
 import unittest
 from unittest.mock import Mock
@@ -107,3 +108,52 @@ class ContractStateTest(unittest.TestCase):
         db.execute.return_value = [(2, first.to_xdr_bytes(), 24)]
         with self.assertRaisesRegex(ValueError, "protocol version"):
             read_contract_state(db, "2026-08-14", CONTRACT, 2)
+
+    def test_adaptive_replay_expands_after_backfill(self):
+        reset = "2026-08-14"
+        other = "2026-11-13"
+        first = ledger(2, bytes(32), [storage_change(0, durability=1), ttl_change(0, 8)])
+        second = ledger(3, digest(first))
+        third = ledger(4, digest(second), [storage_change(1, durability=1, value=456)])
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE ingested_ledgers (reset_date TEXT, sequence INTEGER, "
+                   "close_meta BLOB, protocol_version INTEGER, PRIMARY KEY (reset_date, sequence))")
+        connection = Mock()
+        connection.execute.side_effect = lambda sql, params: db.execute(sql.replace("%s", "?"), params)
+
+        def insert(reset_date, sequence, record):
+            db.execute("INSERT INTO ingested_ledgers VALUES (?, ?, ?, ?)",
+                       (reset_date, sequence, record.to_xdr_bytes(), 23))
+
+        def read(target=4):
+            return read_contract_state(connection, reset, CONTRACT, target, first_ledger=None)
+
+        insert(reset, 2, first)
+        insert(reset, 4, third)
+        insert(other, 3, second)
+        self.assertIs(read(5).state, FieldState.UNAVAILABLE)
+        before = read().value
+        self.assertEqual(before.first_ledger, 4)
+        self.assertFalse(before.complete_history)
+        self.assertFalse(before.live_state_complete)
+        self.assertEqual(before.entries[0].liveness, "unknown")
+        self.assertIs(read_contract_state(connection, reset, CONTRACT, 4).state,
+                      FieldState.UNAVAILABLE)
+
+        insert(reset, 3, second)
+        after = read().value
+        self.assertEqual(after.first_ledger, 2)
+        self.assertTrue(after.complete_history)
+        self.assertTrue(after.live_state_complete)
+        self.assertEqual(after.entries[0].live_until_ledger, 8)
+        self.assertEqual(after.entries[0].entry_xdr, before.entries[0].entry_xdr)
+        self.assertEqual(after, read_contract_state(connection, reset, CONTRACT, 4).value)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM ingested_ledgers").fetchone()[0], 4)
+
+        # A newly filled gap must not hide corrupt adjacent history.
+        bad = ledger(3, bytes(32))
+        db.execute("UPDATE ingested_ledgers SET close_meta = ? WHERE reset_date = ? AND sequence = 3",
+                   (bad.to_xdr_bytes(), reset))
+        with self.assertRaisesRegex(ValueError, "previous-ledger hash"):
+            read()
