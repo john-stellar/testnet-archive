@@ -7,6 +7,16 @@ with a canonical C address and the desired closing ledger. The optional
 `first_ledger` parameter bounds the replay to a later starting ledger; this
 produces an explicitly partial history, even when no keys were observed.
 
+For a partial result that should improve as imports fill gaps, pass
+`first_ledger=None`. Each call selects the longest contiguous retained range
+ending at the requested closing ledger, within that reset, and replays it
+from scratch. If the closing ledger is absent, the result is unavailable.
+As intervening ledgers arrive, the selected range expands backward; it can
+become complete when it reaches ledger 2. New records beyond the requested
+close, and records from other resets, do not affect the result. Invalid
+metadata or a mismatched hash chain still fails closed. No state is cached
+or persisted, and fixed-range calls retain their existing semantics.
+
 The replay requires consecutive reset-qualified records, matching header
 hashes and previous-ledger links, and uniquely matched transaction processing.
 It preserves exact LedgerKey and LedgerEntry XDR, including storage durability

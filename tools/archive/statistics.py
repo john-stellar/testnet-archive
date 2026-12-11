@@ -24,19 +24,80 @@ UPSERT = (
 )
 
 
-def add_counts(connection, reset, counts):
-    """Apply a batch delta inside the same transaction as the source inserts."""
+# Track immutable logical byte/count growth, not mutable decoder projections
+# or physical storage usage. A NULL source key identifies an upgrade baseline.
+GROWTH_FIELDS = FIELDS[:4]
+GROWTH_COLUMNS = ", ".join(GROWTH_FIELDS)
+GROWTH_SCHEMA = """CREATE TABLE ingested_archive_growth (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reset_date DATE NOT NULL,
+    source_key TEXT,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    batch_count BIGINT NOT NULL CHECK (batch_count >= 0),
+    compressed_bytes BIGINT NOT NULL CHECK (compressed_bytes >= 0),
+    ledger_count BIGINT NOT NULL CHECK (ledger_count >= 0),
+    close_meta_bytes BIGINT NOT NULL CHECK (close_meta_bytes >= 0)
+)"""
+
+
+def add_counts(connection, reset, counts, source_key):
+    """Commit a growth delta together with the source and statistics inserts."""
     if any(counts):
         connection.execute(UPSERT, (reset, *counts))
+    if any(counts[:4]):
+        connection.execute(
+            f"INSERT INTO ingested_archive_growth (reset_date, source_key, {GROWTH_COLUMNS}) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (reset, source_key, *counts[:4]),
+        )
 
 
 def initialize_statistics(connection):
     """Backfill once after ledger count projection, under both source-table locks."""
     if connection.execute(
-            "SELECT to_regclass('ingested_archive_statistics')").fetchone()[0] is not None:
-        return
-    connection.execute(SCHEMA)
-    populate_statistics(connection)
+            "SELECT to_regclass('ingested_archive_statistics')").fetchone()[0] is None:
+        connection.execute(SCHEMA)
+        populate_statistics(connection)
+    if connection.execute(
+            "SELECT to_regclass('ingested_archive_growth')").fetchone()[0] is None:
+        connection.execute(GROWTH_SCHEMA)
+        connection.execute(
+            f"INSERT INTO ingested_archive_growth (reset_date, {GROWTH_COLUMNS}) "
+            f"SELECT reset_date, {GROWTH_COLUMNS} FROM ingested_archive_statistics "
+            "ORDER BY reset_date"
+        )
+
+
+def read_import_growth(connection, *, limit=100, before=None):
+    """Read a bounded page of retained growth deltas and a consistent total."""
+    if type(limit) is not int or not 1 <= limit <= 500:
+        raise ValueError("Invalid growth history limit")
+    if before is not None and (type(before) is not int or not 1 <= before < 2**63):
+        raise ValueError("Invalid growth history cursor")
+    # A single statement obtains both the cumulative totals and page from the
+    # same PostgreSQL snapshot, including under READ COMMITTED isolation.
+    totals = ", ".join(f"coalesce(sum({field}), 0) AS {field}" for field in GROWTH_FIELDS)
+    rows = connection.execute(
+        f"WITH totals AS (SELECT {totals} FROM ingested_archive_growth), "
+        "page AS (SELECT * FROM ingested_archive_growth "
+        "WHERE (%s::bigint IS NULL OR id < %s::bigint) ORDER BY id DESC LIMIT %s) "
+        f"SELECT page.id, page.reset_date, page.source_key, page.recorded_at, "
+        + ", ".join(f"page.{field}" for field in GROWTH_FIELDS) + ", "
+        + ", ".join(f"totals.{field}" for field in GROWTH_FIELDS)
+        + " FROM totals LEFT JOIN page ON TRUE ORDER BY page.id DESC",
+        (before, before, limit + 1),
+    ).fetchall()
+    result = {"totals": dict(zip(GROWTH_FIELDS, map(int, rows[0][8:]))),
+              "entries": [], "next_before": None}
+    for event_id, reset, key, recorded, *values in rows[:limit]:
+        if event_id is not None:
+            result["entries"].append({"id": event_id, "reset_date": reset.isoformat(),
+                                      "source_key": key, "recorded_at": recorded.isoformat(),
+                                      "kind": "baseline" if key is None else "import",
+                                      "growth": dict(zip(GROWTH_FIELDS, values[:4]))})
+    if len(rows) > limit:
+        result["next_before"] = result["entries"][-1]["id"]
+    return result
 
 
 def rebuild_statistics(connection):

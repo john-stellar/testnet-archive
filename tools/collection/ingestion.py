@@ -89,15 +89,30 @@ def collect_bulk(root, reset=None, *, max_bytes=1024**3,
     return report
 
 
-def collect_missing(root, max_batches, max_bytes, max_decoded_bytes, *, authorized_resets=()):
-    """Resume by exact reset-specific backup path; never replace a backup."""
+def collect_missing(root, max_batches, max_bytes, max_decoded_bytes, *, resets=None, authorized_resets=()):
+    """Resume by exact reset-specific backup path; never replace a backup.
+
+    Explicit reset selection limits listings; only authorized dates can download.
+    With no selection all resets are observed, and without authorization no
+    downloads occur. Existing backups are never replaced.
+    """
     if max_batches < 1:
         raise ValueError("max-batches must be positive")
     authorized = {archive.backref.validate_reset_date(date) for date in authorized_resets}
-    inventory = archive.inventory()
+    if resets is None:
+        inventories = [archive.inventory()]
+    else:
+        dates = sorted({archive.backref.validate_reset_date(date) for date in resets})
+        if not dates:
+            raise ValueError("select at least one reset")
+        inventories = [archive.inventory(reset=date) for date in dates]
+    selected = {reset: data for inventory in inventories
+                for reset, data in inventory["resets"].items()}
+    if resets is not None:
+        selected = {reset: data for reset, data in selected.items() if reset in dates}
     report = {"collected": [], "existing": 0, "deferred": 0,
-              "awaiting_authorization": sorted(set(inventory["resets"]) - authorized)}
-    for reset, data in sorted(inventory["resets"].items()):
+              "awaiting_authorization": sorted(set(selected) - authorized)}
+    for reset, data in sorted(selected.items()):
         if reset not in authorized:
             continue
         for entry in sorted(data["batches"], key=lambda row: (row["first"], row["key"])):

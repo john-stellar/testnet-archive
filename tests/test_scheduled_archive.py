@@ -61,6 +61,105 @@ class ScheduledArchiveTests(unittest.TestCase):
                 scheduled.collect_missing(root, 100, 100, 100, authorized_resets=["all"])
             self.assertEqual(capture.call_count, 1)
 
+    def test_selected_resets_collect_late_batches_without_replacing_history(self):
+        dates = ["2025-01-01", "2025-02-01", "2025-03-01"]
+        key = "fffffffd--2.xdr.zst"
+        late = "fffffffb--4.xdr.zst"
+        batches = {date: [{"key": key, "first": 2}] for date in dates}
+
+        def inventory(*, reset):
+            return {"resets": {reset: {"batches": batches[reset]}}}
+
+        def collect(date, relative, root, *args, **kwargs):
+            folder = root / scheduled.archive.backup_path(date, relative)
+            folder.mkdir(parents=True)
+            (folder / (relative + ".backref.json")).write_text("retained")
+            return {"reset": date, "key": relative}
+
+        with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()), \
+                patch.object(scheduled.archive, "inventory", side_effect=inventory) as listing, \
+                patch.object(scheduled.archive, "collect", side_effect=collect) as capture:
+            root = Path(temp)
+            args = argparse.Namespace(mode="collect", archive=root, max_batches=100,
+                                      max_bytes=100, max_decoded_bytes=100,
+                                      resets=[dates[2], dates[0], dates[0]],
+                                      authorize_reset=dates)
+            self.assertEqual(scheduled.run(args), 0)
+            previous = root / scheduled.archive.backup_path(dates[0], key)
+            manifest = previous / (key + ".backref.json")
+            before = manifest.read_bytes()
+            batches[dates[0]].append({"key": late, "first": 4})
+            batches[dates[1]].append({"key": late, "first": 4})
+            self.assertEqual(scheduled.run(args), 0)
+            self.assertEqual(manifest.read_bytes(), before)
+            self.assertEqual([(call.args[0], call.args[1]) for call in capture.call_args_list],
+                             [(dates[0], key), (dates[2], key), (dates[0], late)])
+            self.assertEqual([call.kwargs["reset"] for call in listing.call_args_list],
+                             [dates[0], dates[2], dates[0], dates[2]])
+            self.assertFalse((root / dates[1]).exists())
+            self.assertEqual(scheduled.run(args), 0)
+            self.assertEqual(capture.call_count, 3)
+
+    def test_invalid_explicit_selection_fails_before_listing(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(scheduled.archive, "inventory") as listing:
+            for selection in ([], ["2025-01-01", "invalid"]):
+                with self.subTest(selection=selection), self.assertRaises(ValueError):
+                    scheduled.collect_missing(Path(temp), 1, 100, 100, resets=selection)
+            listing.assert_not_called()
+
+    def test_cli_accepts_repeated_reset_dates_only_for_collection(self):
+        with patch.object(scheduled, "run", return_value=0) as run, \
+                patch.object(sys, "argv", ["scheduled-archive.py", "collect",
+                    "--archive", "/unused", "--reset", "2025-01-01",
+                    "--reset", "2025-02-01", "--authorize-reset", "2025-01-01"]):
+            self.assertEqual(scheduled.main(), 0)
+            self.assertEqual(run.call_args.args[0].resets, ["2025-01-01", "2025-02-01"])
+            self.assertEqual(run.call_args.args[0].authorize_reset, ["2025-01-01"])
+        with patch.object(scheduled, "run") as run, \
+                patch.object(sys, "argv", ["scheduled-archive.py", "audit",
+                    "--archive", "/unused", "--reset", "2025-01-01"]):
+            with self.assertRaises(SystemExit) as failure:
+                scheduled.main()
+            self.assertEqual(failure.exception.code, 2)
+            run.assert_not_called()
+
+    def test_selection_does_not_authorize_collection(self):
+        dates = ["2025-01-01", "2025-02-01"]
+        key = "fffffffd--2.xdr.zst"
+
+        def inventory(*, reset):
+            return {"resets": {reset: {"batches": [{"key": key, "first": 2}]}}}
+
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(scheduled.archive, "inventory", side_effect=inventory) as listing, \
+                patch.object(scheduled.archive, "collect", return_value={}) as capture:
+            root = Path(temp)
+            report = scheduled.collect_missing(root, 100, 100, 100,
+                                               resets=[dates[0]])
+            self.assertEqual(report["awaiting_authorization"], [dates[0]])
+            capture.assert_not_called()
+            report = scheduled.collect_missing(root, 100, 100, 100,
+                                               resets=[dates[0]], authorized_resets=[dates[1]])
+            self.assertEqual(report["awaiting_authorization"], [dates[0]])
+            capture.assert_not_called()
+            report = scheduled.collect_missing(root, 100, 100, 100,
+                                               resets=[dates[0]], authorized_resets=dates)
+            self.assertEqual(report["awaiting_authorization"], [])
+            capture.assert_called_once()
+            self.assertEqual(capture.call_args.args[0], dates[0])
+            self.assertEqual([call.kwargs["reset"] for call in listing.call_args_list],
+                             [dates[0]] * 3)
+
+    def test_cli_rejects_authorization_for_audit(self):
+        with patch.object(scheduled, "run") as run, \
+                patch.object(sys, "argv", ["scheduled-archive.py", "audit",
+                    "--archive", "/unused", "--authorize-reset", "2025-01-01"]):
+            with self.assertRaises(SystemExit) as failure:
+                scheduled.main()
+            self.assertEqual(failure.exception.code, 2)
+            run.assert_not_called()
+
     def test_bad_existing_path_is_not_silently_skipped(self):
         key = "fffffffd--2.xdr.zst"
         date = "2025-01-01"

@@ -43,6 +43,51 @@ The PostgreSQL service CI tests fresh installation, legacy data preservation,
 repeat runs, additive upgrades, tampered history, and transaction rollback.
 No production database is provisioned or migrated by CI.
 
+## Automated release deployment
+
+The [Deploy database migrations workflow](../../.github/workflows/deploy-database-migrations.yml)
+applies the exact checked-out main revision on migration or runner changes, or
+on an explicit main-branch dispatch. It is disabled until the operator sets
+the repository variable `ARCHIVE_AUTO_MIGRATIONS` to `true`. It never runs
+against a pull request, and concurrent release runs do not cancel an active
+migration. The runner's database advisory lock also serializes direct runs.
+
+Before enabling it:
+
+1. Provision the dedicated production database, migration login, and private
+   schema using the [role separation instructions](../postgres/roles.md).
+   Review compatibility with the deployed API and workers, validate a backup
+   and recovery procedure, and test the release against a separate database.
+2. Create the GitHub environment `archive-migrations-production`, restrict
+   deployment to main, and require an authorized reviewer who verifies the
+   release revision, migration CI, backup, and maintenance window. Prevent
+   self-review and administrator bypass where supported.
+3. In that environment set `ARCHIVE_MIGRATION_HOST`,
+   `ARCHIVE_MIGRATION_PORT`, `ARCHIVE_MIGRATION_DATABASE`, and
+   `ARCHIVE_MIGRATION_LOGIN` to the explicit production target. Supply
+   `ARCHIVE_MIGRATION_PASSWORD` as an environment secret, never a repository
+   secret. Use a network-reachable hostname with a certificate trusted by
+   libpq's system trust store. Do not expose a private database merely to
+   accommodate hosted runners; use an appropriately isolated runner if needed.
+4. Enable the repository variable only after the environment controls and
+   target are reviewed. Dispatch the workflow on main to validate the initial
+   deployment. Require its successful completion before releasing services
+   that depend on the new schema.
+
+The deployment-only runner requires every connection field, verified TLS,
+the expected database and session login, the effective migration role, and
+the trusted private schema owned by that role before any DDL. The password is
+passed only to the migration step, never as a command-line argument. A failed
+connection, target guard, history check, or migration fails the workflow.
+Retry the same reviewed release after resolving the cause; do not edit applied
+migrations or roll back by deleting migration history. Disabling the repository
+variable stops subsequent automated runs, not an already executing migration.
+No hosted database or GitHub environment is provisioned by this repository.
+
+CI exercises the deployment guard and the complete migration sequence using
+a disposable PostgreSQL service, including wrong target rejection and a no-op
+retry. It does not receive production credentials or contact the live database.
+
 ## Import jobs and batch processing
 
 The import-job migration creates private `import_jobs` and `import_batches`
