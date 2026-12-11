@@ -16,7 +16,7 @@ pynacl==1.6.2
 python-dateutil==2.9.0.post0
 requests==2.34.2
 requests-sse==0.5.3
-s3transfer==0.14.0
+s3transfer==0.19.3
 six==1.17.0
 stellar-sdk==17.0.1
 typing-extensions==4.16.0
