@@ -169,7 +169,7 @@ def monitor(dsn, state_path, window_seconds=DEFAULT_WINDOW_SECONDS, *,
     }
 
 
-def main(argv=None, *, environ=None, connect=connect_public):
+def main(argv=None, *, environ=None, connect=connect_public, clock=lambda: datetime.now(timezone.utc)):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True,
                         help="Private path for the deduplication state file")
@@ -184,7 +184,7 @@ def main(argv=None, *, environ=None, connect=connect_public):
               file=sys.stderr)
         return 2
     try:
-        report = monitor(dsn, args.state, args.window_seconds, connect=connect)
+        report = monitor(dsn, args.state, args.window_seconds, connect=connect, clock=clock)
     except Exception as exc:
         # Never expose connection strings, SQL parameters, or database diagnostics.
         print("ALERT: verification monitoring failed: " + type(exc).__name__, file=sys.stderr)

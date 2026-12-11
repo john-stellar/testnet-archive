@@ -178,7 +178,7 @@ class VerificationAlertsTests(unittest.TestCase):
         with redirect_stdout(stdout), redirect_stderr(stderr):
             result = alerts.main(["--state", str(self.state), "--window-seconds", "3600"],
                                  environ={"ARCHIVE_EVIDENCE_DSN": "postgresql://private-secret"},
-                                 connect=self.connect)
+                                 connect=self.connect, clock=lambda: NOW)
         self.assertEqual(result, 1)
         self.assertNotIn("private-secret", stdout.getvalue() + stderr.getvalue())
         self.assertIn('"new_failed_attempts": 3', stdout.getvalue())
