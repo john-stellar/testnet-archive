@@ -96,6 +96,17 @@ class StorageGrowthTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.observe(999, 20)
 
+    def test_non_hourly_state_samples_fail_closed(self):
+        self.state.write_text(json.dumps({
+            "version": 1,
+            "samples": [
+                {"observed_at": 1000, "retained_bytes": 10},
+                {"observed_at": 1001, "retained_bytes": 20},
+            ],
+        }))
+        with self.assertRaises(ValueError):
+            self.observe(5000, 30)
+
     def test_invalid_configuration_is_rejected(self):
         for options in ({"window_hours": 0}, {"window_hours": 2161},
                         {"warning_days": 0}, {"critical_days": 31, "warning_days": 30}):

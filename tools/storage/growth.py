@@ -42,8 +42,9 @@ def _read_samples(path):
                 or not math.isfinite(observed_at) or observed_at < 0
                 or type(retained_bytes) is not int or retained_bytes < 0):
             raise ValueError("Invalid object-storage growth sample")
-        if samples and observed_at <= samples[-1]["observed_at"]:
-            raise ValueError("Object-storage growth samples are not ordered")
+        if samples and (observed_at <= samples[-1]["observed_at"]
+                        or observed_at - samples[-1]["observed_at"] < SAMPLE_INTERVAL_SECONDS):
+            raise ValueError("Object-storage growth samples are not hourly and ordered")
         samples.append({"observed_at": observed_at, "retained_bytes": retained_bytes})
     return samples
 
@@ -133,7 +134,8 @@ def observe_growth(state_path, retained_bytes, quota_bytes, *, window_hours=24,
                 if raw_projected_days <= warning_days:
                     alerts.append({
                         "kind": "projected-storage-quota",
-                        "severity": "critical" if raw_projected_days <= critical_days else "warning",
+                        "severity": ("critical" if raw_projected_days <= critical_days
+                                     else "warning"),
                         "projected_days_to_quota": projected_days,
                         "warning_days": warning_days,
                         "critical_days": critical_days,

@@ -31,8 +31,10 @@ def main(argv=None):
     parser.add_argument("--max-bytes", type=int, default=os.environ.get(ENV + "MAX_BYTES"))
     parser.add_argument("--monthly-budget-usd", default=os.environ.get(ENV + "MONTHLY_BUDGET_USD"))
     parser.add_argument("--monthly-usd-per-gb", default=os.environ.get(ENV + "MONTHLY_USD_PER_GB"))
-    parser.add_argument("--warning-percent", type=int, default=os.environ.get(ENV + "WARNING_PERCENT", "80"))
-    parser.add_argument("--month-to-date-usd", default=os.environ.get(ENV + "MONTH_TO_DATE_USD") or None)
+    parser.add_argument("--warning-percent", type=int,
+                        default=os.environ.get(ENV + "WARNING_PERCENT", "80"))
+    parser.add_argument("--month-to-date-usd",
+                        default=os.environ.get(ENV + "MONTH_TO_DATE_USD") or None)
     parser.add_argument("--state", type=Path, default=os.environ.get(ENV + "STATE"))
     parser.add_argument("--growth-window-hours", type=int,
                         default=os.environ.get(ENV + "GROWTH_WINDOW_HOURS", "24"))
@@ -49,8 +51,8 @@ def main(argv=None):
         parser.error("--endpoint-url and --prefix require --bucket")
     if not 1 <= args.growth_window_hours <= 90 * 24:
         parser.error("Growth window must be between 1 and 2160 hours")
-    if (not 1 <= args.growth_critical_days <= args.growth_warning_days <= 3650):
-        parser.error("Growth critical and warning days must be between 1 and 3650, with critical <= warning")
+    if not 1 <= args.growth_critical_days <= args.growth_warning_days <= 3650:
+        parser.error("Growth thresholds must be 1-3650 days, with critical <= warning")
     try:
         policy = StoragePolicy(args.max_bytes, args.monthly_budget_usd,
                                args.monthly_usd_per_gb, args.warning_percent)

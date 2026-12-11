@@ -188,9 +188,13 @@ The JSON report and alert details are written to the service journal. Exit
 status 1 means a quota, cost, or growth threshold was reached; status 2 means
 the listing, state, or configuration check failed. Configure external host
 alerting for failed/nonzero units and monitor journal retention; the unit does
-not send email or configure provider billing notifications. Disable future
-checks with `systemctl --user disable --now
-testnet-archive-storage-alerts.timer`.
+not send email or configure provider billing notifications.
+
+Disable future checks with:
+
+```sh
+systemctl --user disable --now testnet-archive-storage-alerts.timer
+```
 
 ## Automated PostgreSQL backups
 

@@ -10,4 +10,4 @@ UMask=0077
 NoNewPrivileges=true
 EnvironmentFile=%h/.config/testnet-archive/storage-alerts.conf
 ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/storage/alerts.py --state %S/testnet-archive/storage-growth.json
-TimeoutStartSec=15m
+TimeoutStartSec=1h
