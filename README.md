@@ -12,6 +12,10 @@ See the [coordinated release runbook](deploy/README.md#release-ordering) for mig
 
 Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
 
+## Hosted deployment environments
+
+See the [production and staging deployment boundaries](deploy/environments.md) for independent hosted resources, credentials, and release acceptance. The existing production deployment is unchanged.
+
 ## Local PostgreSQL environments
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
