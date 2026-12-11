@@ -31,5 +31,6 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-          dependencies: postgres
+          dependencies: base-postgres
       - run: python -m unittest discover -s tests/storage -t . -p test_catalog.py -v
+      - run: python -m unittest discover -s tests/storage -t . -p test_production.py -v

@@ -16,12 +16,16 @@ import sys
 from database_pool import connect_utc
 from storage_catalog import CatalogedS3Storage, StorageCatalog
 from storage_environment import connect_storage
+from tools.storage.production import (
+    check_production, connect_production_catalog, ENVIRONMENT_SETTING,
+)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
+    commands.add_parser("check-production", help="Check production catalog and bucket access")
     put = commands.add_parser("put")
     put.add_argument("key")
     put.add_argument("source", type=Path)
@@ -29,8 +33,15 @@ def main():
     lookup.add_argument("key")
     args = parser.parse_args()
     try:
-        dsn = os.environ["TESTNET_ARCHIVE_STORAGE_CATALOG_DSN"]
-        with connect_utc(dsn) as connection:
+        if args.command == "check-production":
+            check_production(os.environ)
+            print("Production database and storage connectivity verified")
+            return 0
+        if os.environ.get(ENVIRONMENT_SETTING) == "production":
+            database = connect_production_catalog(os.environ)
+        else:
+            database = connect_utc(os.environ["TESTNET_ARCHIVE_STORAGE_CATALOG_DSN"])
+        with database as connection:
             catalog = StorageCatalog(connection)
             if args.command == "init":
                 catalog.initialize()

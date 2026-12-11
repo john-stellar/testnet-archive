@@ -27,3 +27,38 @@ database permissions, or external storage are operational. Use the existing
 service health and readiness checks for those purposes. Supply deployment
 credentials through the service's runtime environment or credential provider,
 not checked-in files.
+
+## Production storage catalog connectivity
+
+Provision the dedicated PostgreSQL database and private production bucket with
+their provider first. Apply the PostgreSQL migrations as the separate migration
+identity, and grant the catalog runtime role only its required permissions.
+Install the base and PostgreSQL dependency profiles. Configure
+`TESTNET_ARCHIVE_STORAGE_ENVIRONMENT=production`, the existing production
+bucket/endpoint settings, and `TESTNET_ARCHIVE_STORAGE_CATALOG_DSN` through
+the private runtime environment. The DSN must explicitly identify its remote
+host, database, and user, and specify `sslmode=verify-full`. Configure the
+provider CA through the normal libpq trust configuration if needed. Supply
+storage credentials through the SDK credential chain. Never put credentials
+in command arguments, source files, or CI.
+
+From the actual production runtime, before enabling remote publication, run:
+
+```sh
+python tools/catalog-storage.py check-production
+```
+
+The command verifies access to the migrated catalog table over certificate-
+verified PostgreSQL TLS, releases that connection, and performs one bounded
+listing request in the configured production S3 prefix over HTTPS. It does
+not write data, create buckets or databases, print object names, or disclose
+credentials in failures. A failed connection exits nonzero. Production
+catalog commands also require verified database TLS. The local development
+catalog commands keep their existing behavior.
+
+A successful check proves connectivity and these read permissions only,
+not write authorization, resource ownership, durable retention, or archive
+completeness. Confirm the actual provider identities and production isolation
+using the deployment runbooks before enabling writes. The existing local
+SQLite worker is not migrated by this change. CI uses synthetic settings and
+mocked service checks; it never accesses production resources.
