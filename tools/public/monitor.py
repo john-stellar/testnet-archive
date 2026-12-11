@@ -1,12 +1,17 @@
 """Bounded, credential-free probes of public archive service availability."""
 
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import argparse
 import json
 import math
 import subprocess
 import tempfile
-from pathlib import Path
 from urllib.parse import urlsplit
+
+from tools.admin.notifications import notify_admin, resolve_recipient
 
 SITE = "https://testnet-archive-web.vercel.app"
 LIMIT = 1024 * 1024
@@ -86,17 +91,44 @@ def monitor(api, threshold, check=probe):
     return [check(target, threshold) for target in targets(api)]
 
 
-def main():
+def notification_alerts(results):
+    alerts = []
+    for row in results:
+        if not row["available"]:
+            alerts.append({"kind": "public-endpoint-unavailable",
+                           "endpoint": row["endpoint"], "error": row["error"]})
+        elif row["slow"]:
+            alerts.append({"kind": "public-endpoint-slow",
+                           "endpoint": row["endpoint"],
+                           "response_seconds": row["response_seconds"]})
+    return alerts
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-origin", type=api_origin)
     parser.add_argument("--slow-seconds", type=float, default=3)
-    args = parser.parse_args()
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
+    parser.add_argument("--notification-state", type=Path,
+                        help="Private persistent deduplication state (defaults to the user state directory)")
+    args = parser.parse_args(argv)
     if not math.isfinite(args.slow_seconds) or not 0 < args.slow_seconds <= TIMEOUT:
         parser.error("slow-seconds must be positive and at most 10")
+    try:
+        recipient = resolve_recipient(args.recipient)
+    except ValueError as exc:
+        parser.error(str(exc))
     results = monitor(args.api_origin, args.slow_seconds)
+    alerts = notification_alerts(results)
     print(json.dumps({"api_configured": args.api_origin is not None,
                       "slow_seconds": args.slow_seconds, "probes": results}, indent=2))
-    return int(any(not row["available"] or row["slow"] for row in results))
+    try:
+        notify_admin("public-service", alerts, recipient=recipient,
+                     state_path=args.notification_state)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        print("ALERT: administrator notification failed: " + type(exc).__name__, file=sys.stderr)
+        return 2
+    return int(bool(alerts))
 
 
 if __name__ == "__main__":

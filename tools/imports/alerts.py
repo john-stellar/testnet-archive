@@ -12,15 +12,15 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 
+from tools.admin.notifications import resolve_recipient, send_notification_email
+
 ACTIVE = ("running", "pausing", "canceling")
-EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+")
 
 
 def read_jobs(database):
@@ -79,12 +79,7 @@ def save_state(path, state):
 
 
 def mail_alerts(recipient, alerts):
-    body = "\n".join(json.dumps(alert, sort_keys=True) for alert in alerts)
-    message = ("To: " + recipient + "\nSubject: Testnet archive import alerts\n"
-               "Content-Type: text/plain; charset=UTF-8\n\n" + body + "\n")
-    subprocess.run(["/usr/sbin/sendmail", "-oi", "-t"], input=message, text=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=30, check=True)
+    send_notification_email(recipient, "imports", alerts)
 
 
 def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.time,
@@ -138,17 +133,19 @@ def main(argv=None):
     parser.add_argument("--stall-seconds", type=int, default=3600)
     parser.add_argument("--queue-depth-threshold", type=int, default=100,
                         help="Alert when the number of queued jobs exceeds this count")
-    parser.add_argument("--recipient", help="Administrator mailbox via local sendmail")
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
     args = parser.parse_args(argv)
     if not 1 <= args.stall_seconds <= 604800:
         parser.error("Stall threshold must be between 1 and 604800 seconds")
     if not 1 <= args.queue_depth_threshold <= 1_000_000:
         parser.error("Queue depth threshold must be between 1 and 1000000")
-    if args.recipient and not EMAIL.fullmatch(args.recipient):
-        parser.error("Recipient must be a single mailbox address")
     try:
-        return monitor(args.database, args.state, args.stall_seconds, args.recipient,
-                       queue_depth_threshold=args.queue_depth_threshold)
+        recipient = resolve_recipient(args.recipient)
+    except ValueError as exc:
+        parser.error(str(exc))
+    try:
+        return monitor(args.database, args.state, args.stall_seconds, recipient,
+                       notify=mail_alerts, queue_depth_threshold=args.queue_depth_threshold)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
         # Do not expose paths, email addresses, database contents, or MTA output.
         print("ALERT: import monitoring failed: " + type(exc).__name__, file=sys.stderr)

@@ -49,10 +49,15 @@ For local storage replace the bucket, prefix, and endpoint options with
 `--local-root /path/to/archive`. The values are examples; set separate limits
 for each copy. The command outputs JSON and alerts on stderr. Schedule it
 hourly with the host's scheduler and route nonzero exit status to the
-operator's monitored alert destination. Exit 0 means all observed metrics
-are below warning thresholds, 1 means at least one threshold was reached,
-and 2 means assessment failed (including invalid configuration or listing
-failure). Treat failed and missing scheduled runs as alerts too.
+operator's monitored alert destination. To email new alert conditions, set
+`ARCHIVE_ADMIN_NOTIFICATION_EMAIL` in the scheduler's private environment or
+pass `--recipient`; delivery uses the local sendmail-compatible relay and
+private deduplication state. See the
+[administrator notification runbook](../administrator/notifications.md).
+Exit 0 means all observed metrics are below warning thresholds, 1 means at
+least one threshold was reached, and 2 means assessment or delivery failed
+(including invalid configuration or listing failure). Treat failed and
+missing scheduled runs as alerts too.
 
 Warnings default to 80% of each limit (override with
 `--warning-percent`); critical alerts occur at 100% or above. Cost estimates

@@ -34,24 +34,27 @@ when any alert is present and 2 when assessment or delivery fails. Configure
 host monitoring of failed units even if email is enabled.
 
 For direct administrator email, configure a working local sendmail-compatible
-mail relay and add an explicit recipient using
+mail relay and set the shared recipient in a systemd service drop-in using
 `systemctl --user edit testnet-archive-import-alerts.service`:
 
 ```ini
 [Service]
-ExecStart=
-ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/alerts.py --database %S/testnet-archive/import-jobs.sqlite --state %S/testnet-archive/import-alerts.json --recipient administrator@example.org --stall-seconds 3600 --queue-depth-threshold 100
+Environment=ARCHIVE_ADMIN_NOTIFICATION_EMAIL=administrator@example.org
 ```
 
-Replace the example mailbox with the authorized recipient and verify actual
-mail delivery through your relay. No remote mail credentials belong in the
-repository. Without a recipient, the journal and unit failure are the alert
-channel. Mail contains only job IDs, states, queue-depth counts, thresholds, and
-observed stall duration. One message batches newly observed conditions; the private monitor
-snapshot suppresses repeat email until the condition clears or the recipient
-changes. Failed mail submission is retried on subsequent scans. Delivery is
-at-least-once (a crash after relay acceptance but before saving state may
-duplicate mail); relay acceptance is not proof of inbox delivery.
+Replace the example mailbox with the authorized recipient, then run
+`systemctl --user daemon-reload`. Verify actual delivery through the relay
+and inbox using the
+[administrator notification test](../administrator/notifications.md).
+The monitor also accepts `--recipient` as a per-invocation override. No remote
+mail credentials belong in the repository. Without a recipient, the journal
+and unit failure are the alert channel. Mail contains only job IDs, states,
+queue-depth counts, thresholds, and observed stall duration. One message
+batches newly observed conditions; the private monitor snapshot suppresses
+repeat email until the condition clears or the recipient changes. Failed mail
+submission is retried on subsequent scans. Delivery is at-least-once (a crash
+after relay acceptance but before saving state may duplicate mail); relay
+acceptance is not proof of inbox delivery.
 
 Keep the monitor snapshot in persistent private state, separate from the
 queue. It is atomically replaced after scans; deleting it resets observations
