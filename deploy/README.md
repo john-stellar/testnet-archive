@@ -72,7 +72,9 @@ audit records require persistent storage. Back up and restore each according
 to its own recovery requirements; a PostgreSQL dump does not include the
 raw archive or separate SQLite state. Keep private backups outside public
 release directories. See [archive recovery](../research/backup-recovery.md)
-and [database backups](../research/database/backups.md).
+and [database backups](../research/database/backups.md). Maintain separate
+[infrastructure configuration backups](infrastructure-backup.md) for reviewed
+deployment templates and operator-owned provider configuration.
 
 Use distinct development, testing, and production resources and identities.
 The [local PostgreSQL environments](postgres/README.md) and
@@ -89,3 +91,92 @@ storage capacity, queue progress, backup freshness, and verification alerts.
 A component outage must not be reported as an empty archive or trigger
 unauthorized writes. Deployments, ingress restrictions, provider permissions,
 and restore readiness still require operator verification before production use.
+
+## Infrastructure costs and operational responsibilities
+
+Production costs are not yet measured in this repository. Do not treat a
+free preview, an illustrative rate, or a missing invoice as a funded
+production service. Before commissioning each component, obtain dated
+provider quotes for its region, billing unit, minimum commitment, and
+included allowances. Record actual usage and invoices separately from
+forecasts, including currency, tax, and the billing period.
+
+| Cost center | Recurring and variable charges | Operational owner (role) |
+| --- | --- | --- |
+| Explorer and redirect gateway | Hosting plan, requests, builds, bandwidth, DNS, and domain renewal | Web operator: releases, HTTPS, DNS, redirect smoke tests |
+| Public catalog API and administrator API | Separate service compute, ingress, query traffic, logs, and idle capacity | Service operator: deployment, access controls, availability, and incident response |
+| Persistent import worker and scheduled collection | Host compute, persistent queue and staging disks, upstream transfers, and import bursts | Import operator: approved reset selections, job progress, capacity, and failed-job recovery |
+| Retained archive and publication origin | Compressed objects, manifests, independent copies, versions, storage requests, retrieval, and public egress | Archive custodian: integrity audits, immutable retention, publication approval, and restore drills |
+| PostgreSQL | Instance and replica compute, indexed storage, WAL, I/O, snapshots, and backup retention | Database operator: migrations, pool capacity, backups, and tested restoration |
+| Monitoring, CI, and disaster recovery | Log retention, alert delivery, CI minutes and artifacts, independent backup capacity, and recovery transfers | Reliability operator: alerts, escalation, recovery testing, and release verification |
+
+These are role assignments, not named appointments or a claim that an
+on-call team exists. One person may hold several roles, but separate
+runtime identities and approval boundaries still apply. A designated
+billing owner is accountable for the overall budget and invoice
+reconciliation; a designated service owner is accountable for continuity,
+incident coordination, and handoffs. Before production, record the primary
+and backup person for each role, an escalation contact, account/project
+ownership, and the approved budget in a private operator runbook. Keep
+credentials, billing identifiers, and personal contact details out of Git.
+
+### Budget worksheet and review
+
+Use [compressed storage estimates](../research/compressed-storage-estimate.md)
+for dated gross and incremental object bytes, and
+[database storage and processing scenarios](../research/database/cost-estimate.md)
+for sampled index capacity and one-time import compute. Benchmark actual
+throughput and database expansion before sizing a production workload.
+Use provider billing units consistently (decimal GB versus binary GiB).
+
+For each cost center and each environment, maintain a worksheet with:
+
+- Provider, region, quote date, billing unit, included allowance, unit rate,
+  forecast quantity, and accountable owner.
+- Monthly fixed charges plus quantity times marginal rate for capacity,
+  requests, transfers, and other variable charges. Apply tiered rates and
+  included allowances before summing; do not charge twice for bundled
+  replicas or copies.
+- One-time bootstrap and backfill costs separately from monthly operation,
+  including restore or migration transfers and peak staging capacity.
+- A base case and a growth/recovery case, with assumptions for retained
+  bytes, imported ledgers, request volume, public egress, and import hours.
+  Reserve funds and capacity for independent copies and recovery.
+- Approved monthly limit, actual month-to-date spend, projected month-end
+  spend, variance, and next review date. Mark unknown rates or usage as
+  unknown rather than zero; an incomplete forecast is not budget approval.
+
+Annual steady-state cost is twelve times the constant monthly estimate;
+for changing retention or demand, sum the twelve monthly forecasts instead.
+Add one-time costs only once. Reconcile against actual invoices monthly,
+and update the forecast before a new reset, major backfill, provider change,
+or material increase in public traffic.
+
+### Spending controls and incident ownership
+
+Configure [storage quotas and billing alerts](../research/storage/quotas.md)
+per destination and [import budget limits](../research/imports/budget-limits.md)
+before authorizing production writes. Import preflight estimates are not
+provider billing caps. The billing owner verifies provider-native alert
+delivery and reviews forecast and actual spend at the warning threshold
+(80% by default) and critical threshold (100% by default). The relevant
+operator investigates the driver; at critical spend, pause discretionary
+new imports or expansion pending budget approval. Preserve retained
+verified history, independent pins, required audits, and recovery capacity.
+Do not delete the only copy or weaken access controls to cut costs.
+
+The reliability operator checks [public service monitoring](../research/public/service-monitoring.md),
+[worker heartbeats](../research/worker-heartbeats.md), and
+[import alerts](../research/imports/alerts.md) for failed or missing runs.
+Escalate storage exhaustion or integrity failures to the archive custodian,
+database failures to the database operator, and public availability failures
+to the responsible service operator. Record incident ownership and follow
+[archive recovery](../research/backup-recovery.md) and
+[database restoration](../research/database/restoration.md) before resuming
+affected writes. The service owner verifies recovery and published state;
+the billing owner reviews any additional emergency spend.
+
+The production readiness handoff is incomplete until operators have accepted
+their roles, documented funded limits, verified alerts, and demonstrated
+backup recovery. This guidance does not provision infrastructure, change
+provider settings, or authorize spending.
