@@ -128,16 +128,43 @@ def reconstruct_contract_state(records, reset_date, contract, first_ledger, ledg
 
 
 def read_contract_state(connection, reset_date, contract, ledger_sequence, *, first_ledger=2):
-    """Read only retained original XDR for a single reset in one ordered query."""
-    if not 2 <= first_ledger <= ledger_sequence <= 4294967295:
+    """Replay a fixed range, or the latest contiguous suffix with first_ledger=None."""
+    if not 2 <= ledger_sequence <= 4294967295 or (
+            first_ledger is not None and not 2 <= first_ledger <= ledger_sequence):
         raise ValueError("Invalid reconstruction ledger range")
 
+    if first_ledger is None:
+        if StrKey.encode_contract(StrKey.decode_contract(contract)) != contract:
+            raise ValueError("Noncanonical contract address")
+        # Choose coverage and fetch metadata in one statement so a concurrent
+        # import cannot change the selected range halfway through selection.
+        # Once a descending sequence skips a ledger, its rank cannot match
+        # the expected sequence again (reset_date, sequence is unique).
+        rows = iter(connection.execute(
+            "WITH ranked AS (SELECT sequence, ROW_NUMBER() OVER "
+            "(ORDER BY sequence DESC) AS position FROM ingested_ledgers "
+            "WHERE reset_date = %s AND sequence BETWEEN 2 AND %s) "
+            "SELECT l.sequence, l.close_meta, l.protocol_version FROM ranked r "
+            "JOIN ingested_ledgers l ON l.reset_date = %s AND l.sequence = r.sequence "
+            "WHERE r.sequence = %s - r.position + 1 ORDER BY l.sequence",
+            (reset_date, ledger_sequence, reset_date, ledger_sequence)))
+        first_row = next(rows, None)
+        if first_row is None:
+            return HistoricalField(FieldState.UNAVAILABLE)
+        first_ledger = first_row[0]
+
+        def selected_rows():
+            yield first_row
+            yield from rows
+    else:
+        def selected_rows():
+            yield from connection.execute(
+                "SELECT sequence, close_meta, protocol_version FROM ingested_ledgers "
+                "WHERE reset_date = %s AND sequence BETWEEN %s AND %s ORDER BY sequence",
+                (reset_date, first_ledger, ledger_sequence))
+
     def records():
-        rows = connection.execute(
-            "SELECT sequence, close_meta, protocol_version FROM ingested_ledgers "
-            "WHERE reset_date = %s AND sequence BETWEEN %s AND %s ORDER BY sequence",
-            (reset_date, first_ledger, ledger_sequence))
-        for sequence, payload, protocol in rows:
+        for sequence, payload, protocol in selected_rows():
             payload = bytes(payload)
             record = xdr.LedgerCloseMeta.from_xdr_bytes(payload)
             if record.to_xdr_bytes() != payload:
