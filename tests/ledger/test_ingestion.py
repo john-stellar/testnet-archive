@@ -43,7 +43,7 @@ class TransactionTest(unittest.TestCase):
         # CI supplies an isolated, disposable database.
         ingestion.initialize(self.db)
         with self.db.transaction():
-            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics")
+            self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics, ingested_archive_growth")
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
@@ -372,6 +372,50 @@ class TransactionTest(unittest.TestCase):
         with psycopg.connect(DSN) as reader:
             return read_archive_statistics(reader)
 
+    def test_import_growth_baseline_append_retry_and_rollback(self):
+        from archive_statistics import GROWTH_FIELDS, read_import_growth
+        import psycopg
+
+        def history(**options):
+            with psycopg.connect(DSN) as reader:
+                return read_import_growth(reader, **options)
+
+        self.assertEqual(history()["totals"], dict.fromkeys(GROWTH_FIELDS, 0))
+        first = self.batch(2, 3, [record(2), record(3)])
+        overlap = self.batch(3, 4, [record(3), record(4)])
+        other = self.batch(2, 2, [record(2)], "2025-08-14")
+        ingestion.ingest(self.db, *first)
+        # An upgrade records the already existing archive as a baseline, not
+        # invented historical imports. Reinitialization must not duplicate it.
+        with self.db.transaction():
+            self.db.execute("DROP TABLE ingested_archive_growth")
+        ingestion.initialize(self.db)
+        ingestion.initialize(self.db)
+        baseline = history()["entries"][0]
+        self.assertEqual(baseline["kind"], "baseline")
+        self.assertEqual(baseline["growth"]["ledger_count"], 2)
+        self.assertIsNone(baseline["source_key"])
+        ingestion.ingest(self.db, *first)
+        self.assertEqual(history()["entries"], [baseline])
+        ingestion.ingest(self.db, *overlap)
+        ingestion.ingest(self.db, *other)
+        before = history()
+        self.assertEqual([row["kind"] for row in before["entries"]],
+                         ["import", "import", "baseline"])
+        self.assertEqual(before["entries"][1]["growth"]["ledger_count"], 1)
+        self.assertEqual(before["entries"][2], baseline)
+        self.assertEqual(before["totals"], {field: sum(row[field] for row in self.statistics())
+                                          for field in GROWTH_FIELDS})
+        first_page = history(limit=1)
+        self.assertEqual(first_page["entries"], before["entries"][:1])
+        self.assertEqual(history(before=first_page["next_before"])["entries"],
+                         before["entries"][1:])
+        with self.assertRaises(ValueError):
+            ingestion.ingest(self.db, *self.batch(5, 6, [record(5), record(6)[:-1]]))
+        self.assertEqual(history(), before)
+        ingestion.rebuild_derived(self.db)
+        self.assertEqual(history(), before)
+
     def test_incremental_statistics_retry_overlap_and_backfill(self):
         from tests.ledger.test_order import ordered_fixture
         raw = hashed_metadata(ordered_fixture(sequence=2)[0])
@@ -587,7 +631,7 @@ class TransactionTest(unittest.TestCase):
             self.assertEqual(self.statistics()[0]["ledger_count"], 5)
             self.assertEqual(self.statistics()[0]["batch_count"], 1)
             with self.db.transaction():
-                self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics")
+                self.db.execute("TRUNCATE ingested_batches, ingested_ledgers, ingested_archive_statistics, ingested_archive_growth")
             ingestion.ingest(self.db, *self.batch(6, 6, [record(6)]))
             with self.db.transaction():
                 self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "
