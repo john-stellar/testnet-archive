@@ -21,13 +21,17 @@ class StorageEnvironmentTest(unittest.TestCase):
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_ENDPOINT": "https://prod.example.test",
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_REGION": "us-east-1",
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_ADDRESSING_STYLE": "virtual",
+            "TESTNET_ARCHIVE_STAGING_STORAGE_BUCKET": "archive-staging",
+            "TESTNET_ARCHIVE_STAGING_STORAGE_ENDPOINT": "https://stage.example.test",
+            "TESTNET_ARCHIVE_STAGING_STORAGE_REGION": "us-west-2",
+            "TESTNET_ARCHIVE_STAGING_STORAGE_ADDRESSING_STYLE": "path",
             "TESTNET_ARCHIVE_DEVELOPMENT_STORAGE_BUCKET": "archive-development",
             "TESTNET_ARCHIVE_DEVELOPMENT_STORAGE_ENDPOINT": "https://dev.example.test",
             "TESTNET_ARCHIVE_DEVELOPMENT_STORAGE_REGION": "auto",
         }
         self.selector = "TESTNET_ARCHIVE_STORAGE_ENVIRONMENT"
 
-    def test_both_environments_isolate_the_same_object_key(self):
+    def test_all_environments_isolate_the_same_object_key(self):
         client = boto3.client("s3", region_name="us-east-1",
                               endpoint_url="https://example.test",
                               aws_access_key_id="synthetic",
@@ -37,6 +41,7 @@ class StorageEnvironmentTest(unittest.TestCase):
         with Stubber(client) as stub, patch("boto3.client", return_value=client) as factory:
             for deployment, host, region, style in (
                 ("production", "prod", "us-east-1", "virtual"),
+                ("staging", "stage", "us-west-2", "path"),
                 ("development", "dev", "auto", "path"),
             ):
                 self.env[self.selector] = deployment
@@ -64,20 +69,22 @@ class StorageEnvironmentTest(unittest.TestCase):
 
     def test_missing_invalid_or_cross_environment_selection_fails_closed(self):
         with patch("boto3.client") as factory:
-            for selection in (None, "", "prod", "Production", "staging"):
+            for selection in (None, "", "prod", "Production", "stage", "Staging"):
                 env = dict(self.env)
                 if selection is not None:
                     env[self.selector] = selection
                 with self.subTest(selection=selection), self.assertRaises(ValueError):
                     connect_storage(env)
-            for deployment, other in (("production", "development"),
-                                      ("development", "production")):
+            deployments = ("production", "staging", "development")
+            for deployment in deployments:
                 env = dict(self.env, **{self.selector: deployment})
                 setting = "TESTNET_ARCHIVE_" + deployment.upper() + "_STORAGE_BUCKET"
                 del env[setting]
                 with self.assertRaises(ValueError):
                     connect_storage(env)
-                for bucket in ("archive-" + other, "archive", "bad/bucket-" + deployment):
+                other_buckets = tuple("archive-" + other for other in deployments
+                                      if other != deployment)
+                for bucket in (*other_buckets, "archive", "bad/bucket-" + deployment):
                     env[setting] = bucket
                     with self.assertRaises(ValueError):
                         connect_storage(env)
@@ -85,8 +92,8 @@ class StorageEnvironmentTest(unittest.TestCase):
 
     def test_unselected_endpoint_is_not_used(self):
         env = {
-            self.selector: "development",
-            "TESTNET_ARCHIVE_DEVELOPMENT_STORAGE_BUCKET": "archive-development",
+            self.selector: "staging",
+            "TESTNET_ARCHIVE_STAGING_STORAGE_BUCKET": "archive-staging",
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_ENDPOINT": "https://prod.example.test",
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_REGION": "us-west-2",
         }
@@ -100,8 +107,8 @@ class StorageEnvironmentTest(unittest.TestCase):
             self.assertEqual(factory.call_args.kwargs["region_name"], "us-east-1")
 
     def test_invalid_selected_endpoint_fails_before_client_creation(self):
-        self.env[self.selector] = "development"
-        self.env["TESTNET_ARCHIVE_DEVELOPMENT_STORAGE_ENDPOINT"] = "http://dev.example.test"
+        self.env[self.selector] = "staging"
+        self.env["TESTNET_ARCHIVE_STAGING_STORAGE_ENDPOINT"] = "http://stage.example.test"
         with patch("boto3.client") as factory, self.assertRaises(ValueError):
             connect_storage(self.env)
         factory.assert_not_called()

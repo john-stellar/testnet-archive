@@ -14,8 +14,8 @@ def storage_settings(environ=None):
     """Validate the selected storage deployment without creating an SDK client."""
     env = os.environ if environ is None else environ
     deployment = env.get("TESTNET_ARCHIVE_STORAGE_ENVIRONMENT")
-    if deployment not in ("production", "development"):
-        raise ValueError("Select production or development storage explicitly")
+    if deployment not in ("production", "staging", "development"):
+        raise ValueError("Select production, staging, or development storage explicitly")
     stem = "TESTNET_ARCHIVE_" + deployment.upper() + "_STORAGE_"
     bucket = env.get(stem + "BUCKET", "")
     if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket)
