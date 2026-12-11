@@ -23,10 +23,13 @@ def main():
     parser.add_argument("--max-bytes", type=int, default=1024**3)
     parser.add_argument("--max-decoded-bytes", type=int, default=galexie.DEFAULT_DECODED_LIMIT)
     parser.add_argument("--attempts", type=int, default=3)
+    parser.add_argument("--authorize-reset", action="append", default=[], metavar="YYYY-MM-DD",
+                        help="Permit collection for this exact reset; repeat for additional resets")
     args = parser.parse_args()
     try:
         report = poll(args.archive, max_batches=args.max_batches, max_bytes=args.max_bytes,
-                      max_decoded_bytes=args.max_decoded_bytes, attempts=args.attempts)
+                      max_decoded_bytes=args.max_decoded_bytes, attempts=args.attempts,
+                      authorized_resets=args.authorize_reset)
         print(json.dumps(report, indent=2))
         return 1 if report["failed"] else 0
     except ERRORS as exc:

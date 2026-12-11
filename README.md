@@ -6,6 +6,10 @@ A Python utility and public archive explorer for discovering, collecting, and ch
 
 See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
 
+## Local development
+
+Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
+
 ## Hosted deployment environments
 
 See the [production and staging deployment boundaries](deploy/environments.md) for independent hosted resources, credentials, and release acceptance. The existing production deployment is unchanged.
@@ -224,15 +228,24 @@ Run the reset watcher repeatedly (for example, from a system timer on a host wit
 persistent backup storage):
 
 ```sh
-python3 tools/reset/collection.py --archive ./backups --max-batches 100
+python3 tools/reset/collection.py --archive ./backups --max-batches 100 \
+  --authorize-reset 2025-01-01
 ```
 
 The first successful discovery starts tracking the newest public reset prefix.
+Tracking and listing do not authorize collection. Supply `--authorize-reset` with
+an exact reviewed reset date (the date above is illustrative); repeat it for each
+approved reset on every invocation, including existing tracked resets. Without
+these flags the watcher only observes listings. Newly discovered and previously
+tracked but unapproved dates are reported in `awaiting_authorization`; neither
+existing state nor a previous invocation grants permission. An explicitly approved
+visible older prefix can also be enrolled. Keep the approved dates in operator-owned
+scheduler configuration, and change it only after reviewing each reset.
 Use the separate historical discovery/collection commands to backfill earlier
 prefixes. Later polls detect every newly visible date after the newest tracked
 date, keep prior reset inventories, and revisit their listings for late exports.
 The watcher remembers observed keys even if they disappear from a later listing,
-never regresses to an older date, and prioritizes earlier tracked epochs for
+never regresses to an older date, and prioritizes earlier authorized tracked epochs for
 downloads. It verifies existing backups against their manifests and observed
 sizes instead of replacing them. New exports use the existing immutable,
 reset-specific collector. The maximum number of download attempts per invocation
