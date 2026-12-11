@@ -26,7 +26,10 @@ current worker status, so an older crashed process does not override a newer
 worker. A stale latest registration emits `import-worker-heartbeat-stale`;
 repeated notifications are suppressed until the condition clears. A missing
 registry table or an empty registry is reported as `unknown`, not as a healthy
-worker. Start the worker once to create its registry.
+worker. If queued or active work exists while the registry is unknown or the
+latest worker has stopped, the monitor emits `import-worker-heartbeat-missing`.
+Start the worker once to create its registry; a healthy registration clears
+that alert.
 
 ## Processing throughput
 

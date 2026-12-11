@@ -22,7 +22,7 @@ import tempfile
 import time
 
 ACTIVE = ("running", "pausing", "canceling")
-EMAIL = re.compile("[A-Za-z0-9.!#$%&'*+/=?^_" + chr(96) + "{|}~-]+@[A-Za-z0-9.-]+")
+EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+")
 METRICS_SCHEMA = "stellar-testnet-job-metrics-v1"
 
 
@@ -244,6 +244,7 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
             }
 
         worker_report = read_workers(database, now)
+        has_work = queue_depth > 0 or any(row["state"] in ACTIVE for row in rows)
         if worker_report["status"] == "stale":
             worker = worker_report["workers"][0]
             alerts["worker-heartbeat:" + worker["worker_id"]] = {
@@ -251,6 +252,13 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
                 "worker_id": worker["worker_id"],
                 "heartbeat_age_seconds": worker["heartbeat_age_seconds"],
                 "heartbeat_interval_seconds": worker["heartbeat_seconds"],
+            }
+        elif has_work and worker_report["status"] in ("unknown", "stopped"):
+            alerts["worker-heartbeat:missing"] = {
+                "kind": "import-worker-heartbeat-missing",
+                "worker_status": worker_report["status"],
+                "queued_jobs": queue_depth,
+                "active_jobs": sum(row["state"] in ACTIVE for row in rows),
             }
 
         throughput = read_throughput(database, rows, now, stall_seconds)

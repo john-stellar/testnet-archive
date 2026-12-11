@@ -100,6 +100,29 @@ class WorkerMonitoringTest(unittest.TestCase):
         self.assertEqual(report["worker_heartbeats"]["status"], "stopped")
         self.assertEqual(report["worker_heartbeats"]["workers"][0]["status"], "stopped")
 
+    def test_missing_worker_heartbeat_alerts_when_work_is_active(self):
+        self.job(1)
+        result, report = self.scan()
+        self.assertEqual(result, 1)
+        self.assertEqual(report["worker_heartbeats"]["status"], "unknown")
+        self.assertEqual(report["alerts"], [{
+            "kind": "import-worker-heartbeat-missing",
+            "worker_status": "unknown",
+            "queued_jobs": 0,
+            "active_jobs": 1,
+        }])
+        self.notify.assert_called_once()
+
+    def test_stopped_worker_heartbeat_alerts_when_work_is_queued(self):
+        self.job(1)
+        self.worker_table()
+        self.worker("d" * 32, registered_at=90, heartbeat_at=90, stopped_at=95)
+        result, report = self.scan()
+        self.assertEqual(result, 1)
+        self.assertEqual(report["worker_heartbeats"]["status"], "stopped")
+        self.assertEqual(report["alerts"][0]["kind"], "import-worker-heartbeat-missing")
+        self.assertEqual(report["alerts"][0]["worker_status"], "stopped")
+
     def test_fresh_claim_rates_aggregate_and_low_rate_alerts_are_configurable(self):
         self.job(1)
         self.job(2)
