@@ -54,8 +54,15 @@ snapshot establishes the available baseline. ETags are opaque (not necessarily
 MD5 hashes); unchanged listing fields do not establish unchanged bytes.
 Missing or changed objects are observations for investigation, not instructions
 to remove or overwrite archived bytes. Listings are not atomic or independent
-proof of content or consensus. Scheduling, durable queueing, and storage are
-separate collector responsibilities.
+proof of content or consensus.
+
+The scheduled [upstream coverage monitor](upstream-coverage-monitoring.md)
+compares each complete inventory with the last successful workflow artifact,
+summarizes reset-qualified ledger-range additions and removals, and opens or
+updates a GitHub issue when coverage changes. Its first scan establishes a
+baseline without reporting every existing batch as new. The local systemd
+inventory timer also compares against its previous on-disk snapshot. Durable
+downstream queueing and storage remain separate collector responsibilities.
 
 The existing Archive integrity workflow automatically executes the offline
 discovery regression tests through unittest discovery.

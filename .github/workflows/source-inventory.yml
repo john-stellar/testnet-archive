@@ -7,12 +7,19 @@ on:
   pull_request:
     paths:
       - '.github/actions/setup-python/**'
+      - 'tools/datalake_discovery.py'
+      - 'tools/discover-batches.py'
       - 'tools/refresh-source-inventory.py'
+      - 'tests/batch/test_discovery.py'
       - 'tests/source/test_inventory_refresh.py'
+      - 'research/automated-batch-discovery.md'
+      - 'research/upstream-coverage-monitoring.md'
       - '.github/workflows/source-inventory.yml'
 
 permissions:
+  actions: read
   contents: read
+  issues: write
 
 concurrency:
   group: source-inventory-${{ github.ref }}
@@ -27,8 +34,144 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           python-version: "3.12"
-      - name: Refresh complete source inventory
-        run: python tools/refresh-source-inventory.py --output "$RUNNER_TEMP/source-inventory.json"
+      - name: Find the latest successful inventory baseline
+        id: baseline
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {data} = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: "source-inventory.yml",
+              branch: "main",
+              status: "success",
+              per_page: 20
+            });
+            for (const run of data.workflow_runs) {
+              if (run.id === context.runId) continue;
+              const {data: artifacts} = await github.rest.actions.listWorkflowRunArtifacts({
+                owner,
+                repo,
+                run_id: run.id,
+                per_page: 100
+              });
+              const baseline = artifacts.artifacts.find(
+                artifact => artifact.name === "source-inventory" && !artifact.expired
+              );
+              if (baseline) {
+                core.setOutput("run_id", String(run.id));
+                return;
+              }
+            }
+            core.setOutput("run_id", "");
+      - name: Download the previous complete inventory
+        if: steps.baseline.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: source-inventory
+          path: ${{ runner.temp }}/previous
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.baseline.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Refresh and compare complete upstream inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -f "$RUNNER_TEMP/previous/source-inventory.json" ]]; then
+            args+=(--previous "$RUNNER_TEMP/previous/source-inventory.json")
+          fi
+          python tools/refresh-source-inventory.py \
+            --output "$RUNNER_TEMP/source-inventory.json" "${args[@]}" \
+            > "$RUNNER_TEMP/refresh-result.json"
+      - name: Summarize upstream historical coverage changes
+        id: monitor
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const report = JSON.parse(fs.readFileSync(
+              `${process.env.RUNNER_TEMP}/source-inventory.json`, "utf8"
+            ));
+            const discovery = report.discovery;
+            const coverage = discovery.coverage_changes;
+            const formatRanges = ranges => ranges.length
+              ? ranges.map(([first, last]) => first === last ? String(first) : `${first}–${last}`).join(", ")
+              : "none";
+            const rows = coverage.resets.map(row =>
+              `- ${row.reset_date}: added ${formatRanges(row.added_ranges)}; removed ${formatRanges(row.removed_ranges)}`
+            );
+            const changed = coverage.new_resets.length > 0 ||
+              coverage.missing_resets.length > 0 ||
+              coverage.added_ledger_count > 0 ||
+              coverage.removed_ledger_count > 0;
+            const lines = [
+              "## Upstream historical coverage",
+              `- Observation: ${report.observed_at}`,
+              `- Baseline: ${discovery.initial_scan ? "initialized" : "previous successful inventory"}`,
+              `- Newly listed ledgers: ${coverage.added_ledger_count}`,
+              `- No-longer-listed ledgers: ${coverage.removed_ledger_count}`,
+              `- New reset prefixes: ${coverage.new_resets.length ? coverage.new_resets.join(", ") : "none"}`,
+              `- No-longer-visible reset prefixes: ${coverage.missing_resets.length ? coverage.missing_resets.join(", ") : "none"}`,
+              ...rows,
+              `- Batch-level observations: ${discovery.new_batches.length} new, ${discovery.missing_batches.length} missing, ${discovery.changed_batches.length} metadata/size changed.`
+            ];
+            if (discovery.initial_scan) {
+              lines.push("This scan establishes the comparison baseline; no change alert was generated.");
+            } else if (!changed) {
+              lines.push("No upstream reset-prefix or ledger-range coverage changes were observed.");
+            }
+            core.summary.addRaw(lines.join("\n") + "\n");
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              "## Upstream historical coverage changed",
+              `Observed at: ${report.observed_at}`,
+              `New reset prefixes: ${coverage.new_resets.length ? coverage.new_resets.join(", ") : "none"}`,
+              `No-longer-visible reset prefixes: ${coverage.missing_resets.length ? coverage.missing_resets.join(", ") : "none"}`,
+              `Newly listed ledgers: ${coverage.added_ledger_count}`,
+              `No-longer-listed ledgers: ${coverage.removed_ledger_count}`,
+              ...rows,
+              `Batch-level observations: ${discovery.new_batches.length} new, ${discovery.missing_batches.length} missing, ${discovery.changed_batches.length} metadata/size changed.`,
+              "",
+              `[Complete inventory and workflow logs](${runUrl})`,
+              "",
+              "These are public object-listing observations only. They do not establish that objects can be downloaded, decoded, or authenticated as consensus history."
+            ].join("\n");
+            core.setOutput("has_changes", changed ? "true" : "false");
+            core.setOutput("issue_body", body);
+      - name: Create or update the upstream coverage alert
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.monitor.outputs.has_changes == 'true'
+        uses: actions/github-script@v7
+        env:
+          ALERT_BODY: ${{ steps.monitor.outputs.issue_body }}
+        with:
+          script: |
+            const title = "Upstream historical coverage changed";
+            const {owner, repo} = context.repo;
+            const {data: issues} = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: "open",
+              per_page: 100
+            });
+            const existing = issues.find(issue => !issue.pull_request && issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: process.env.ALERT_BODY
+              });
+            } else {
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body: process.env.ALERT_BODY
+              });
+            }
       - uses: actions/upload-artifact@v4
         with:
           name: source-inventory
