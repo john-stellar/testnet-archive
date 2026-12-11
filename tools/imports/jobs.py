@@ -90,6 +90,20 @@ class JobStore:
                 ):
                     if name not in columns:
                         db.execute(f"ALTER TABLE import_jobs ADD COLUMN {name} {declaration}")
+                db.execute("""CREATE TABLE IF NOT EXISTS import_job_attempts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id INTEGER NOT NULL,
+                    object_index INTEGER NOT NULL CHECK(object_index >= 0),
+                    started_at REAL NOT NULL,
+                    finished_at REAL,
+                    retry INTEGER NOT NULL CHECK(retry IN (0, 1)),
+                    outcome TEXT NOT NULL CHECK(outcome IN
+                        ('running', 'succeeded', 'failed', 'interrupted'))
+                )""")
+                db.execute("CREATE INDEX IF NOT EXISTS import_job_attempts_started_idx "
+                           "ON import_job_attempts(started_at)")
+                db.execute("CREATE INDEX IF NOT EXISTS import_job_attempts_job_object_idx "
+                           "ON import_job_attempts(job_id, object_index, id)")
             yield db
 
     @staticmethod
@@ -255,6 +269,17 @@ class JobStore:
     @staticmethod
     def _recover(db, now):
         """Recover expired or pre-lease active jobs without moving their cursor."""
+        db.execute("""
+            UPDATE import_job_attempts
+            SET outcome = 'interrupted', finished_at = ?
+            WHERE outcome = 'running'
+              AND job_id IN (
+                  SELECT id FROM import_jobs
+                  WHERE state IN ('running', 'pausing', 'canceling')
+                    AND (lease_token IS NULL OR lease_expires_at IS NULL
+                         OR lease_expires_at <= ?)
+              )
+        """, (now, now))
         return db.execute("""
             UPDATE import_jobs
             SET state = CASE state WHEN 'running' THEN 'queued'
@@ -351,6 +376,7 @@ class JobStore:
             elif requeue:
                 state = "queued"
             active = state in ACTIVE_STATES
+            retry_object = bool(row["object_started"])
             # Persist the attempt before invoking the collector. Clear it only
             # when the same transaction advances the whole-object cursor.
             object_started = 0 if completed else int(
@@ -359,6 +385,15 @@ class JobStore:
                           lease_token = ?, lease_expires_at = ?, object_started = ? WHERE id = ?""",
                        (state, cursor, token if active else None,
                         now + self.lease_seconds if active else None, object_started, job_id))
+            if completed or failed:
+                outcome = "failed" if failed else "succeeded"
+                db.execute("""UPDATE import_job_attempts
+                    SET outcome = ?, finished_at = ?
+                    WHERE id = (
+                        SELECT id FROM import_job_attempts
+                        WHERE job_id = ? AND object_index = ? AND outcome = 'running'
+                        ORDER BY id DESC LIMIT 1
+                    )""", (outcome, now, job_id, row["next_object"]))
             result = {**self.public(row), "state": state, "next_object": cursor}
             if metrics is not None:
                 snapshot = metrics.snapshot(result)
@@ -370,7 +405,11 @@ class JobStore:
                            (job_id, json.dumps(snapshot, allow_nan=False)))
                 self._store_claim_metrics(db, job_id, snapshot)
             if started and state == "running":
-                result["retry_object"] = bool(row["object_started"])
+                db.execute("""INSERT INTO import_job_attempts
+                    (job_id, object_index, started_at, retry, outcome)
+                    VALUES (?, ?, ?, ?, 'running')""",
+                           (job_id, row["next_object"], now, int(retry_object)))
+                result["retry_object"] = retry_object
             return result
 
 
