@@ -16,6 +16,10 @@ on:
       - 'tests/public/test_monitor.py'
       - '.github/workflows/public-service-monitoring.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event_name == 'schedule' && github.run_id || github.event_name == 'workflow_dispatch' && 'manual' || 'ci' }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

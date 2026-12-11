@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: source-inventory-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event_name == 'schedule' && github.run_id || github.event_name == 'workflow_dispatch' && 'manual' || 'ci' }}
+  cancel-in-progress: true
 
 jobs:
   refresh:
