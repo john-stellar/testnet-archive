@@ -13,12 +13,10 @@ The repository's Dependency and supply-chain security workflow audits the
 base, optional PostgreSQL, connection-pool, and worker requirements with a
 pinned `pip-audit` release on pull requests, pushes to `main`, and weekly.
 Pull requests fail on any known Python dependency vulnerability or dependency
-resolution error. A scheduled OpenSSF Scorecard run publishes a supply-chain
+resolution error. A weekly OpenSSF Scorecard run publishes a supply-chain
 assessment and retains its SARIF report as a workflow artifact. Dependabot
 checks Python requirements, the worker Docker base image, and GitHub Actions
-weekly. GitHub's native Dependency Review action is currently unavailable
-because this repository's dependency graph is disabled; the blocking
-`pip-audit` job scans the declared Python requirements directly.
+weekly.
 
 From a clean, reviewed checkout, use Docker with Buildx and BuildKit 0.13 or
 later. From the repository root:
