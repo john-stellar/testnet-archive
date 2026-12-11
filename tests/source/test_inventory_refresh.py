@@ -65,6 +65,7 @@ class SourceInventoryRefreshTest(unittest.TestCase):
     def test_legacy_inventory_artifact_is_used_as_baseline(self):
         key = batch(2, 3)
         previous = self.output.with_name("previous.json")
+        previous.parent.mkdir(parents=True, exist_ok=True)
         previous.write_text(json.dumps({
             "source": refresh.SOURCE,
             "resets": {RESET: {"batches": [
