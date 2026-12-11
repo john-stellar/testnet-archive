@@ -8,7 +8,7 @@ import tools as _tools  # Configure grouped tool imports.
 
 import argparse
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime
 import fcntl
 import json
 import math
@@ -22,7 +22,7 @@ import tempfile
 import time
 
 ACTIVE = ("running", "pausing", "canceling")
-EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_\${backtick}{|}~-]+@[A-Za-z0-9.-]+")
+EMAIL = re.compile("[A-Za-z0-9.!#$%&'*+/=?^_" + chr(96) + "{|}~-]+@[A-Za-z0-9.-]+")
 METRICS_SCHEMA = "stellar-testnet-job-metrics-v1"
 
 
