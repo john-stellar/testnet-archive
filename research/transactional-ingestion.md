@@ -152,6 +152,34 @@ incident record. Validate totals, source identities, and publication before
 resuming writers. Allow maintenance time, transaction storage, and WAL space
 for a full archive scan. This is not a rebuild of every normalized SQL table.
 
+## Derived representation version
+
+The standalone ingestion database records its materialized ledger projections
+and aggregate statistics in `ingested_projection_version`, independently of
+the original compressed artifacts, manifests, close-meta XDR, network protocol
+versions, and numbered SQL migrations. The current representation version
+is defined by `PROJECTION_VERSION` in the ingestion writer. Bump it when a
+decoder or projection change alters the materialized representation or its
+semantics; a dependency upgrade alone need not change it.
+
+Run `--initialize` on upgrade, then inspect the versions:
+
+```sh
+python tools/ledger/ingestion.py --projection-version
+```
+
+A fresh empty database starts at the supported version. A nonempty legacy
+database without a version marker starts at 0 (unknown). An ordinary import
+requires an exact version match; a mismatch does not quarantine valid source
+evidence. Use the maintenance procedure above to rebuild and advance the
+marker atomically with all derived changes. A failed rebuild leaves the old
+version and projections committed; older software cannot downgrade a newer
+representation. Readers continue to see the last committed representation
+during the rebuild. This is a version for the active materialization, not a
+store of parallel historical projections or a version for the separate
+normalized SQL schema. Retain the decoder software version and backup for
+reproducibility.
+
 ## Quarantine rejected historical records
 
 The ingestion command preserves a complete, bounded staged batch and its

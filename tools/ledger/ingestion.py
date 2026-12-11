@@ -21,6 +21,31 @@ from archive_statistics import (add_counts, initialize_statistics, read_archive_
                                 rebuild_statistics)
 from historical_quarantine import ConflictingHistoricalRecord, quarantine_rejected
 
+# Version the materialized ledger projections and statistics, not the source
+# XDR, network protocol, SQL migration sequence, or decoder package itself.
+PROJECTION_VERSION = 1
+
+
+class ProjectionVersionMismatch(RuntimeError):
+    """Maintenance is required; the original evidence is not in conflict."""
+
+
+def stored_projection_version(connection):
+    row = connection.execute(
+        "SELECT version FROM ingested_projection_version WHERE singleton"
+    ).fetchone()
+    if row is None:
+        raise ProjectionVersionMismatch("Missing derived projection version")
+    return row[0]
+
+
+def projection_status(connection):
+    require_idle(connection)
+    with connection.transaction():
+        return {"stored_version": stored_projection_version(connection),
+                "supported_version": PROJECTION_VERSION}
+
+
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ingested_batches (
         reset_date DATE NOT NULL,
@@ -128,6 +153,17 @@ def initialize(connection):
         # Existing installations predate the projected version. Lock before
         # backfilling from canonical XDR; never infer versions from dates.
         connection.execute("LOCK TABLE ingested_batches, ingested_ledgers IN ACCESS EXCLUSIVE MODE")
+        connection.execute("""CREATE TABLE IF NOT EXISTS ingested_projection_version (
+            singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+            version INTEGER NOT NULL CHECK (version >= 0)
+        )""")
+        # A nonempty legacy database is unversioned until explicitly rebuilt.
+        connection.execute("""INSERT INTO ingested_projection_version
+            SELECT TRUE, CASE WHEN EXISTS (SELECT 1 FROM ingested_ledgers)
+                OR EXISTS (SELECT 1 FROM ingested_batches) THEN 0 ELSE %s END
+            ON CONFLICT (singleton) DO NOTHING""", (PROJECTION_VERSION,))
+        if stored_projection_version(connection) > PROJECTION_VERSION:
+            raise ProjectionVersionMismatch("Database projections require newer software")
         connection.execute("""ALTER TABLE ingested_ledgers ADD COLUMN IF NOT EXISTS
             protocol_version BIGINT CHECK (protocol_version BETWEEN 0 AND 4294967295)""")
         for column in ("transaction_count", "operation_count", "contract_event_count"):
@@ -170,6 +206,8 @@ def rebuild_derived(connection):
         # readers continue to see the previously committed projections.
         connection.execute("LOCK TABLE ingested_batches, ingested_ledgers, "
                            "ingested_archive_statistics IN SHARE ROW EXCLUSIVE MODE")
+        if stored_projection_version(connection) > PROJECTION_VERSION:
+            raise ProjectionVersionMismatch("Refusing to downgrade database projections")
         # A server-side cursor limits client buffering to one ledger, even
         # for a large archive. No source identity or evidence column is written.
         with connection.cursor(name="rebuild_derived_ledgers") as rows:
@@ -194,6 +232,8 @@ def rebuild_derived(connection):
                     corrected += 1
         # Recompute totals even when only the aggregate cache was incorrect.
         rebuild_statistics(connection)
+        connection.execute("UPDATE ingested_projection_version SET version = %s WHERE singleton",
+                           (PROJECTION_VERSION,))
     return {"ledgers_checked": checked, "ledgers_corrected": corrected}
 
 
@@ -242,6 +282,12 @@ def ingest(connection, artifact, manifest, *, max_compressed_bytes=1024**3,
         identity = (first, last, metadata["artifact_sha256"], metadata["artifact_size_bytes"])
         with quarantine_rejected(quarantine_parent, staged, staged_manifest):
             with connection.transaction():
+                # Match the rebuild's lock order, while allowing concurrent
+                # ordinary imports. A version mismatch is not bad source evidence.
+                connection.execute("LOCK TABLE ingested_batches IN ROW EXCLUSIVE MODE")
+                if stored_projection_version(connection) != PROJECTION_VERSION:
+                    raise ProjectionVersionMismatch(
+                        "Derived projection version mismatch; initialize and rebuild with supported software")
                 # Claim the immutable batch identity before writing ledger rows.
                 inserted_batch = connection.execute(
                     """INSERT INTO ingested_batches VALUES (%s, %s, %s, %s, %s, %s)
@@ -301,6 +347,8 @@ def main(argv=None):
     mode.add_argument("--initialize", action="store_true")
     mode.add_argument("--summary", action="store_true", help="Emit imported record totals as JSON")
     mode.add_argument("--statistics", action="store_true", help="Emit per-reset statistics as JSON")
+    mode.add_argument("--projection-version", action="store_true",
+                      help="Report stored and supported derived database versions")
     mode.add_argument("--rebuild-derived", action="store_true",
                       help="Recompute derived ledger fields and totals from retained XDR")
     parser.add_argument("--artifact", type=Path)
@@ -319,7 +367,8 @@ def main(argv=None):
         checkpoint = None
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
-    if args.initialize or args.summary or args.statistics or args.rebuild_derived:
+    if (args.initialize or args.summary or args.statistics or args.rebuild_derived
+            or args.projection_version):
         if args.artifact or args.manifest or args.pin_catalog or checkpoint:
             parser.error("Run maintenance or summary separately from ingestion")
     elif not args.artifact or not args.manifest:
@@ -333,6 +382,8 @@ def main(argv=None):
                 initialize(connection)
             elif args.rebuild_derived:
                 print(json.dumps(rebuild_derived(connection)))
+            elif args.projection_version:
+                print(json.dumps(projection_status(connection)))
             elif args.summary:
                 print(json.dumps(archive_summary(connection)))
             elif args.statistics:
@@ -342,6 +393,8 @@ def main(argv=None):
                                         pin_catalog=args.pin_catalog,
                                         pin_catalog_sha256=args.pin_catalog_sha256,
                                         checkpoint=checkpoint)))
+    except ProjectionVersionMismatch as exc:
+        parser.exit(1, str(exc) + "\n")
     except (OSError, ValueError, psycopg.Error):
         parser.exit(1, "Database initialization or batch ingestion failed\n")
     return 0
