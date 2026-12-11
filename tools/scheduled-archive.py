@@ -25,7 +25,8 @@ def run(args):
         if args.mode == "collect":
             report = collect_missing(root, args.max_batches, args.max_bytes,
                                      args.max_decoded_bytes,
-                                     resets=getattr(args, "resets", None))
+                                     resets=getattr(args, "resets", None),
+                                     authorized_resets=getattr(args, "authorize_reset", ()))
             print(json.dumps(report, indent=2))
             return 0
         report = archive.audit(root, verify_hash_chain=True,
@@ -43,6 +44,8 @@ def main():
     parser.add_argument("--max-batches", type=int, default=100)
     parser.add_argument("--max-bytes", type=int, default=1024**3)
     parser.add_argument("--max-decoded-bytes", type=int, default=archive.DEFAULT_DECODED_LIMIT)
+    parser.add_argument("--authorize-reset", action="append", default=[], metavar="YYYY-MM-DD",
+                        help="Permit collection for this exact reset; repeat for additional resets")
     args = parser.parse_args()
     if min(args.max_batches, args.max_bytes, args.max_decoded_bytes) < 1:
         parser.error("limits must be positive")
@@ -51,6 +54,14 @@ def main():
             parser.error("--reset is only valid for collection")
         try:
             for date in args.resets:
+                archive.backref.validate_reset_date(date)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if args.authorize_reset:
+        if args.mode != "collect":
+            parser.error("--authorize-reset is only valid for collection")
+        try:
+            for date in args.authorize_reset:
                 archive.backref.validate_reset_date(date)
         except ValueError as exc:
             parser.error(str(exc))
