@@ -92,6 +92,11 @@ A component outage must not be reported as an empty archive or trigger
 unauthorized writes. Deployments, ingress restrictions, provider permissions,
 and restore readiness still require operator verification before production use.
 
+For an application release regression, follow the [application rollback
+runbook](rollback.md). Roll back reviewed application revisions independently
+of retained archive data and database recovery.
+
+
 ## Infrastructure costs and operational responsibilities
 
 Production costs are not yet measured in this repository. Do not treat a
