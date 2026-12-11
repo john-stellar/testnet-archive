@@ -32,4 +32,4 @@ Use the retained samples to investigate changes in latency. Scheduled
 Actions runs can be delayed or skipped, and a single runner measures only
 its own network path. These checks are not continuous uptime measurement,
 a database health check, a percentile-based SLA, or consensus verification.
-The existing deployment smoke workflow remains independent.
+Production promotions are checked separately by the [production deployment smoke workflow](deployment-smoke.md), which probes the exact Vercel deployment after it has been promoted to production traffic.

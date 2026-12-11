@@ -1,0 +1,60 @@
+name: Production deployment smoke
+
+on:
+  pull_request:
+    paths:
+      - "tools/public/deployment_smoke.py"
+      - "tests/public/test_deployment_smoke.py"
+      - "research/public/deployment-smoke.md"
+      - ".github/workflows/production-deployment-smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/public/deployment_smoke.py"
+      - "tests/public/test_deployment_smoke.py"
+      - "research/public/deployment-smoke.md"
+      - ".github/workflows/production-deployment-smoke.yml"
+  repository_dispatch:
+    types:
+      - "vercel.deployment.promoted"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Approved production origin to check"
+        required: true
+        default: "https://testnet-archive-web.vercel.app"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name != 'repository_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test production deployment smoke checks
+        run: python3 -m unittest discover -s tests/public -p test_deployment_smoke.py -v
+
+  production-smoke:
+    if: github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the deployed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.client_payload.git.sha || github.sha }}
+      - name: Smoke test promoted production deployment
+        env:
+          SITE: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.url || inputs.site }}
+          DEPLOYMENT_SHA: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.git.sha || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "repository_dispatch" ]]; then
+            python3 tools/public/deployment_smoke.py "$SITE" --deployment-sha "$DEPLOYMENT_SHA"
+          else
+            python3 tools/public/deployment_smoke.py "$SITE"
+          fi
