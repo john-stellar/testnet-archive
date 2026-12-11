@@ -50,6 +50,16 @@ def load_pins(path, expected_sha256):
     return pins
 
 
+def verify_preserved_pins(previous, current):
+    """Require every previously retained reset/key and both exact digests."""
+    for identity, digests in sorted(previous.items()):
+        reset, key = identity
+        if identity not in current:
+            raise ValueError(f"previously pinned artifact missing: {reset}/{key}")
+        if current[identity] != digests:
+            raise ValueError(f"previously pinned digests changed: {reset}/{key}")
+
+
 def backup_paths(reset, key):
     relative = Path(key)
     folder = Path(reset) / relative.parent / (relative.name + ".backup")
@@ -67,13 +77,19 @@ def checked_file(root, relative):
     return current
 
 
-def verify_catalog(root, catalog_path, expected_sha256):
+def verify_catalog(root, catalog_path, expected_sha256, *,
+                   previous_catalog_path=None, previous_sha256=None):
     """Verify exactly the pinned set; unlisted manifests are failures, not evidence."""
     root = Path(root)
     if not root.is_dir():
         raise ValueError("archive directory does not exist")
     root = root.resolve(strict=True)
     pins = load_pins(catalog_path, expected_sha256)
+    if (previous_catalog_path is None) != (previous_sha256 is None):
+        raise ValueError("previous catalog and independent SHA-256 must be supplied together")
+    if previous_catalog_path is not None:
+        previous = load_pins(previous_catalog_path, previous_sha256)
+        verify_preserved_pins(previous, pins)
     results = []
     expected_paths = set()
     for (reset, key), (artifact_pin, manifest_pin) in sorted(pins.items()):
@@ -118,9 +134,17 @@ def main():
     parser.add_argument("--pins", type=Path, required=True)
     parser.add_argument("--expected-pins-sha256", required=True,
                         help="Exact catalog SHA-256 obtained independently of the archive")
+    parser.add_argument("--previous-pins", type=Path,
+                        help="Independently retained pre-import catalog")
+    parser.add_argument("--expected-previous-pins-sha256",
+                        help="Independent SHA-256 of the pre-import catalog")
     args = parser.parse_args()
     try:
-        report = verify_catalog(args.archive, args.pins, args.expected_pins_sha256)
+        report = verify_catalog(
+            args.archive, args.pins, args.expected_pins_sha256,
+            previous_catalog_path=args.previous_pins,
+            previous_sha256=args.expected_previous_pins_sha256,
+        )
         print(json.dumps(report, indent=2))
         return 1 if report["failed"] else 0
     except (OSError, ValueError, TypeError) as exc:
