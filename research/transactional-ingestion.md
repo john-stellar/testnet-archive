@@ -118,9 +118,39 @@ any late failure rolls back source rows and statistics together. Initialization
 creates and backfills the statistics table once under exclusive source-table
 locks, after any required per-ledger count backfill. Subsequent initialization
 does not rescan source rows for statistics. The table is maintained by the
-ingestion command, not arbitrary manual SQL writes. If an operator repairs or
-deletes source rows directly, stop writers, drop the statistics table, and
-re-run initialization before serving statistics.
+ingestion command, not arbitrary manual SQL writes. Do not repair or delete original source rows directly. For incorrect derived
+fields or totals, use the explicit maintenance operation below.
+
+## Correct derived database records
+
+After following the [administrator conflict-resolution procedure](administrator/conflict-resolution.md),
+stop ingestion and publication writers, retain the original artifact and manifest
+bytes and independent pins, and take a verified private database backup.
+On the initialized ingestion database, use the operator's libpq configuration:
+
+```sh
+python tools/ledger/ingestion.py --rebuild-derived
+```
+
+This maintenance operation recomputes protocol versions, transaction counts,
+operation counts, and committed event counts from the exact stored close-meta
+XDR, then rebuilds the per-reset aggregate statistics. It validates canonical
+XDR, the recorded header hash, and the reset-qualified row's ledger sequence
+before changing derived values. These are internal checks, not independent
+consensus or artifact verification. The operation cannot correct corrupt or
+conflicting original evidence; use verified recovery instead.
+
+The transaction locks the source and statistics tables against concurrent
+writers, streams one ledger at a time, and updates only differing derived
+fields. It neither modifies the source batch identities, raw close-meta bytes,
+artifacts, manifests, nor quarantine evidence, nor creates new coverage.
+A late failure rolls back all corrections and aggregate changes. Repeated
+execution against the same valid evidence produces the same derived values;
+the JSON receipt reports checked and corrected ledger counts only after commit.
+Retain the pre-correction backup, decoder version, and receipt with the private
+incident record. Validate totals, source identities, and publication before
+resuming writers. Allow maintenance time, transaction storage, and WAL space
+for a full archive scan. This is not a rebuild of every normalized SQL table.
 
 ## Quarantine rejected historical records
 
@@ -142,3 +172,5 @@ database/SQL failures, and errors in optional external evidence configuration
 are not recorded as rejected historical records. Quarantine storage failures
 also fail ingestion. The existing separate upstream object-conflict quarantine
 continues to retain conflicting collector responses.
+
+Follow the [administrator conflict-resolution procedure](administrator/conflict-resolution.md) before retrying a disputed import or recovering committed history.

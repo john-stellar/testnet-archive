@@ -36,8 +36,18 @@ def initialize_statistics(connection):
             "SELECT to_regclass('ingested_archive_statistics')").fetchone()[0] is not None:
         return
     connection.execute(SCHEMA)
+    populate_statistics(connection)
+
+
+def rebuild_statistics(connection):
+    """Replace only derived totals, under the caller's source and statistics locks."""
+    connection.execute("DELETE FROM ingested_archive_statistics")
+    populate_statistics(connection)
+
+
+def populate_statistics(connection):
     # The writer has already validated and projected the per-ledger counts.
-    # Aggregate existing rows once, without transferring or decoding their XDR.
+    # Aggregate existing rows without transferring or decoding their XDR.
     connection.execute("""
         INSERT INTO ingested_archive_statistics
         WITH batches AS (

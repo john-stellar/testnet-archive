@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFile} from "node:fs/promises";
+import {readFile, readdir} from "node:fs/promises";
 import {after, before, test} from "node:test";
 import {chromium} from "playwright";
 
@@ -1711,6 +1711,37 @@ test("independent artifact checks remain per observation and use actual local by
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     }
   }, {width:375,height:800});
+});
+
+test("search metadata describes public landing pages without indexing unresolved record shells", async () => {
+  const site = "https://testnet-archive-web.vercel.app/";
+  const indexable = new Set(["index", "resets", "coverage", "downloads", "accounts",
+    "assets", "contracts", "ledgers", "operations", "transactions"]);
+  const unindexable = new Set(["account", "artifact", "asset", "contract", "contract-event",
+    "ledger", "operation", "transaction", "provenance", "verification", "local", "search", "status"]);
+  const pages = (await readdir(new URL("../../web/", import.meta.url)))
+    .filter(name => name.endsWith(".html")).map(name => name.slice(0, -5));
+  assert.deepEqual(pages.sort(), [...indexable, ...unindexable].sort());
+  const descriptions = new Set();
+  for (const name of pages) {
+    const html = await readFile(new URL("../../web/" + name + ".html", import.meta.url), "utf8");
+    const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1];
+    assert.ok(head, name);
+    const desc = [...head.matchAll(/<meta name="description" content="([^"]+)">/g)];
+    assert.equal(desc.length, 1, name);
+    assert.ok(desc[0][1].length >= 50 && desc[0][1].length <= 160, name);
+    assert.ok(!descriptions.has(desc[0][1]), name);
+    descriptions.add(desc[0][1]);
+    const canonical = [...head.matchAll(/<link rel="canonical" href="([^"]+)">/g)];
+    const robots = [...head.matchAll(/<meta name="robots" content="([^"]+)">/g)];
+    if (indexable.has(name)) {
+      assert.deepEqual(canonical.map(match => match[1]), [site + (name === "index" ? "" : name + ".html")], name);
+      assert.equal(robots.length, 0, name);
+    } else {
+      assert.equal(canonical.length, 0, name);
+      assert.deepEqual(robots.map(match => match[1]), ["noindex, follow"], name);
+    }
+  }
 });
 
 test("service status shows dated observations and fails closed when stale or unavailable", async () => {

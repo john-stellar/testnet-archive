@@ -118,11 +118,16 @@ class LedgerAPITest(unittest.TestCase):
                          [OLD.isoformat()])
         detail = self.request("/api/v1/ledgers/" + NEW.isoformat() + "/2")
         self.assertEqual(detail[0], 200)
+        self.assertEqual(detail[2]["Cache-Control"], "public, max-age=300, must-revalidate")
+        self.assertEqual(self.request("/api/v1/ledgers/" + NEW.isoformat() + "/2", "HEAD")[2]["Cache-Control"],
+                         detail[2]["Cache-Control"])
+        self.assertEqual(listing[2]["Cache-Control"], "no-store")
         self.assertEqual(detail[1]["ledger"]["previous_ledger_hash"], "01" * 32)
         import base64
         self.assertEqual(base64.b64decode(detail[1]["ledger"]["header_xdr"]), b"xdr")
         missing = self.request("/api/v1/ledgers/" + OLD.isoformat() + "/3")
         self.assertEqual(missing[0], 404)
+        self.assertEqual(missing[2]["Cache-Control"], "no-store")
         self.assertIn("not present", missing[1]["error"])
 
     def test_reject_untrusted_parameters_and_cursor_scopes(self):

@@ -189,7 +189,14 @@ class TransactionRoutesTest(unittest.TestCase):
             status, payload, headers = request(tx.ROUTE + "/2025-06-18/2/0")
             self.assertEqual(status, 200)
             self.assertEqual(payload["transaction"]["transaction_index"], 0)
-            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(headers["Cache-Control"], "public, max-age=300, must-revalidate")
+            self.assertEqual(request(tx.ROUTE + "/2025-06-18/2/" + DIGEST.hex())[2]["Cache-Control"],
+                             headers["Cache-Control"])
+            self.assertEqual(request(tx.ROUTE + "/2025-06-18/2/1")[2]["Cache-Control"], "no-store")
+            self.assertEqual(request(tx.ROUTE + "/2025-06-18/2/0", "HEAD")[2]["Cache-Control"],
+                             headers["Cache-Control"])
+            self.assertEqual(request(tx.ROUTE + "/2025-06-18/2/0", "POST")[2]["Cache-Control"],
+                             "no-store")
             self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
             self.assertEqual(request(tx.ROUTE + "/2025-06-18/2/0", "HEAD")[:2],
                              (200, None))

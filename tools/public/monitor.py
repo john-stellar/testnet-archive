@@ -1,0 +1,103 @@
+"""Bounded, credential-free probes of public archive service availability."""
+
+import argparse
+import json
+import math
+import subprocess
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+SITE = "https://testnet-archive-web.vercel.app"
+LIMIT = 1024 * 1024
+TIMEOUT = 10
+
+
+def api_origin(value):
+    parsed = urlsplit(value)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment):
+        raise argparse.ArgumentTypeError("API origin must be a public HTTPS origin")
+    return value.rstrip("/")
+
+
+def targets(api=None):
+    result = [
+        ("homepage", SITE + "/", "text/html", "<title>Stellar Testnet Archive</title>"),
+        ("catalog", SITE + "/archive-catalog.json", "application/json",
+         ("schema", "stellar-testnet-archive-catalog-v1")),
+        ("openapi", SITE + "/openapi.json", "application/json", ("openapi", None)),
+    ]
+    if api:
+        result.append(("api", api + "/api/v1", "application/json", ("version", "v1")))
+    return result
+
+
+def probe(target, threshold, run=subprocess.run):
+    name, url, mime, marker = target
+    result = {"endpoint": name, "available": False, "response_seconds": None,
+              "slow": False, "error": None}
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            body = Path(directory) / "response"
+            completed = run([
+                "curl", "--disable", "--silent", "--show-error", "--proto", "=https",
+                "--connect-timeout", "5", "--max-time", str(TIMEOUT),
+                "--max-filesize", str(LIMIT), "--output", str(body),
+                "--write-out", "%{http_code}\\n%{content_type}\\n%{time_total}",
+                url,
+            ], capture_output=True, text=True, timeout=TIMEOUT + 2, check=False)
+            if completed.returncode:
+                raise ValueError(f"curl exit {completed.returncode}")
+            status, content_type, elapsed = completed.stdout.splitlines()
+            duration = float(elapsed)
+            if not math.isfinite(duration) or duration < 0:
+                raise ValueError("invalid response duration")
+            result["response_seconds"] = duration
+            if status != "200":
+                raise ValueError(f"HTTP {status}")
+            if content_type.split(";", 1)[0].strip().lower() != mime:
+                raise ValueError("unexpected content type")
+            if body.stat().st_size > LIMIT:
+                raise ValueError("response too large")
+            content = body.read_text(encoding="utf-8")
+            if isinstance(marker, tuple):
+                key, expected = marker
+                document = json.loads(content)
+                if (not isinstance(document, dict) or key not in document
+                        or (expected is not None and document[key] != expected)
+                        or (expected is None and not isinstance(document[key], str))):
+                    raise ValueError("unexpected JSON contract")
+            elif marker not in content:
+                raise ValueError("unexpected HTML content")
+            result["available"] = True
+            result["slow"] = duration > threshold
+    except subprocess.TimeoutExpired:
+        result["error"] = "probe deadline exceeded"
+    except (OSError, ValueError) as error:
+        # Do not emit response bodies, request headers, or curl diagnostics.
+        result["error"] = (str(error) if type(error) is ValueError
+                           else "invalid or unreadable response")
+    return result
+
+
+def monitor(api, threshold, check=probe):
+    return [check(target, threshold) for target in targets(api)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--api-origin", type=api_origin)
+    parser.add_argument("--slow-seconds", type=float, default=3)
+    args = parser.parse_args()
+    if not math.isfinite(args.slow_seconds) or not 0 < args.slow_seconds <= TIMEOUT:
+        parser.error("slow-seconds must be positive and at most 10")
+    results = monitor(args.api_origin, args.slow_seconds)
+    print(json.dumps({"api_configured": args.api_origin is not None,
+                      "slow_seconds": args.slow_seconds, "probes": results}, indent=2))
+    return int(any(not row["available"] or row["slow"] for row in results))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

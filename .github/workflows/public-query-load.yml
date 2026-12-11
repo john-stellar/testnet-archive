@@ -1,0 +1,47 @@
+name: Public query load baseline
+
+on:
+  pull_request:
+    paths:
+      - 'tools/**'
+      - 'tests/public/test_query_load.py'
+      - 'tests/public/test_reset_coverage.py'
+      - 'tests/source/**'
+      - 'tests/test_inventory.py'
+      - '.github/actions/setup-python/**'
+      - '.github/workflows/public-query-load.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - 'tests/public/test_query_load.py'
+      - 'tests/public/test_reset_coverage.py'
+      - 'tests/source/**'
+      - 'tests/test_inventory.py'
+      - '.github/actions/setup-python/**'
+      - '.github/workflows/public-query-load.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-query-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.12"
+          dependencies: base
+      - name: Measure fixed local public query workload
+        run: |
+          set -euo pipefail
+          python -m unittest tests.public.test_query_load -v | tee public-query-load.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-query-load
+          path: public-query-load.json
+          if-no-files-found: error
+          retention-days: 30
