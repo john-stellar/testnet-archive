@@ -124,6 +124,47 @@ class EvidencePostgresTest(unittest.TestCase):
         self.assertEqual(self.request(evidence.VERIFICATIONS_ROUTE, "outcome=failed")[1]
                          ["observations"][0]["outcome"], "failed")
 
+    def test_equal_timestamp_supersession_stays_within_object_and_method(self):
+        timestamp = "2025-08-16T00:00:00Z"
+        old = self.add_verification(checked_at=timestamp)
+        other = self.add_verification(reset=OTHER, checked_at=timestamp)
+        for identifier, reset in ((old, RESET), (other, OTHER)):
+            self.db.execute(
+                "INSERT INTO archive_coverage_ranges "
+                "(verification_id, reset_date, first_ledger, last_ledger) "
+                "VALUES (%s, %s, 2, 3)", (identifier, reset)
+            )
+        self.add_verification(kind="byte_integrity", outcome="failed",
+                              checked_at=timestamp)
+        status, before = self.request(
+            evidence.VERIFICATIONS_ROUTE, "check_kind=ledger_sequences"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([(item["id"], item["current_coverage"])
+                          for item in before["observations"]],
+                         [(old, True), (other, True)])
+
+        failed = self.add_verification(outcome="failed", checked_at=timestamp)
+        status, first = self.request(
+            evidence.VERIFICATIONS_ROUTE, "check_kind=ledger_sequences&limit=2"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([(item["id"], item["current_coverage"])
+                          for item in first["observations"]],
+                         [(old, False), (other, True)])
+        self.assertIsNotNone(first["next_cursor"])
+        status, second = self.request(
+            evidence.VERIFICATIONS_ROUTE,
+            "check_kind=ledger_sequences&limit=2&cursor=" + first["next_cursor"]
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([(item["id"], item["current_coverage"])
+                          for item in second["observations"]], [(failed, False)])
+        self.assertIsNone(second["next_cursor"])
+        self.assertEqual(self.db.execute(
+            "SELECT reset_date::text FROM archive_current_coverage ORDER BY reset_date"
+        ).fetchall(), [(OTHER,)])
+
     def test_unattempted_checks_remain_empty_and_unknown(self):
         status, data = self.request(evidence.VERIFICATIONS_ROUTE, "reset=" + OTHER)
         self.assertEqual(status, 200)
