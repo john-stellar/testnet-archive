@@ -65,6 +65,13 @@ class JobMetricsTest(unittest.TestCase):
             self.assertGreaterEqual(last["thread_cpu_seconds"], 0)
             self.assertNotIn("private path", str(last))
             self.assertNotIn("lease_token", last)
+            history = store.metrics_history(
+                "2000-01-01T00:00:00+00:00", "2100-01-01T00:00:00+00:00"
+            )
+            self.assertEqual(len(history), 2)
+            self.assertEqual(sum(row["received_payload_bytes"] for row in history), 22)
+            self.assertEqual(len({row["claim_id"] for row in history}), 2)
+            self.assertTrue(all(row["claim_started_at_utc"] for row in history))
 
     def test_parallel_claims_count_only_their_own_payload(self):
         with tempfile.TemporaryDirectory() as folder:

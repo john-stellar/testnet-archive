@@ -47,13 +47,45 @@ class SourceInventoryRefreshTest(unittest.TestCase):
         self.assertEqual(first["observed_at"], result["observed_at"])
         self.assertLessEqual(first["scan_started_at"], first["observed_at"])
         self.assertIn("not decoded or consensus-verified", first["scope"])
+        self.assertTrue(first["discovery"]["initial_scan"])
+        self.assertFalse(first["discovery"]["coverage_changes"]["baseline_available"])
 
-        self.scan(listing(resets=[RESET]), listing(objects=[(RESET, batch(4, 5), 21)]))
+        result = self.scan(listing(resets=[RESET]), listing(objects=[(RESET, batch(4, 5), 21)]))
         second = json.loads(self.output.read_text())
+        self.assertFalse(second["discovery"]["initial_scan"])
+        self.assertEqual(result["missing_batch_count"], 2)
+        self.assertEqual(second["discovery"]["coverage_changes"]["removed_ledger_count"], 4)
+        self.assertEqual(second["discovery"]["coverage_changes"]["missing_resets"],
+                         [EMPTY, OLDER])
         self.assertEqual(set(second["resets"]), {RESET})
         self.assertGreaterEqual(second["observed_at"], first["observed_at"])
         self.assertEqual(second["resets"][RESET]["size_bytes"], 21)
         self.assertEqual(list(self.output.parent.glob("*.tmp")), [])
+
+    def test_legacy_inventory_artifact_is_used_as_baseline(self):
+        key = batch(2, 3)
+        previous = self.output.with_name("previous.json")
+        previous.parent.mkdir(parents=True, exist_ok=True)
+        previous.write_text(json.dumps({
+            "source": refresh.SOURCE,
+            "resets": {RESET: {"batches": [
+                {"key": key, "first": 2, "last": 3, "size_bytes": 10}
+            ]}},
+        }), encoding="utf-8")
+        pages = iter([
+            listing(resets=[RESET]),
+            listing(objects=[(RESET, key, 11)]),
+        ])
+        result = refresh.refresh(
+            self.output, previous=previous, limit=2,
+            opener=lambda url: next(pages),
+        )
+        snapshot = json.loads(self.output.read_text())
+        self.assertFalse(snapshot["discovery"]["initial_scan"])
+        self.assertEqual(result["changed_batch_count"], 1)
+        self.assertEqual(snapshot["discovery"]["coverage_changes"]["added_ledger_count"], 0)
+        self.assertEqual(snapshot["discovery"]["changed_batches"][0]["changed_fields"],
+                         ["size_bytes"])
 
     def test_failed_later_page_preserves_previous_success(self):
         self.scan(listing(resets=[RESET]), listing())
@@ -94,6 +126,12 @@ class SourceInventoryRefreshTest(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("if-no-files-found: error", workflow)
         self.assertIn("retention-days: 30", workflow)
+        self.assertIn("actions: read", workflow)
+        self.assertIn("issues: write", workflow)
+        self.assertIn("listWorkflowRuns", workflow)
+        self.assertIn("actions/download-artifact@v4", workflow)
+        self.assertIn("coverage_changes", workflow)
+        self.assertIn("Upstream historical coverage changed", workflow)
 
 
 if __name__ == "__main__":
