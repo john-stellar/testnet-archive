@@ -26,3 +26,9 @@ Neither these tables nor the view assert consensus authenticity, transaction
 execution correctness, or independent checkpoint anchoring. Those claims
 require separate evidence. This migration establishes storage only; invoking
 the verification tools and publishing results are separate ingestion tasks.
+
+The [failed verification monitor](verification-alerts.md) polls persisted
+failed observations using a read-only database connection. It alerts on newly
+observed failures without running verifiers, changing results, or exposing
+archive object identifiers. No observations remain unknown, not a clean bill
+of health.
