@@ -16,15 +16,19 @@ const directives = policy => {
 
 const s3 = "https://aws-public-blockchain.s3.amazonaws.com";
 
-test("both supported Vercel project layouts send the same restrictive CSP header", () => {
+test("both supported Vercel project layouts send the same CSP and host-only HSTS headers", () => {
   const root = JSON.parse(read(new URL("../vercel.json", import.meta.url)));
   const site = JSON.parse(read(new URL("vercel.json", web)));
   assert.deepEqual(root, site);
   assert.equal(root.headers.length, 1);
   assert.equal(root.headers[0].source, "/:path*");
-  assert.equal(root.headers[0].headers.length, 1);
-  assert.equal(root.headers[0].headers[0].key, "Content-Security-Policy");
-  assert.deepEqual(directives(root.headers[0].headers[0].value), new Map([
+  const headers = root.headers[0].headers;
+  assert.equal(headers.length, 2);
+  const csp = headers.find(header => header.key === "Content-Security-Policy");
+  assert.ok(csp);
+  const hsts = headers.find(header => header.key === "Strict-Transport-Security");
+  assert.deepEqual(hsts, {key: "Strict-Transport-Security", value: "max-age=31536000"});
+  assert.deepEqual(directives(csp.value), new Map([
     ["default-src", ["'none'"]],
     ["script-src", ["'self'"]],
     ["style-src", ["'self'"]],

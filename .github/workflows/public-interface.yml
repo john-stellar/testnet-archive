@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "vercel.json"
       - ".github/workflows/public-interface.yml"
   push:
     branches: [main]
     paths:
       - "web/**"
+      - "vercel.json"
       - ".github/workflows/public-interface.yml"
   workflow_dispatch:
 
@@ -19,15 +21,19 @@ jobs:
   public-interface:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      matrix:
+        site: [https://testnet.wooten.link, https://testnet-archive-web.vercel.app]
     steps:
       - name: Check public HTTPS interface
         env:
-          SITE: https://testnet-archive-web.vercel.app
+          SITE: ${{ matrix.site }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import os
           import time
+          from urllib.error import HTTPError
           from urllib.request import build_opener, HTTPRedirectHandler
 
           class NoRedirect(HTTPRedirectHandler):
@@ -48,6 +54,15 @@ jobs:
           ]
           for attempt in range(6):
               try:
+                  # The edge must upgrade HTTP without losing the record query.
+                  path = "/downloads.html?reset=2025-06-18&key=FFFFFFFF--0-63%2FFFFFFFFD--2-3.xdr.zst"
+                  try:
+                      with opener.open(site.replace("https://", "http://", 1) + path, timeout=10):
+                          raise ValueError("Plain HTTP did not redirect")
+                  except HTTPError as response:
+                      with response:
+                          if response.code not in (301, 308) or response.headers.get("Location") != site + path:
+                              raise ValueError("HTTP redirect did not preserve HTTPS host, path, and query")
                   for path, types, marker in assets:
                       with opener.open(site + path, timeout=10) as response:
                           if response.status != 200 or response.url != site + path:
