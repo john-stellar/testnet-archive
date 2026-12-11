@@ -16,7 +16,7 @@ jobs:
       ARCHIVE_TESTING_DB_PASSWORD: ci-disposable-testing-only
       COMPOSE_PROJECT_NAME: archive-db-ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start separate PostgreSQL clusters
         run: docker compose -f deploy/postgres/compose.yml up -d --wait --wait-timeout 90
       - name: Verify database, role, and storage isolation

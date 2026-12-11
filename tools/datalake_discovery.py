@@ -691,6 +691,72 @@ def changed_fields(previous, current):
             if field in previous and field in current and previous[field] != current[field]]
 
 
+def subtract_coverage_ranges(available, comparison):
+    """Return the inclusive portions of available ranges not covered by comparison."""
+    result = []
+    for first, last in available:
+        cursor = first
+        for low, high in comparison:
+            if high < cursor:
+                continue
+            if low > last:
+                break
+            if low > cursor:
+                result.append([cursor, low - 1])
+            cursor = max(cursor, high + 1)
+            if cursor > last:
+                break
+        if cursor <= last:
+            result.append([cursor, last])
+    return result
+
+
+def coverage_changes(previous, current):
+    """Compare reset-qualified ledger intervals between complete listing snapshots."""
+    if previous is None:
+        return {
+            "baseline_available": False,
+            "new_resets": [],
+            "missing_resets": [],
+            "resets": [],
+            "added_ledger_count": 0,
+            "removed_ledger_count": 0,
+        }
+
+    old_resets = set(previous["resets"])
+    new_resets = set(current["resets"])
+    added_resets = new_resets - old_resets
+    removed_resets = old_resets - new_resets
+    changes = []
+    for reset in sorted(old_resets | new_resets):
+        old_ranges = coverage(
+            (row["first"], row["last"])
+            for row in previous["resets"].get(reset, [])
+        )["ranges"]
+        new_ranges = coverage(
+            (row["first"], row["last"])
+            for row in current["resets"].get(reset, [])
+        )["ranges"]
+        added = subtract_coverage_ranges(new_ranges, old_ranges)
+        removed = subtract_coverage_ranges(old_ranges, new_ranges)
+        if reset in added_resets or reset in removed_resets or added or removed:
+            changes.append({
+                "reset_date": reset,
+                "added_ranges": added,
+                "removed_ranges": removed,
+            })
+
+    count = lambda ranges: sum(last - first + 1 for first, last in ranges)
+    return {
+        "baseline_available": True,
+        "new_resets": sorted(added_resets),
+        "missing_resets": sorted(removed_resets),
+        "resets": changes,
+        "added_ledger_count": sum(count(row["added_ranges"]) for row in changes),
+        "removed_ledger_count": sum(count(row["removed_ranges"]) for row in changes),
+    }
+
+
 def discover(previous=None, *, inventory_loader=inventory, clock=lambda: dt.datetime.now(dt.timezone.utc), **options):
     """Scan every reset and page; never infer publication from ledger numbers."""
     old = snapshot_index(previous) if previous is not None else {}
@@ -729,6 +795,7 @@ def discover(previous=None, *, inventory_loader=inventory, clock=lambda: dt.date
         "new_batches": [current[key] for key in sorted(current.keys() - old.keys())],
         "missing_batches": [old[key] for key in sorted(old.keys() - current.keys())],
         "changed_batches": changes,
+        "coverage_changes": coverage_changes(previous, snapshot),
         "snapshot": snapshot,
     }
 

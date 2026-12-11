@@ -160,6 +160,8 @@ These references do not expire or require signatures. Keep the page path and que
 
 For a durable catalog of discovered reset prefixes and their last observed ledger bounds, see [persistent reset discovery](research/persistent-reset-catalog.md).
 
+For scheduled detection of newly listed or no-longer-listed historical ledger ranges, see [upstream historical coverage monitoring](research/upstream-coverage-monitoring.md).
+
 The [Galexie storage format](https://developers.stellar.org/docs/data/indexers/build-your-own/galexie/data-lake-format) defines reset-specific paths and reverse-sequence object keys. The collector uses the fixed public S3 bucket, with no credentials or redirects.
 
 ```sh
