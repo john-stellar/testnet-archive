@@ -1,6 +1,7 @@
 """Exercise production connection requirements without contacting live services."""
 
 from contextlib import contextmanager
+from importlib.util import find_spec
 import unittest
 from unittest.mock import Mock, patch
 
@@ -19,6 +20,7 @@ class ProductionConnectionsTest(unittest.TestCase):
             "TESTNET_ARCHIVE_PRODUCTION_STORAGE_BUCKET": "archive-production",
         }
 
+    @unittest.skipUnless(find_spec("psycopg"), "PostgreSQL driver not installed")
     def test_catalog_uses_verified_tls_and_bounded_connect(self):
         with patch.object(production, "connect_utc") as connect:
             self.assertIs(production.connect_production_catalog(self.env),
@@ -28,6 +30,7 @@ class ProductionConnectionsTest(unittest.TestCase):
                 connect_timeout=5,
             )
 
+    @unittest.skipUnless(find_spec("psycopg"), "PostgreSQL driver not installed")
     def test_rejects_incomplete_or_insecure_database_settings(self):
         invalid = (
             "", self.dsn.replace("verify-full", "require"),
@@ -42,11 +45,12 @@ class ProductionConnectionsTest(unittest.TestCase):
         )
         with patch.object(production, "connect_utc") as connect:
             for value in invalid:
-                with self.subTest(value=value), self.assertRaises(ValueError) as error:
-                    production.connect_production_catalog(
-                        dict(self.env, **{production.DSN_SETTING: value})
-                    )
-                self.assertNotIn("synthetic", str(error.exception))
+                with self.subTest(value=value):
+                    with self.assertRaises(ValueError) as error:
+                        production.connect_production_catalog(
+                            dict(self.env, **{production.DSN_SETTING: value})
+                        )
+                    self.assertNotIn("synthetic", str(error.exception))
             connect.assert_not_called()
 
     def test_check_is_read_only_and_releases_database_before_storage(self):

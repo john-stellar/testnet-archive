@@ -33,4 +33,6 @@ jobs:
           python-version: "3.12"
           dependencies: base-postgres
       - run: python -m unittest discover -s tests/storage -t . -p test_catalog.py -v
+      - name: Require PostgreSQL driver for production connection tests
+        run: python -c 'from psycopg.conninfo import conninfo_to_dict'
       - run: python -m unittest discover -s tests/storage -t . -p test_production.py -v
