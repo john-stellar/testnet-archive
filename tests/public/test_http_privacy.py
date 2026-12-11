@@ -10,14 +10,9 @@ from threading import Event, Thread
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-HTTP_SPEC = importlib.util.spec_from_file_location(
-    "public_http", ROOT / "tools" / "public" / "http.py"
-)
-public_http = importlib.util.module_from_spec(HTTP_SPEC)
-HTTP_SPEC.loader.exec_module(public_http)
-PublicHTTPHandler = public_http.PublicHTTPHandler
-PublicHTTPServer = public_http.PublicHTTPServer
+from tools.public.http import PublicHTTPHandler, PublicHTTPServer
 from tools import tool_path
 
 MARKER = "synthetic-private-marker"
