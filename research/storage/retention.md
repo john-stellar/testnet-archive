@@ -7,7 +7,8 @@ It is not immutable WORM retention: a principal allowed to delete specific
 versions or change lifecycle policies can still remove data.
 
 Use a separate administrative identity with only the required bucket-scoped
-s3:GetBucketVersioning and s3:PutBucketVersioning permissions. Do not add
+s3:GetBucketVersioning, s3:PutBucketVersioning, and
+s3:GetLifecycleConfiguration permissions. Do not add
 these permissions to ingestion, publication, or public-download roles.
 Confirm the destination bucket, region, and owning AWS account independently.
 The following commands use illustrative names and account IDs and the standard
@@ -21,15 +22,32 @@ python tools/storage/retention.py --bucket archive-production \
 ```
 
 Without --apply the command is read-only and exits nonzero unless versioning is
-enabled. With --apply it enables versioning only if necessary and checks the
-provider's readback before reporting success. An owner mismatch, provider error,
+enabled and lifecycle configuration is safe. With --apply it first checks
+lifecycle configuration, enables versioning only if necessary, and checks both
+protections again after a versioning change before reporting success.
+An owner mismatch, provider error,
 or unconfirmed setting fails closed. The tool does not disable versioning,
 change MFA Delete, alter lifecycle policies, or provision buckets. It targets
 AWS S3 only, not arbitrary S3-compatible endpoints.
 
 Before production writes, allow AWS's recommended 15-minute propagation period
-after first enabling versioning. Review existing lifecycle policies and remove
-noncurrent-version expiration that conflicts with the preservation horizon.
+after first enabling versioning. Treat every completed object and version in a
+dedicated archive bucket as a potentially sole verified copy. The check rejects
+all enabled current-object and noncurrent-version expiration rules, even when
+filtered by prefix, tags, size, age, or version count. It conservatively rejects
+expiration of delete markers and unknown enabled actions as well. Disabled
+rules, storage-class transitions, and cleanup of incomplete multipart uploads
+are allowed; review transition costs and restoration delays separately.
+Only the provider's explicit NoSuchLifecycleConfiguration response establishes
+that no policy is configured. Permission or other provider failures are errors.
+
+Run this check for every ingestion and publication bucket before importing or
+publishing historical data and after each administrative policy change. Keep
+expiring scratch data in separate buckets. If a rule is rejected, an authorized
+administrator must remove or disable it, then repeat the check before writes.
+Do not automatically rewrite lifecycle rules or assume that another copy exists.
+The check is a point-in-time administrative gate, not a lock: prevent subsequent
+policy changes by runtime identities and repeat the check periodically.
 Keep version deletion, lifecycle changes, and versioning suspension away from
 runtime identities; verify broader policies and role assumptions as well.
 Consider Object Lock for archives requiring protection against administrators,
