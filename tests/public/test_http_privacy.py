@@ -1,16 +1,18 @@
-"""Check public protocol and diagnostic privacy with synthetic data."""
+"""Check public protocol, request telemetry, and diagnostic privacy with synthetic data."""
 
 from contextlib import closing
 from http.client import HTTPConnection
 import importlib.util
+import logging
 from pathlib import Path
 import sys
-from threading import Thread
+from threading import Event, Thread
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from public_http import PublicHTTPHandler, PublicHTTPServer
+from tools.public.http import PublicHTTPHandler, PublicHTTPServer
 from tools import tool_path
 
 MARKER = "synthetic-private-marker"
@@ -46,27 +48,75 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
             response = conn.getresponse()
             return response.status, dict(response.getheaders()), response.read()
 
-    def test_protocol_errors_and_request_logs_are_sanitized(self):
+    def test_protocol_errors_and_request_metrics_are_sanitized(self):
+        logger = logging.getLogger("archive.public_http")
+        observed = {status: Event() for status in (204, 400)}
+
+        class MetricWaiter(logging.Handler):
+            def emit(self, record):
+                message = record.getMessage()
+                for status, event in observed.items():
+                    if f"status={status}" in message:
+                        event.set()
+
         with self.assertLogs("archive.public_http", level="INFO") as captured:
-            status, headers, body = self.request("GET")
-            self.assertEqual(status, 204)
-            self.assertEqual(headers["Server"], "TestnetArchive")
-            status, headers, body = self.request("POST")
-            self.assertEqual(status, 400)
-            self.assertEqual(headers["Server"], "TestnetArchive")
-            self.assertNotIn(MARKER.encode(), body)
+            waiter = MetricWaiter(logging.INFO)
+            logger.addHandler(waiter)
+            try:
+                status, headers, body = self.request("GET")
+                self.assertEqual(status, 204)
+                self.assertEqual(headers["Server"], "TestnetArchive")
+                status, headers, body = self.request("POST")
+                self.assertEqual(status, 400)
+                self.assertEqual(headers["Server"], "TestnetArchive")
+                self.assertNotIn(MARKER.encode(), body)
+                self.assertTrue(all(event.wait(1) for event in observed.values()))
+            finally:
+                logger.removeHandler(waiter)
         output = "\n".join(captured.output)
         self.assertNotIn(MARKER, output)
+        self.assertNotIn("/example", output)
         self.assertIn("status=204", output)
         self.assertIn("status=400", output)
+        self.assertIn("latency_ms=", output)
+        self.assertIn("completed=true", output)
 
-    def test_unexpected_failure_logs_only_fixed_message(self):
+    def test_unexpected_failure_records_incomplete_request_without_details(self):
         from http.client import RemoteDisconnected
-        with self.assertLogs("archive.public_http", level="ERROR") as captured:
+        with self.assertLogs("archive.public_http", level="INFO") as captured:
             with self.assertRaises(RemoteDisconnected):
                 self.request("PUT")
-        self.assertNotIn(MARKER, "\n".join(captured.output))
-        self.assertIn("Public HTTP request failed", captured.output[0])
+        output = "\n".join(captured.output)
+        self.assertNotIn(MARKER, output)
+        self.assertIn("Public HTTP request failed", output)
+        self.assertIn("status=500", output)
+        self.assertIn("latency_ms=", output)
+        self.assertIn("completed=false", output)
+
+    def test_server_enables_info_metrics_when_logging_is_unconfigured(self):
+        root = logging.getLogger()
+        request_logger = logging.getLogger("archive.public_http")
+        original_handlers = root.handlers[:]
+        original_root_level = root.level
+        original_logger_level = request_logger.level
+        try:
+            for handler in original_handlers:
+                root.removeHandler(handler)
+            root.setLevel(logging.WARNING)
+            server = PublicHTTPServer(("127.0.0.1", 0), ExampleHandler)
+            try:
+                self.assertEqual(request_logger.level, logging.INFO)
+                self.assertTrue(root.handlers)
+                self.assertEqual(root.level, logging.INFO)
+            finally:
+                server.server_close()
+        finally:
+            for handler in root.handlers[:]:
+                root.removeHandler(handler)
+            for handler in original_handlers:
+                root.addHandler(handler)
+            root.setLevel(original_root_level)
+            request_logger.setLevel(original_logger_level)
 
     def test_all_public_http_handlers_use_shared_boundary(self):
         for name in ("source-inventory-api", "public-ledger-api",
