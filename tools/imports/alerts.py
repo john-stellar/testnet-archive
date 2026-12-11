@@ -211,6 +211,7 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
                                     "recipient": recipient})
         return 1 if alerts else 0
 
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, required=True)
