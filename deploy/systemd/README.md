@@ -112,3 +112,43 @@ snapshots, independent of raw Galexie collection. See the [database backup
 runbook](../../research/database/backups.md) for configuration, verification,
 offsite preservation, and recovery. Enable this timer only after configuring
 an authorized backup identity and durable private storage.
+
+## Deploy the persistent ingestion worker
+
+On the dedicated Linux archive account, first complete the checkout, virtual
+environment, persistent storage, and lingering setup above. Configure the
+administrator API to use the same local queue and archive paths as the worker
+(see [queue and worker operations](../../research/imports/jobs.md)). Do not
+start a second coordinator against the same queue.
+
+From the reviewed checkout at `~/.local/share/testnet-archive`, run:
+
+```sh
+python3 deploy/systemd/deploy-worker.py
+systemctl --user status testnet-archive-worker.service
+journalctl --user -u testnet-archive-worker.service -n 100
+```
+
+The deployment command checks lingering, the user manager, and the worker CLI
+before installing the unit. It preserves drop-ins and refuses to replace a
+different installed unit; reconcile any custom unit manually before retrying.
+It reloads systemd, enables the unit for unattended startup, restarts it at
+its existing checkpoint boundary, and checks enabled and active status.
+The command returns nonzero on failure; enablement or installation may already
+have occurred, so inspect the journal and unit state before retrying.
+
+Active status alone is not proof of successful ingestion. Inspect the durable
+worker registry using the actual queue database path:
+
+```sh
+.venv/bin/python tools/worker/registry.py --database "${XDG_STATE_HOME:-$HOME/.local/state}/testnet-archive/import-jobs.sqlite"
+```
+
+Confirm a new online registration after activation and that its heartbeat
+advances. Verify queue progress on an authorized import, if available. Record
+the reviewed revision, host/environment, and verification time in the
+operator's deployment record. For a rollback, stop the service, restore the
+previous reviewed checkout and compatible dependencies, then run the
+deployment command again; do not roll back queue state or overwrite retained
+archive objects. CI exercises the deployment procedure offline without starting
+a production worker. This repository does not provision a persistent host.
