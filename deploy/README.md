@@ -85,9 +85,11 @@ on ephemeral runners; it is not the persistent collection or backup host.
 Monitor the explorer, catalog API, retained-download origin, worker,
 and scheduled collection independently. The catalog liveness and readiness
 probes cover different conditions; neither proves historical completeness.
-Use [public service monitoring](../research/public/service-monitoring.md)
-and [worker heartbeats](../research/worker-heartbeats.md) alongside
-storage capacity, queue progress, backup freshness, and verification alerts.
+Use [public service monitoring](../research/public/service-monitoring.md),
+[worker heartbeats](../research/worker-heartbeats.md), and
+[database disk consumption monitoring](../research/database/disk-monitoring.md)
+alongside storage capacity, queue progress, backup freshness, and verification
+alerts.
 A component outage must not be reported as an empty archive or trigger
 unauthorized writes. Deployments, ingress restrictions, provider permissions,
 and restore readiness still require operator verification before production use.
