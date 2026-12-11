@@ -45,7 +45,16 @@ python3 tools/public/monitor.py --api-origin https://archive.example --slow-seco
 python3 tools/public/monitor.py --api-origin https://archive.example --max-api-error-rate 0.05
 ```
 
-Replace the example origin with the actual public API origin. The script
+Replace the example origin with the actual public API origin. When running
+the monitor on a persistent host with a local sendmail-compatible relay, set
+`ARCHIVE_ADMIN_NOTIFICATION_EMAIL` to the authorized mailbox; the optional
+`--recipient` argument overrides it. The shared notification helper sends
+one email for each newly observed unavailable or slow endpoint and rearms it
+after the condition clears. See the
+[administrator notification runbook](../administrator/notifications.md) for
+relay setup, private deduplication state, and delivery testing.
+
+The script
 requires no tokens, storage access, or admin endpoints. The workflow retains
 JSON measurements for 30 days, including failing runs, and exposes failures
 through GitHub Actions; enable workflow-failure notifications for operators.

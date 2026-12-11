@@ -5,9 +5,13 @@ from datetime import datetime, timezone
 import json
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.admin.notifications import notify_admin, resolve_recipient
 
 SITE = "https://testnet-archive-web.vercel.app"
 LIMIT = 1024 * 1024
@@ -58,7 +62,7 @@ def probe(target, threshold, run=subprocess.run):
                 "curl", "--disable", "--silent", "--show-error", "--proto", "=https",
                 "--connect-timeout", "5", "--max-time", str(TIMEOUT),
                 "--max-filesize", str(LIMIT), "--output", str(body),
-                "--write-out", "%{http_code}\\n%{content_type}\\n%{time_total}",
+                "--write-out", "%{http_code}\n%{content_type}\n%{time_total}",
                 url,
             ], capture_output=True, text=True, timeout=TIMEOUT + 2, check=False)
             if completed.returncode:
@@ -128,12 +132,31 @@ def api_metrics(results):
     }
 
 
-def main():
+def notification_alerts(results):
+    alerts = []
+    for row in results:
+        if not row["available"]:
+            alerts.append({"kind": "public-endpoint-unavailable",
+                           "endpoint": row["endpoint"], "error": row["error"]})
+        elif row["slow"]:
+            alerts.append({"kind": "public-endpoint-slow",
+                           "endpoint": row["endpoint"],
+                           "response_seconds": row["response_seconds"]})
+    return alerts
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-origin", type=api_origin)
     parser.add_argument("--slow-seconds", type=float, default=3)
     parser.add_argument("--max-api-error-rate", type=api_error_rate, default=0.0)
-    args = parser.parse_args()
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
+    parser.add_argument("--notification-state", type=Path,
+                        help="Private persistent deduplication state (defaults to the user state directory)")
+    args = parser.parse_args(argv)
+    try:
+        recipient = resolve_recipient(args.recipient)
+    except ValueError as exc:
+        parser.error(str(exc))
     if not math.isfinite(args.slow_seconds) or not 0 < args.slow_seconds <= TIMEOUT:
         parser.error("slow-seconds must be positive and at most 10")
     results = monitor(args.api_origin, args.slow_seconds)
@@ -147,6 +170,14 @@ def main():
         "probes": results,
     }
     print(json.dumps(report, indent=2))
+    alerts = notification_alerts(results)
+    try:
+        notify_admin("public-service", alerts, recipient=recipient,
+                     state_path=args.notification_state,
+                     identity_fields=("kind", "endpoint"))
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        print("ALERT: administrator notification failed: " + type(exc).__name__, file=sys.stderr)
+        return 2
     static_failures = any(not row["available"] or row["slow"] for row in results
                           if not row["endpoint"].startswith("api_"))
     api_slow = metrics["slow_count"] > 0

@@ -1,9 +1,12 @@
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
     "public_monitor", Path(__file__).resolve().parents[2] / "tools/public/monitor.py"
@@ -121,5 +124,25 @@ class PublicMonitorTests(unittest.TestCase):
         self.assertEqual(monitor.api_error_rate(0.05), 0.05)
 
 
+    def test_notifications_include_unavailable_and_slow_endpoints(self):
+        results = [
+            {"endpoint": "homepage", "available": False, "slow": False,
+             "error": "HTTP 503", "response_seconds": 0.2},
+            {"endpoint": "catalog", "available": True, "slow": True,
+             "error": None, "response_seconds": 3.2},
+        ]
+        expected = [
+            {"kind": "public-endpoint-unavailable", "endpoint": "homepage", "error": "HTTP 503"},
+            {"kind": "public-endpoint-slow", "endpoint": "catalog", "response_seconds": 3.2},
+        ]
+        self.assertEqual(monitor.notification_alerts(results), expected)
+        with patch.object(monitor, "monitor", return_value=results), \
+                patch.object(monitor, "notify_admin") as notify, \
+                patch.dict("os.environ", {"ARCHIVE_ADMIN_NOTIFICATION_EMAIL": "operator@example.org"}), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(monitor.main([]), 1)
+        notify.assert_called_once_with("public-service", expected,
+                                       recipient="operator@example.org", state_path=None,
+                                       identity_fields=("kind", "endpoint"))
 if __name__ == "__main__":
     unittest.main()

@@ -13,15 +13,15 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 
+from tools.admin.notifications import resolve_recipient, send_notification_email
+
 ACTIVE = ("running", "pausing", "canceling")
-EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+")
 
 
 def read_jobs(database):
@@ -105,12 +105,7 @@ def save_state(path, state):
 
 
 def mail_alerts(recipient, alerts):
-    body = "\n".join(json.dumps(alert, sort_keys=True) for alert in alerts)
-    message = ("To: " + recipient + "\nSubject: Testnet archive import alerts\n"
-               "Content-Type: text/plain; charset=UTF-8\n\n" + body + "\n")
-    subprocess.run(["/usr/sbin/sendmail", "-oi", "-t"], input=message, text=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=30, check=True)
+    send_notification_email(recipient, "imports", alerts)
 
 
 def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.time,
@@ -227,7 +222,7 @@ def main(argv=None):
                         help="Alert at or above this failure rate (0-1)")
     parser.add_argument("--retry-rate-threshold", type=float, default=0.25,
                         help="Alert at or above this retry rate (0-1)")
-    parser.add_argument("--recipient", help="Administrator mailbox via local sendmail")
+    parser.add_argument("--recipient", help="Administrator mailbox; overrides ARCHIVE_ADMIN_NOTIFICATION_EMAIL")
     args = parser.parse_args(argv)
     if not 1 <= args.stall_seconds <= 604800:
         parser.error("Stall threshold must be between 1 and 604800 seconds")
@@ -241,11 +236,14 @@ def main(argv=None):
                             ("retry", args.retry_rate_threshold)):
         if not math.isfinite(threshold) or not 0 < threshold <= 1:
             parser.error(f"{name.title()} rate threshold must be greater than 0 and at most 1")
-    if args.recipient and not EMAIL.fullmatch(args.recipient):
-        parser.error("Recipient must be a single mailbox address")
+    try:
+        recipient = resolve_recipient(args.recipient)
+    except ValueError as exc:
+        parser.error(str(exc))
     try:
         return monitor(
-            args.database, args.state, args.stall_seconds, args.recipient,
+            args.database, args.state, args.stall_seconds, recipient,
+            notify=mail_alerts,
             queue_depth_threshold=args.queue_depth_threshold,
             rate_window_seconds=args.rate_window_seconds,
             minimum_attempts=args.minimum_attempts,
