@@ -40,3 +40,7 @@ jobs:
       - run: python -m unittest discover -s tests/archive -t . -p test_pagination.py -v
       - run: python -m unittest discover -s tests/public -t . -p test_account_activity.py -v
       - run: python -m unittest discover -s tests/public -t . -p test_search.py -v
+      - name: Exercise provenance and verification against PostgreSQL
+        run: |
+          test -n "$ARCHIVE_TEST_MIGRATION_DSN"
+          python -m unittest tests.public.test_evidence_postgres -v
