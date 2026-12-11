@@ -71,7 +71,9 @@ class InventoryAPITest(unittest.TestCase):
                                                      "search": api.search.SEARCH_ROUTE,
                                                      "artifact_downloads": api.ARTIFACT_ROUTE,
                                                      "accounts": api.ACCOUNT_ROUTE,
-                                                     "manifests": api.MANIFEST_ROUTE}})
+                                                     "manifests": api.MANIFEST_ROUTE,
+                                                     "liveness": api.LIVENESS_ROUTE,
+                                                     "readiness": api.READINESS_ROUTE}})
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertEqual(self.request(method="HEAD", route=route)[:2], (200, None))
         self.assertFalse(self.database.exists())
@@ -94,6 +96,39 @@ class InventoryAPITest(unittest.TestCase):
             self.assertEqual(status, 405)
             self.assertEqual(body["error"]["code"], "method_not_allowed")
             self.assertEqual(headers["Allow"], "GET, HEAD")
+
+    def test_public_health_endpoints(self):
+        live, ready = api.LIVENESS_ROUTE, api.READINESS_ROUTE
+        with patch.object(api, "inventory", side_effect=AssertionError("liveness accessed storage")):
+            status, payload, headers = self.request(route=live)
+            self.assertEqual((status, payload), (200, {"status": "live"}))
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+            head_status, body, head_headers = self.request(method="HEAD", route=live)
+            self.assertEqual((head_status, body), (200, None))
+            self.assertEqual(head_headers["Content-Length"], headers["Content-Length"])
+        status, payload, headers = self.request(route=ready)
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["error"]["detail_code"], "catalog_unavailable")
+        self.assertNotIn(str(self.database), json.dumps(payload))
+        self.assertFalse(self.database.exists())
+        self.assertEqual(self.request(method="HEAD", route=ready)[:2], (503, None))
+        self.database.write_bytes(b"not a sqlite catalog")
+        self.assertEqual(self.request(route=ready)[0], 503)
+        self.database.unlink()
+        self.scan(listing(resets=[RESET]), listing(objects=[(RESET, batch(2, 3), 10)]))
+        status, payload, headers = self.request(route=ready)
+        self.assertEqual((status, payload), (200, {"status": "ready"}))
+        head_status, body, head_headers = self.request(method="HEAD", route=ready)
+        self.assertEqual((head_status, body), (200, None))
+        self.assertEqual(head_headers["Content-Length"], headers["Content-Length"])
+        for route in (live, ready):
+            self.assertEqual(self.request("?unexpected=1", route=route)[0], 400)
+            self.assertEqual(self.request(method="POST", route=route)[0], 405)
+            status, _, headers = self.request(route=route, headers={"Origin": "https://reader.example"})
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(self.request(route=live + "/extra")[0], 404)
 
     def test_admin_namespace_is_not_dispatched_by_public_service(self):
         routes = ("/admin", "/admin/whoami", "/admin/imports",

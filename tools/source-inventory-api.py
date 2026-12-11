@@ -48,6 +48,8 @@ SOURCE = archive.BUCKET + "/" + archive.PREFIX
 API_ROOT = "/api/v1"
 ROUTE = API_ROOT + "/source-inventory"
 API_VERSION = "v1"
+LIVENESS_ROUTE = API_ROOT + "/health/live"
+READINESS_ROUTE = API_ROOT + "/health/ready"
 SCOPE = "Public listing observations only; not imported or verified."
 
 
@@ -171,6 +173,17 @@ def inventory(database, query):
         }
 
 
+def readiness(database):
+    """Check the mandatory source catalog using the bounded public read path."""
+    try:
+        status, _ = inventory(database, "limit=1")
+    except (OSError, sqlite3.Error):
+        status = 503
+    if status != 200:
+        return api_error("catalog_unavailable")
+    return 200, {"status": "ready"}
+
+
 def discovery():
     return {"version": API_VERSION, "endpoints": {
         "source_inventory": ROUTE, "resets": RESETS_ROUTE, "coverage": COVERAGE_ROUTE,
@@ -179,6 +192,7 @@ def discovery():
         "contract_events": EVENTS_ROUTE, "transactions": TRANSACTIONS_ROUTE,
         "search": search.SEARCH_ROUTE, "artifact_downloads": ARTIFACT_ROUTE,
         "accounts": ACCOUNT_ROUTE, "manifests": MANIFEST_ROUTE,
+        "liveness": LIVENESS_ROUTE, "readiness": READINESS_ROUTE,
     }}
 
 
@@ -309,7 +323,8 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                 return None
             exact = (API_ROOT, API_ROOT + "/", ROUTE, RESETS_ROUTE, COVERAGE_ROUTE,
                      PROVENANCE_ROUTE, VERIFICATIONS_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
-                     OPERATIONS_ROUTE, ARTIFACT_ROUTE, MANIFEST_ROUTE)
+                     OPERATIONS_ROUTE, ARTIFACT_ROUTE, MANIFEST_ROUTE,
+                     LIVENESS_ROUTE, READINESS_ROUTE)
             prefixes = (RESETS_ROUTE, COVERAGE_ROUTE, EVENTS_ROUTE, TRANSACTIONS_ROUTE,
                         OPERATIONS_ROUTE, CONTRACT_ROUTE, ACCOUNT_ROUTE)
             if (record_pages.is_route(url.path) or url.path in exact or url.path.startswith(tuple(route + "/" for route in prefixes))
@@ -347,6 +362,13 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
                     validate_query_encoding(url.query)
                 if url is None:
                     status, result = 404, {"error": "Unknown endpoint"}
+                elif url.path in (LIVENESS_ROUTE, READINESS_ROUTE):
+                    if url.query:
+                        status, result = api_error("unexpected_query")
+                    elif url.path == LIVENESS_ROUTE:
+                        status, result = 200, {"status": "live"}
+                    else:
+                        status, result = readiness(database)
                 elif record_pages.is_route(url.path):
                     readers = {
                         "ledgers": lambda path, query: read_ledgers(archive_dsn, path, query),
