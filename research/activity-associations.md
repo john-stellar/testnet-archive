@@ -24,10 +24,12 @@ asset codes from contextual legacy AllowTrust fields or arbitrary token
 contract state.
 
 The generated sets match the identity columns described in the account,
-asset, contract, and muxed-account activity migrations. This is generation
-only: writing normalized tables atomically, backfilling existing data, and
-publishing hosted search coverage remain separate integration work. Existing
-search exports and raw ingestion behavior are unchanged.
+asset, contract, and muxed-account activity migrations. The ledger ingestion
+writer can now publish account, muxed-account, and contract references
+incrementally with the source transaction, or catch up from retained XDR; see
+[transactional ingestion](transactional-ingestion.md#incremental-account-and-contract-activity).
+Asset persistence and publishing hosted search coverage remain separate work.
+Existing search exports and standalone raw ingestion behavior are unchanged.
 
 The PostgreSQL ledger-ingestion CI workflow exercises serialized XDR,
 identity separation, reset isolation, failed diagnostics, duplicate

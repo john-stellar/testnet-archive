@@ -67,6 +67,112 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_incremental_account_and_contract_activity(self):
+        from psycopg import sql
+        from uuid import uuid4
+        from unittest.mock import patch
+        from activity_associations import generate_activity
+        from database_migrations import migrate
+        from tests.ledger.test_order import ordered_fixture
+        from tests.test_event_order import v3
+
+        # Keep the normalized schema independent of standalone ingestion tests.
+        schema = sql.Identifier("activity_" + uuid4().hex)
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
+        migrate(self.db)
+        ingestion.initialize(self.db)
+        reset = "2025-06-18"
+        other = "2025-08-14"
+        contract = bytes([11]) * 32
+        first, _, _ = ordered_fixture(sequence=2)
+        first.v0.tx_processing[0].tx_apply_processing = v3(
+            [], [struct.pack(">III", 0, 0, 1) + contract
+                 + struct.pack(">IIIII", 2, 0, 0, 3, 7)])
+        first_raw = hashed_metadata(first)
+        second, _, _ = ordered_fixture(sequence=3)
+        second.v0.ledger_header.header.previous_ledger_hash = first.v0.ledger_header.hash
+        second.v0.tx_set.previous_ledger_hash = first.v0.ledger_header.hash
+        second_raw = hashed_metadata(second)
+        third, _, _ = ordered_fixture(sequence=4)
+        third.v0.ledger_header.header.previous_ledger_hash = second.v0.ledger_header.hash
+        third.v0.tx_set.previous_ledger_hash = second.v0.ledger_header.hash
+        third_raw = hashed_metadata(third)
+
+        tables = ("account_ledger_activity", "account_transaction_activity",
+                  "muxed_account_ledger_activity", "muxed_account_transaction_activity",
+                  "contract_ledger_activity", "contract_transaction_activity")
+
+        def snapshot():
+            return tuple(set(self.db.execute("SELECT * FROM " + table).fetchall())
+                         for table in tables)
+
+        def markers():
+            return self.db.execute(
+                "SELECT reset_date::text, sequence, activity_indexed FROM ingested_ledgers "
+                "ORDER BY reset_date, sequence").fetchall()
+
+        # Legacy import without normalized publication, then append newer coverage.
+        ingestion.ingest(self.db, *self.batch(2, 2, [first_raw], reset))
+        self.assertEqual(snapshot(), (set(),) * len(tables))
+        ingestion.ingest(self.db, *self.batch(4, 4, [third_raw], reset), index_activity=True)
+        self.assertEqual(markers(), [(reset, 2, False), (reset, 4, True)])
+        previous = snapshot()
+        self.assertTrue(previous[0])
+        self.assertEqual(ingestion.update_activity(self.db, limit=1), {"ledgers_indexed": 1})
+        self.assertEqual(ingestion.update_activity(self.db), {"ledgers_indexed": 0})
+        self.assertTrue(all(before <= after for before, after in zip(previous, snapshot())))
+
+        # Fill a gap, retry an overlap, and import identical positions in another reset.
+        ingestion.ingest(self.db, *self.batch(2, 3, [first_raw, second_raw], reset),
+                         index_activity=True)
+        with patch.object(ingestion, "generate_activity", side_effect=AssertionError("reindexed")):
+            ingestion.ingest(self.db, *self.batch(2, 3, [first_raw, second_raw], reset),
+                             index_activity=True)
+        ingestion.ingest(self.db, *self.batch(2, 2, [first_raw], other), index_activity=True)
+        self.assertEqual(markers(), [(reset, 2, True), (reset, 3, True),
+                                     (reset, 4, True), (other, 2, True)])
+        expected = [set() for _ in tables]
+        from datetime import date
+        for reset_name, meta in ((reset, first), (reset, second),
+                                 (reset, third), (other, first)):
+            identity = (date.fromisoformat(reset_name), meta.v0.ledger_header.header.ledger_seq.uint32)
+            activity = generate_activity(meta, identity[0])
+            for ledger_index, tx_index, field in ((0, 1, "accounts"),
+                                                   (4, 5, "contracts")):
+                expected[ledger_index].update((*identity, key)
+                                              for key in getattr(activity.references, field))
+                expected[tx_index].update((*identity, tx.transaction_index, key)
+                    for tx in activity.transactions for key in getattr(tx.references, field))
+            expected[2].update((*identity, key, muxed_id)
+                               for key, muxed_id in activity.references.muxed_accounts)
+            expected[3].update((*identity, tx.transaction_index, key, muxed_id)
+                               for tx in activity.transactions
+                               for key, muxed_id in tx.references.muxed_accounts)
+        self.assertEqual(snapshot(), tuple(expected))
+        self.assertTrue(expected[4])
+        self.assertTrue(expected[5])
+
+        # A late index failure must roll back source rows, references, and markers.
+        def source_counts():
+            return tuple(self.db.execute("SELECT count(*) FROM " + table).fetchone()[0]
+                         for table in ("ingested_batches", "ingested_ledgers"))
+
+        before = snapshot(), markers(), source_counts()
+        original = ingestion.persist_activity
+
+        def fail_after_write(connection, activity):
+            original(connection, activity)
+            raise RuntimeError("index failure")
+
+        with patch.object(ingestion, "persist_activity", side_effect=fail_after_write):
+            with self.assertRaisesRegex(RuntimeError, "index failure"):
+                ingestion.ingest(self.db, *self.batch(4, 4, [third_raw], other),
+                                 index_activity=True)
+        self.assertEqual((snapshot(), markers(), source_counts()), before)
+
     def test_publish_coverage_only_after_commit(self):
         import psycopg
         import runpy
