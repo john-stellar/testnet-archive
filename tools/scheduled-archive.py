@@ -24,7 +24,7 @@ def run(args):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.mode == "collect":
             report = collect_missing(root, args.max_batches, args.max_bytes,
-                                     args.max_decoded_bytes)
+                                     args.max_decoded_bytes, authorized_resets=args.authorize_reset)
             print(json.dumps(report, indent=2))
             return 0
         report = archive.audit(root, verify_hash_chain=True,
@@ -40,6 +40,8 @@ def main():
     parser.add_argument("--max-batches", type=int, default=100)
     parser.add_argument("--max-bytes", type=int, default=1024**3)
     parser.add_argument("--max-decoded-bytes", type=int, default=archive.DEFAULT_DECODED_LIMIT)
+    parser.add_argument("--authorize-reset", action="append", default=[], metavar="YYYY-MM-DD",
+                        help="Permit collection for this exact reset; repeat for additional resets")
     args = parser.parse_args()
     if min(args.max_batches, args.max_bytes, args.max_decoded_bytes) < 1:
         parser.error("limits must be positive")

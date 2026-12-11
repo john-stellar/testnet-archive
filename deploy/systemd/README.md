@@ -19,7 +19,17 @@ systemctl --user list-timers
 
 For unattended operation after logout, enable lingering for the dedicated account using `loginctl enable-linger "$USER"` (administrator permission may be required). Keep the checkout on a reviewed revision and update its dependencies deliberately. The units use the user state directory (normally `~/.local/state/testnet-archive/backups`); put that directory on persistent storage before enabling collection. Do not place backups in the Git checkout or a directory writable by untrusted users.
 
-Collection starts hourly at minute 15 UTC, inventories all currently exposed resets, processes older resets and lower ledgers first, and collects up to 100 missing batches per invocation. Existing backup paths are skipped without replacing their contents. Deferred batches are reconsidered next run. An interrupted or failed run leaves already published backups intact; investigate failures and stale per-batch reservations using the repository's recovery guidance. Adjust limits or paths using a user service override if required. The daily audit begins at 03:45 UTC, verifies stored bytes, decoded sequences, and header hash chains, and fails on corruption, overlapping/mismatched links, or an empty archive. Gaps remain unverified and are not proof of corruption. These checks do not establish consensus authenticity or independently pinned digests.
+Collection starts hourly at minute 15 UTC, inventories all currently exposed resets, processes approved older resets and lower ledgers first, and collects up to 100 missing batches per invocation. By default it downloads nothing. Before enabling collection, review the listed reset dates and run `systemctl --user edit testnet-archive@collect.service` to set an explicit allowlist, for example:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=%h/.local/share/testnet-archive/.venv/bin/python tools/scheduled-archive.py collect --archive %S/testnet-archive/backups --authorize-reset 2025-01-01
+```
+
+Replace the illustrative date with an approved reset. Repeat `--authorize-reset` for each approved date, including previously collected resets that should continue importing. Run `systemctl --user daemon-reload` after editing. Unapproved dates appear in the JSON `awaiting_authorization` list; a new listing or an existing backup never grants permission. Keep the audit service unchanged.
+
+ Existing approved backup paths are skipped without replacing their contents. Deferred batches are reconsidered next run. An interrupted or failed run leaves already published backups intact; investigate failures and stale per-batch reservations using the repository's recovery guidance. Adjust limits or paths using a user service override if required. The daily audit begins at 03:45 UTC, verifies stored bytes, decoded sequences, and header hash chains, and fails on corruption, overlapping/mismatched links, or an empty archive. Gaps remain unverified and are not proof of corruption. These checks do not establish consensus authenticity or independently pinned digests.
 
 Both modes share an OS lock, so an audit cannot read while the scheduled collector publishes. Each service has a 12-hour timeout. Persistent timers trigger once after missed calendar events rather than replaying every missed hour. The timers do not provide a hard guarantee against data disappearing upstream before collection; monitor backlog, runtime, storage capacity, and failures. Do not run unsynchronized manual writes against the same archive.
 

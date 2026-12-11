@@ -89,13 +89,17 @@ def collect_bulk(root, reset=None, *, max_bytes=1024**3,
     return report
 
 
-def collect_missing(root, max_batches, max_bytes, max_decoded_bytes):
+def collect_missing(root, max_batches, max_bytes, max_decoded_bytes, *, authorized_resets=()):
     """Resume by exact reset-specific backup path; never replace a backup."""
     if max_batches < 1:
         raise ValueError("max-batches must be positive")
-    report = {"collected": [], "existing": 0, "deferred": 0}
+    authorized = {archive.backref.validate_reset_date(date) for date in authorized_resets}
     inventory = archive.inventory()
+    report = {"collected": [], "existing": 0, "deferred": 0,
+              "awaiting_authorization": sorted(set(inventory["resets"]) - authorized)}
     for reset, data in sorted(inventory["resets"].items()):
+        if reset not in authorized:
+            continue
         for entry in sorted(data["batches"], key=lambda row: (row["first"], row["key"])):
             key = entry["key"]
             location = archive.backup_path(reset, key)

@@ -33,13 +33,33 @@ class ScheduledArchiveTests(unittest.TestCase):
                 patch.object(scheduled.archive, "inventory", return_value=inventory), \
                 patch.object(scheduled.archive, "collect", side_effect=collect) as capture:
             root = Path(temp)
-            first = scheduled.collect_missing(root, 1, 100, 100)
-            second = scheduled.collect_missing(root, 1, 100, 100)
-            third = scheduled.collect_missing(root, 1, 100, 100)
-            self.assertEqual(first, {"collected": [{"reset": dates[0]}], "existing": 0, "deferred": 1})
-            self.assertEqual(second, {"collected": [{"reset": dates[1]}], "existing": 1, "deferred": 0})
-            self.assertEqual(third, {"collected": [], "existing": 2, "deferred": 0})
+            first = scheduled.collect_missing(root, 1, 100, 100, authorized_resets=dates)
+            second = scheduled.collect_missing(root, 1, 100, 100, authorized_resets=dates)
+            third = scheduled.collect_missing(root, 1, 100, 100, authorized_resets=dates)
+            self.assertEqual(first, {"collected": [{"reset": dates[0]}], "existing": 0, "deferred": 1, "awaiting_authorization": []})
+            self.assertEqual(second, {"collected": [{"reset": dates[1]}], "existing": 1, "deferred": 0, "awaiting_authorization": []})
+            self.assertEqual(third, {"collected": [], "existing": 2, "deferred": 0, "awaiting_authorization": []})
             self.assertEqual(capture.call_count, 2)
+
+    def test_scheduled_collection_requires_exact_authorization(self):
+        key = "fffffffd--2.xdr.zst"
+        dates = ["2025-01-01", "2025-02-01"]
+        inventory = {"resets": {date: {"batches": [{"key": key, "first": 2}]}
+                                for date in dates}}
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(scheduled.archive, "inventory", return_value=inventory), \
+                patch.object(scheduled.archive, "collect", return_value={}) as capture:
+            root = Path(temp)
+            report = scheduled.collect_missing(root, 100, 100, 100)
+            self.assertEqual(report["awaiting_authorization"], dates)
+            capture.assert_not_called()
+            report = scheduled.collect_missing(root, 100, 100, 100, authorized_resets=[dates[0]])
+            self.assertEqual(report["awaiting_authorization"], [dates[1]])
+            self.assertEqual(capture.call_count, 1)
+            self.assertEqual(capture.call_args.args[0], dates[0])
+            with self.assertRaises(ValueError):
+                scheduled.collect_missing(root, 100, 100, 100, authorized_resets=["all"])
+            self.assertEqual(capture.call_count, 1)
 
     def test_bad_existing_path_is_not_silently_skipped(self):
         key = "fffffffd--2.xdr.zst"
@@ -51,14 +71,14 @@ class ScheduledArchiveTests(unittest.TestCase):
             root = Path(temp)
             (root / scheduled.archive.backup_path(date, key)).mkdir(parents=True)
             with self.assertRaises(ValueError):
-                scheduled.collect_missing(root, 1, 100, 100)
+                scheduled.collect_missing(root, 1, 100, 100, authorized_resets=[date])
             capture.assert_not_called()
 
     def test_collection_errors_propagate(self):
         with tempfile.TemporaryDirectory() as temp, \
                 patch.object(scheduled.archive, "inventory", side_effect=OSError("unavailable")):
             args = argparse.Namespace(mode="collect", archive=Path(temp), max_batches=1,
-                                      max_bytes=100, max_decoded_bytes=100)
+                                      max_bytes=100, max_decoded_bytes=100, authorize_reset=[])
             with self.assertRaises(OSError):
                 scheduled.run(args)
 
