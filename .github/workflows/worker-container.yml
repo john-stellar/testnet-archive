@@ -1,0 +1,64 @@
+name: Reproducible worker container
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Initialize isolated BuildKit builder
+        run: |
+          docker buildx create --driver docker-container --name archive-worker-ci --use
+          docker buildx inspect --bootstrap
+      - name: Compare two independent OCI builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in first second; do
+            docker buildx build --platform linux/amd64 --pull --no-cache \
+              --build-arg SOURCE_DATE_EPOCH=0 --provenance=false --sbom=false \
+              --output "type=oci,dest=$RUNNER_TEMP/worker-$attempt.tar,rewrite-timestamp=true" \
+              -f deploy/worker/Dockerfile .
+            tar -xOf "$RUNNER_TEMP/worker-$attempt.tar" index.json |
+              python3 -c 'import json,sys; m=json.load(sys.stdin)["manifests"]; assert len(m)==1; print(m[0]["digest"])' \
+              > "$RUNNER_TEMP/worker-$attempt.digest"
+          done
+          diff -u "$RUNNER_TEMP/worker-first.digest" "$RUNNER_TEMP/worker-second.digest"
+          cat "$RUNNER_TEMP/worker-first.digest"
+      - name: Load and smoke test the worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --load \
+            --build-arg SOURCE_DATE_EPOCH=0 --provenance=false --sbom=false \
+            -t testnet-archive-worker:ci -f deploy/worker/Dockerfile .
+          image=testnet-archive-worker:ci
+          test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '10001:10001'
+          docker run --rm --network none --entrypoint python "$image" -m pip check
+          test "$(docker run --rm --network none --read-only \
+            --tmpfs /state:rw,uid=10001,gid=10001,mode=0700 --tmpfs /tmp \
+            "$image" --database /state/import-jobs.sqlite --archive /state/backups)" = null
+          trap 'docker rm -f archive-worker-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name archive-worker-smoke --network none --read-only \
+            --tmpfs /state:rw,uid=10001,gid=10001,mode=0700 --tmpfs /tmp \
+            -e TESTNET_ARCHIVE_WORKER_HEALTH_PORT=8080 "$image"
+          healthy=false
+          for attempt in {1..30}; do
+            if docker exec archive-worker-smoke python -c 'import urllib.request; assert urllib.request.urlopen("http://127.0.0.1:8080/healthz",timeout=1).status==200'; then
+              healthy=true
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" = true
+          docker stop -t 20 archive-worker-smoke
+          test "$(docker inspect --format '{{.State.ExitCode}}' archive-worker-smoke)" = 0

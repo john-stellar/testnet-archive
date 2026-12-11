@@ -1,0 +1,26 @@
+# Python 3.12 on Linux; versions from the successful archive-integrity run
+# 48837702303, job 150168833174. Includes all direct and transitive requirements.
+annotated-types==0.8.0
+boto3==1.40.45
+botocore==1.40.76
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+idna==3.22
+jmespath==1.1.0
+mnemonic==0.21
+pycparser==3.12
+pydantic==2.14.4
+pydantic-core==2.50.5
+pynacl==1.6.2
+python-dateutil==2.9.0.post0
+requests==2.34.2
+requests-sse==0.5.3
+s3transfer==0.14.0
+six==1.17.0
+stellar-sdk==17.0.1
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+urllib3==2.8.0
+xdrlib3==0.1.1
+zstandard==0.25.0
