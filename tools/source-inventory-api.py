@@ -16,7 +16,6 @@ from public_record_cache import record_cache_control
 import json
 import logging
 import math
-import os
 from pathlib import Path
 import sqlite3
 from threading import Lock
@@ -34,6 +33,7 @@ import public_search as search
 import public_record_pages as record_pages
 from public_ledgers import read_endpoint as read_ledgers
 from database_pool import connect_public, connect_public_sqlite, open_database_pool
+from tools.public.environment import validate_public_api_environment
 from public_account_activity import ROUTE as ACCOUNT_ROUTE, read_endpoint as account_endpoint
 from public_transactions import ROUTE as TRANSACTIONS_ROUTE, read_endpoint as read_transactions
 from public_reset_coverage import COVERAGE_ROUTE, RESETS_ROUTE, read_endpoint
@@ -502,15 +502,19 @@ def main():
         parser.error("--rate-limit must be positive")
     # The optional public PostgreSQL connection is separate from source SQLite.
     # Configure it through the runtime environment, not a repository file.
-    search_dsn = os.getenv("TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN")
+    try:
+        settings = validate_public_api_environment()
+    except ValueError as exc:
+        parser.error(str(exc))
+    dsn = settings.public_dsn
+    search_dsn = settings.search_dsn
     with ExitStack() as stack:
-        dsn = os.environ.get("TESTNET_ARCHIVE_PUBLIC_DSN")
         account_pool = stack.enter_context(open_database_pool(dsn)) if dsn else None
         search_pool = stack.enter_context(open_database_pool(search_dsn)) if search_dsn else None
         with PublicHTTPServer(
             (args.host, args.port),
             handler(args.database, args.resets_database, args.imported_coverage,
-                    evidence_dsn=os.environ.get("ARCHIVE_EVIDENCE_DSN"),
+                    evidence_dsn=settings.evidence_dsn,
                     contract_dsn=dsn, account_pool=account_pool,
                     operations_enabled=args.operations, archive_dsn=args.archive_dsn,
                     search_pool=search_pool, publication_catalog=args.publication_catalog,

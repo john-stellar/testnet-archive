@@ -76,12 +76,14 @@ def saved(root, date, key, size):
 
 
 def poll(root, *, max_batches=100, max_bytes=1024**3,
-         max_decoded_bytes=galexie.DEFAULT_DECODED_LIMIT, attempts=3):
+         max_decoded_bytes=galexie.DEFAULT_DECODED_LIMIT, attempts=3,
+         authorized_resets=()):
     """Run one restartable observation; never delete or reuse a reset directory."""
     if (type(max_batches) is not int or max_batches < 1 or type(max_bytes) is not int
             or max_bytes < 1 or type(max_decoded_bytes) is not int or max_decoded_bytes < 12
             or type(attempts) is not int or not 1 <= attempts <= 8):
         raise ValueError("invalid collection limits")
+    authorized = {backref.validate_reset_date(date) for date in authorized_resets}
     root = galexie.safe_directory(root, ())
     lock = root / ".reset-collection.lock"
     lock.mkdir()
@@ -95,14 +97,16 @@ def poll(root, *, max_batches=100, max_bytes=1024**3,
             raise ValueError("no public reset prefixes observed")
         # Bootstrap at the latest visible epoch; bulk historical backfill is separate.
         new = ([date for date in visible if date > previous] if previous else [visible[-1]])
-        for date in new:
-            resets[date] = {}
+        # An explicit selection can also enroll a visible historical prefix.
+        for date in sorted(set(new) | (authorized & set(visible))):
+            resets.setdefault(date, {})
         save_state(path, resets)  # Remember the rollover even if a later request fails.
         report = {
             "previous_latest_reset": previous,
             "latest_observed_reset": max(resets),
             "new_reset_dates": new if previous else [],
             "tracked_resets": sorted(resets),
+            "awaiting_authorization": sorted(set(resets) - authorized),
             "missing_prefixes": sorted(set(resets) - set(visible)),
             "downloaded": 0, "already_saved": 0, "pending": 0, "errors": [],
             "scope": "Observed public prefixes and object keys only; reset timing and terminal coverage are not established.",
@@ -128,7 +132,7 @@ def poll(root, *, max_batches=100, max_bytes=1024**3,
 
         budget = max_batches
         # Prior epochs get first opportunity to save their remaining exports.
-        for date in sorted(resets):
+        for date in sorted(authorized & set(resets)):
             keys = sorted(resets[date], key=lambda key: galexie.object_key(date, key)[1:])
             for key in keys:
                 size = resets[date][key]

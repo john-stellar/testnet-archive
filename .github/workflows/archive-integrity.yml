@@ -75,3 +75,21 @@ jobs:
         run: |
           command -v nginx
           python3 tests/public/test_public_origin.py -v
+
+  local-development:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Bootstrap a clean development environment
+        run: python tools/development/bootstrap.py
+      - name: Exercise offline Python and frontend tests
+        run: |
+          .venv/bin/python -m unittest discover -s tests -t . -v
+          node --test tests/*.test.mjs tests/*/*.test.mjs
