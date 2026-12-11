@@ -7,10 +7,12 @@ scope; it is not proof that data exists, is hosted, or is authentic.
 ## Published URL forms
 
 Resolve the following relative URLs against the HTTPS explorer root
-(`https://testnet-archive-web.vercel.app/` at the time of writing). The
-same paths work on a local static server. The site origin can change, but
-published links must continue to resolve at their old origin, or migrate to
-the corresponding reference without changing its identity.
+(`https://testnet.wooten.link/`). The previously published
+`https://testnet-archive-web.vercel.app/` origin remains supported. The same
+relative paths work on a local static server. Keep both origins serving the
+same routes and preserve exact reset-qualified paths, queries, and fragments.
+Use the permanent HTTPS origin for newly published absolute references; do
+not change origin-independent record IDs or local browser workflows.
 
 | Resource | Canonical relative URL |
 | --- | --- |

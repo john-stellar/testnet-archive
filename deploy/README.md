@@ -89,3 +89,31 @@ storage capacity, queue progress, backup freshness, and verification alerts.
 A component outage must not be reported as an empty archive or trigger
 unauthorized writes. Deployments, ingress restrictions, provider permissions,
 and restore readiness still require operator verification before production use.
+
+## Production HTTPS and permanent domain
+
+The permanent public explorer origin is `https://testnet.wooten.link/`.
+The existing Vercel project `testnet-archive-web` has a verified production
+custom domain; retain `testnet-archive-web.vercel.app` as a compatibility
+alias serving the same routes, not a redirect to the homepage. Both hostnames
+must remain publicly accessible without deployment-preview authentication.
+
+Vercel terminates TLS and redirects HTTP to HTTPS. Keep the custom hostname's
+DNS CNAME pointed at the target recommended for this exact project domain in
+the Vercel dashboard, confirm domain verification and no DNS misconfiguration,
+and confirm certificate issuance and automatic renewal. Do not pin provider
+IP addresses or commit certificates or private keys. Both Vercel configuration
+locations set a host-only one-year HSTS policy, without `includeSubDomains`
+or preload, so unrelated domains are not affected.
+
+Before publication or a domain migration, run the Public interface smoke
+workflow against both hostnames. It checks certificate-valid HTTPS, the
+HTTP-to-HTTPS redirect with the original path and query, and expected public
+assets. Check the HSTS header on the deployed HTTPS response after promotion.
+Verify a reset-qualified ledger fragment and historical download query in a
+fresh browser; fragments are client-side and never sent to the HTTP server.
+Do not remove the older alias, change reference formats, or switch DNS to an
+unverified deployment. If validation fails, retain or restore the last known
+working deployment and domain mapping. Keep the separate catalog API,
+administrator ingress, and retained artifact origin on their own configured
+HTTPS endpoints; this domain does not provision those services.
