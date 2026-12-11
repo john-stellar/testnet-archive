@@ -102,6 +102,22 @@ because its sequence is in an imported range; the corresponding index may
 not have been selected. All statuses retain the URL's reset and ledger
 identity, and do not redirect missing records to another reset.
 
+## Incremental historical imports
+
+Additional batches, gaps filled in existing reset histories, and newly
+discovered resets must extend published coverage without replacing earlier
+record identities. Keep existing reset-qualified paths, transaction hashes,
+and original source-object keys unchanged. A new index publication must
+retain earlier independently pinned source observations and their digests;
+an observation from another reset cannot replace an existing record even
+when its ledger number and transaction hash match. Navigation to newly
+available adjacent ledgers and additional history observations may change,
+but the original permalink must continue to identify the same record.
+
+The incremental-import regression rebuilds indexes from an expanded pin
+catalog and checks previously published ledger, transaction, and source
+batch URLs against both the original and expanded index sets.
+
 ## Examples
 
 These are syntactically valid illustrations, not claims of archived records.
