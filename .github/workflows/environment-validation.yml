@@ -17,4 +17,4 @@ jobs:
         with:
           python-version: "3.12"
           dependencies: base-postgres
-      - run: python -m unittest tests.public.test_environment tests.storage.test_environment tests.permanent.test_download -v
+      - run: python -m unittest tests.public.test_environment tests.public.test_infrastructure_documentation tests.storage.test_environment tests.permanent.test_download -v
