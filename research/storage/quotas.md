@@ -90,3 +90,40 @@ Use native quotas where available and retain the application quota as a
 separate safeguard. The repository does not provision a live account,
 configure a billing recipient, or claim that provider notifications are
 already enabled. No credentials or billing account identifiers belong in Git.
+
+## Monitor object-storage growth and forecast quota exhaustion
+
+The one-shot capacity and billing check reports current usage. Add `--state` to
+retain a private history and calculate the observed growth rate and projected
+time to the configured retained-byte quota:
+
+```sh
+python tools/storage/alerts.py --bucket archive-bucket --prefix testnet \
+  --endpoint-url https://s3.example.com --max-bytes 1000000000000 \
+  --monthly-budget-usd 10.00 --monthly-usd-per-gb 0.00695 \
+  --state "${XDG_STATE_HOME:-$HOME/.local/state}/testnet-archive/storage-growth.json" \
+  --growth-window-hours 24 --growth-warning-days 30 --growth-critical-days 7
+```
+
+For local storage, replace the bucket, prefix, and endpoint options with
+`--local-root /path/to/archive`. Keep the state file outside the local storage
+root. It contains only observation timestamps and aggregate retained-byte
+counts; it never records object keys, object contents, provider endpoints,
+bucket names, or credentials. Updates are serialized, written atomically with
+mode `0600`, and retain at most one sample per hour for 90 days. The monitor
+fails closed on corrupt state, clock rollback, or overlapping runs. A failed
+object listing does not advance the history.
+
+Growth is withheld until a complete observation window is available (24 hours
+by default). The report includes net bytes and percentage growth, normalized
+bytes per day, and a linear estimate of days until the configured quota. A
+warning is raised when projected exhaustion is within 30 days, and a critical
+alert within 7 days; configure both horizons for the operating environment.
+Percentage growth is unknown when the baseline is zero. Flat or declining
+usage does not produce an exhaustion forecast. This is a trend estimate, not a
+provider guarantee, and it only covers objects visible in the complete listing.
+
+Omitting `--state` preserves the original one-shot capacity and billing check
+without a growth forecast. For unattended hourly sampling on a persistent
+Linux host, use the
+[object-storage monitoring systemd unit](../../deploy/systemd/README.md#object-storage-growth-and-quota-monitoring).
