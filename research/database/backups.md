@@ -65,11 +65,14 @@ when no backup process is active.
 ## Monitor and preserve
 
 Monitor the journal, nonzero unit status, age of the latest successful
-snapshot, backup duration, and free capacity. A missed or failed timer does
-not establish that the database is backed up. Client errors are intentionally
-redacted in the journal; diagnose on a protected operator terminal without
-exposing connection details. A post-publication filesystem synchronization
-error may leave a candidate directory; verify it before treating it as durable.
+snapshot, backup duration, and free capacity. Use [database disk consumption
+monitoring](disk-monitoring.md) for the active database's allocated bytes;
+monitor the backup destination's free filesystem capacity separately. A
+missed or failed timer does not establish that the database is backed up.
+Client errors are intentionally redacted in the journal; diagnose on a
+protected operator terminal without exposing connection details. A
+post-publication filesystem synchronization error may leave a candidate
+directory; verify it before treating it as durable.
 
 Replicate complete snapshots and independently retained digests to encrypted,
 access-controlled storage in a separate administrative failure domain.

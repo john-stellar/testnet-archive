@@ -1,0 +1,75 @@
+name: PostgreSQL database disk monitoring
+
+on:
+  schedule:
+    - cron: '19 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/database/disk-monitor.py'
+      - 'tests/database/test-disk-monitor.py'
+      - 'research/database/disk-monitoring.md'
+      - 'deploy/README.md'
+      - 'research/database/backups.md'
+      - '.github/workflows/database-disk-monitoring.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/database/disk-monitor.py'
+      - 'tests/database/test-disk-monitor.py'
+      - 'research/database/disk-monitoring.md'
+      - 'deploy/README.md'
+      - 'research/database/backups.md'
+      - '.github/workflows/database-disk-monitoring.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  monitor-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.12"
+          dependencies: postgres
+      - run: python tests/database/test-disk-monitor.py -v
+
+  production-monitor:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      DATABASE_DSN: ${{ secrets.TESTNET_ARCHIVE_DB_DISK_MONITOR_DSN }}
+      DATABASE_LIMIT_BYTES: ${{ vars.TESTNET_ARCHIVE_DB_DISK_LIMIT_BYTES }}
+      DATABASE_WARNING_PERCENT: ${{ vars.TESTNET_ARCHIVE_DB_DISK_WARNING_PERCENT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.12"
+          dependencies: postgres
+      - name: Measure database disk consumption
+        run: |
+          set -euo pipefail
+          if [[ -z "$DATABASE_DSN" || -z "$DATABASE_LIMIT_BYTES" ]]; then
+            echo "::warning::Database disk monitoring is not configured; no database was queried."
+            printf '%s\n' '{"schema":"stellar-testnet-database-disk-usage-v1","configured":false,"alerts":[]}' > database-disk-monitor.json
+            exit 0
+          fi
+          export TESTNET_ARCHIVE_DB_DISK_MONITOR_DSN="$DATABASE_DSN"
+          export TESTNET_ARCHIVE_DB_DISK_LIMIT_BYTES="$DATABASE_LIMIT_BYTES"
+          if [[ -n "$DATABASE_WARNING_PERCENT" ]]; then
+            export TESTNET_ARCHIVE_DB_DISK_WARNING_PERCENT="$DATABASE_WARNING_PERCENT"
+          fi
+          python tools/database/disk-monitor.py | tee database-disk-monitor.json
+      - name: Retain database disk measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-disk-consumption
+          path: database-disk-monitor.json
+          if-no-files-found: ignore
+          retention-days: 90
