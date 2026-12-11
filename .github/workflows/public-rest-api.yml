@@ -13,6 +13,10 @@ on:
       - 'tools/public/operations.py'
       - 'tests/public/test_record_pages.py'
       - 'research/public/record-pages.md'
+      - 'tools/public/record_cache.py'
+      - 'tests/public/test_ledgers.py'
+      - 'tests/public/test_transactions.py'
+      - 'tests/public/test_operations_api.py'
       - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
       - 'tools/public/ledger-api.py'
@@ -32,6 +36,10 @@ on:
       - 'tools/public/operations.py'
       - 'tests/public/test_record_pages.py'
       - 'research/public/record-pages.md'
+      - 'tools/public/record_cache.py'
+      - 'tests/public/test_ledgers.py'
+      - 'tests/public/test_transactions.py'
+      - 'tests/public/test_operations_api.py'
       - 'tools/archive/statistics-api.py'
       - 'tools/asset-activity-api.py'
       - 'tools/public/ledger-api.py'
@@ -59,4 +67,5 @@ jobs:
           dependencies: base
       - run: python -m unittest discover -s tests/source -t . -p 'test_inventory_api.py' -v
       - run: python -m unittest discover -s tests/public -t . -p 'test_cors.py' -v
+      - run: python -m unittest tests.public.test_ledgers tests.public.test_transactions tests.public.test_operations_api -v
       - run: python -m unittest tests.public.test_record_pages -v

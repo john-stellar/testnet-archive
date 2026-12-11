@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from public_http import PublicHTTPHandler, PublicHTTPServer
 from public_security_headers import PublicSecurityHeaders
 from public_cors import PublicCors
+from public_record_cache import record_cache_control
 import json
 import logging
 import math
@@ -269,7 +270,17 @@ def handler(database, resets_database=None, imported_snapshot=None, evidence_dsn
             self.send_header("Content-Length", str(len(body)))
             if status == 200 and path in (API_ROOT, API_ROOT + "/"):
                 self.send_header("Link", '</records>; rel="alternate"; type="text/html"')
-            self.send_header("Cache-Control", "no-store")
+            immutable_record = (
+                path is not None and export_format is None and (
+                    (path.startswith(TRANSACTIONS_ROUTE + "/")
+                     and isinstance(payload.get("transaction"), dict))
+                    or (path.startswith(OPERATIONS_ROUTE + "/")
+                        and isinstance(payload.get("operation"), dict)
+                        and payload["operation"].get("result_xdr_base64") is not None)
+                )
+            )
+            self.send_header("Cache-Control",
+                             record_cache_control(status, self.command, immutable_record))
             self.send_header("X-Content-Type-Options", "nosniff")
             if retry_after is not None:
                 self.send_header("Retry-After", str(retry_after))
