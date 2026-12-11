@@ -14,7 +14,7 @@ from botocore.awsrequest import AWSRequest
 from botocore.stub import ANY, Stubber
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from object_storage import LocalObjectStorage, ObjectInfo, copy_objects
+from object.storage import LocalObjectStorage, ObjectInfo, copy_objects
 from s3_object_storage import MIN_PART_BYTES, S3ObjectStorage, _require_encrypted_transport
 
 

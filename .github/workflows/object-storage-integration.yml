@@ -1,0 +1,23 @@
+name: Object storage integration
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  s3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.12"
+          dependencies: base
+      - name: Install isolated S3 emulator
+        run: python -m pip install 'moto[server]==5.1.19'
+      - name: Exercise object storage over HTTPS
+        run: python -m tests.object.storage_integration -v

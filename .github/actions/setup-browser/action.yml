@@ -6,4 +6,23 @@ runs:
     - shell: bash
       run: npm install --no-save --no-package-lock playwright@1.56.1
     - shell: bash
-      run: npx playwright install --with-deps chromium
+      run: |
+        # Chromium uses Ubuntu packages, not the Microsoft package feed.
+        # Temporarily omit that unrelated feed on GitHub-hosted Linux runners.
+        if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" && "${RUNNER_OS:-}" == "Linux" ]]; then
+          backup_dir="$(mktemp -d)"
+          restore_sources() {
+            for source in "$backup_dir"/*; do
+              [[ -f "$source" ]] || continue
+              sudo mv -- "$source" /etc/apt/sources.list.d/
+            done
+            rmdir "$backup_dir"
+          }
+          trap restore_sources EXIT
+          for source in /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources; do
+            if [[ -f "$source" ]] && grep -qF 'https://packages.microsoft.com/ubuntu/' "$source"; then
+              sudo mv -- "$source" "$backup_dir/"
+            fi
+          done
+        fi
+        npx playwright install --with-deps chromium

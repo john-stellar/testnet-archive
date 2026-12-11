@@ -88,7 +88,10 @@ def mail_alerts(recipient, alerts):
 
 
 def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.time,
-            notify=mail_alerts):
+            notify=mail_alerts, queue_depth_threshold=100):
+    if (type(queue_depth_threshold) is not int
+            or not 1 <= queue_depth_threshold <= 1_000_000):
+        raise ValueError("Queue depth threshold must be between 1 and 1000000")
     if database.resolve() == state_path.resolve():
         raise ValueError("Monitor state must not be the job database")
     lock_path = state_path.with_name(state_path.name + ".lock")
@@ -97,14 +100,24 @@ def monitor(database, state_path, stall_seconds, recipient=None, *, clock=time.t
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         previous = json.loads(state_path.read_text()) if state_path.exists() else {}
-        observed, alerts = assess(read_jobs(database), previous.get("observed", {}),
+        rows = read_jobs(database)
+        queue_depth = sum(row["state"] == "queued" for row in rows)
+        observed, alerts = assess(rows, previous.get("observed", {}),
                                   clock(), stall_seconds)
+        if queue_depth > queue_depth_threshold:
+            alerts["queue-depth"] = {
+                "kind": "import-queue-depth",
+                "queue_depth": queue_depth,
+                "threshold": queue_depth_threshold,
+            }
         # Notification credit is recipient-specific and retained only while
         # the same condition remains visible. Failed sends are retried.
         sent = set(previous.get("sent", [])) if previous.get("recipient") == recipient else set()
         sent.intersection_update(alerts)
         pending = [alert for key, alert in alerts.items() if key not in sent]
-        report = {"alerts": list(alerts.values()), "failed": len(alerts)}
+        report = {"queue_depth": queue_depth,
+                  "queue_depth_threshold": queue_depth_threshold,
+                  "alerts": list(alerts.values()), "failed": len(alerts)}
         print(json.dumps(report), flush=True)
         for alert in alerts.values():
             print("ALERT: " + json.dumps(alert, sort_keys=True), file=sys.stderr)
@@ -123,14 +136,19 @@ def main(argv=None):
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--stall-seconds", type=int, default=3600)
+    parser.add_argument("--queue-depth-threshold", type=int, default=100,
+                        help="Alert when the number of queued jobs exceeds this count")
     parser.add_argument("--recipient", help="Administrator mailbox via local sendmail")
     args = parser.parse_args(argv)
     if not 1 <= args.stall_seconds <= 604800:
         parser.error("Stall threshold must be between 1 and 604800 seconds")
+    if not 1 <= args.queue_depth_threshold <= 1_000_000:
+        parser.error("Queue depth threshold must be between 1 and 1000000")
     if args.recipient and not EMAIL.fullmatch(args.recipient):
         parser.error("Recipient must be a single mailbox address")
     try:
-        return monitor(args.database, args.state, args.stall_seconds, args.recipient)
+        return monitor(args.database, args.state, args.stall_seconds, args.recipient,
+                       queue_depth_threshold=args.queue_depth_threshold)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
         # Do not expose paths, email addresses, database contents, or MTA output.
         print("ALERT: import monitoring failed: " + type(exc).__name__, file=sys.stderr)

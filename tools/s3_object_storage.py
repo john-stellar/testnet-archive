@@ -13,9 +13,9 @@ from botocore.exceptions import (
 )
 
 if __package__:
-    from .object_storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
+    from .object.storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
 else:
-    from object_storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
+    from object.storage import COPY_BUFFER, ObjectInfo, validate_key, validate_prefix
 
 # Portable single-PUT ceiling and bounded, sequential multipart limits.
 MAX_PUT_BYTES = 5_000_000_000
