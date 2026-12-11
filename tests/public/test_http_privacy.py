@@ -6,7 +6,7 @@ import importlib.util
 import logging
 from pathlib import Path
 import sys
-from threading import Thread
+from threading import Event, Thread
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,14 +48,30 @@ class PublicHTTPPrivacyTest(unittest.TestCase):
             return response.status, dict(response.getheaders()), response.read()
 
     def test_protocol_errors_and_request_metrics_are_sanitized(self):
+        logger = logging.getLogger("archive.public_http")
+        observed = {status: Event() for status in (204, 400)}
+
+        class MetricWaiter(logging.Handler):
+            def emit(self, record):
+                message = record.getMessage()
+                for status, event in observed.items():
+                    if f"status={status}" in message:
+                        event.set()
+
         with self.assertLogs("archive.public_http", level="INFO") as captured:
-            status, headers, body = self.request("GET")
-            self.assertEqual(status, 204)
-            self.assertEqual(headers["Server"], "TestnetArchive")
-            status, headers, body = self.request("POST")
-            self.assertEqual(status, 400)
-            self.assertEqual(headers["Server"], "TestnetArchive")
-            self.assertNotIn(MARKER.encode(), body)
+            waiter = MetricWaiter(logging.INFO)
+            logger.addHandler(waiter)
+            try:
+                status, headers, body = self.request("GET")
+                self.assertEqual(status, 204)
+                self.assertEqual(headers["Server"], "TestnetArchive")
+                status, headers, body = self.request("POST")
+                self.assertEqual(status, 400)
+                self.assertEqual(headers["Server"], "TestnetArchive")
+                self.assertNotIn(MARKER.encode(), body)
+                self.assertTrue(all(event.wait(1) for event in observed.values()))
+            finally:
+                logger.removeHandler(waiter)
         output = "\n".join(captured.output)
         self.assertNotIn(MARKER, output)
         self.assertNotIn("/example", output)
