@@ -125,5 +125,5 @@ provider guarantee, and it only covers objects visible in the complete listing.
 
 Omitting `--state` preserves the original one-shot capacity and billing check
 without a growth forecast. For unattended hourly sampling on a persistent
-Linux host, use the [object-storage monitoring systemd unit]
-(../../deploy/systemd/README.md#object-storage-growth-and-quota-monitoring).
+Linux host, use the
+[object-storage monitoring systemd unit](../../deploy/systemd/README.md#object-storage-growth-and-quota-monitoring).
