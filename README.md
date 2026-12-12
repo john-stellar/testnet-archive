@@ -12,6 +12,8 @@ See the [persistent worker deployment and maintenance runbook](deploy/systemd/RE
 
 ## Local development
 
+See the [contributor guidelines](CONTRIBUTING.md) for issue reporting, development, archive integrity, and pull request expectations.
+
 Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
 
 ## Hosted deployment environments
