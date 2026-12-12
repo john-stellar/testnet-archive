@@ -2,6 +2,10 @@
 
 A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
 
+## Security reporting
+
+Report suspected vulnerabilities privately using the [security policy](SECURITY.md), not through public issue details.
+
 ## Deployment and infrastructure
 
 See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
