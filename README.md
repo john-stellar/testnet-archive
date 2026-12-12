@@ -32,6 +32,8 @@ See the [public API compatibility and deprecation policy](research/public/api-co
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
 
+For routine collection, see the [administrator import workflow](research/imports/administrator-workflow.md), from selection and preflight through queued collection, ingestion, and publication checks.
+
 For disputed historical imports, follow the [administrator conflict-resolution procedure](research/administrator/conflict-resolution.md) before retrying or recovering archived data.
 
 ## Browser interface
