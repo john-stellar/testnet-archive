@@ -1301,6 +1301,15 @@ test("contract activity displays recorded event topics and data without live req
     await page.locator("#contract-output").waitFor({state:"visible"});
     const rows = page.locator("#contract-rows tr");
     assert.equal(await rows.count(),2);
+    assert.equal(await rows.last().locator("td:visible").count(),6);
+    assert.equal(await rows.last().locator("td").nth(11).isHidden(),true);
+    const evidenceToggle = page.getByRole("button",{name:"Show technical evidence"});
+    await evidenceToggle.click();
+    assert.equal(await rows.last().locator("td:visible").count(),15);
+    assert.equal(await evidenceToggle.count(),0);
+    await page.getByRole("button",{name:"Hide technical evidence"}).click();
+    assert.equal(await rows.last().locator("td:visible").count(),6);
+    await page.getByRole("button",{name:"Show technical evidence"}).click();
     assert.equal(await rows.first().locator("td").nth(11).textContent(),"—");
     assert.match(await rows.last().locator("td").nth(11).textContent(),/Event 0 .*Topic 0: SCV_SYMBOL "mint"; Topic 1: Oversized XDR: 520 bytes; full original XDR retained in local index; Data: SCV_STRING "<em>\\u202e"/);
     assert.match(await rows.last().locator("td").nth(10).textContent(),/Updated persistent.*Key: SCV_U32 99.*Recorded value: SCV_STRING "<em>\\u202e"/);

@@ -63,18 +63,18 @@ export function renderArchiveSnapshot(section, bundle) {
     formatArchiveScope(coverage);
   const fields = [
     ["Contract", contract.contract], ["Testnet reset", coverage.reset_date],
-    ["Deployed", date(contract.created)], ["Creator", contract.creator ?? "Unavailable"],
-    ["Wasm SHA-256", contract.wasm ?? "Unavailable"], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
+    ["Deployed", date(contract.created)], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
   ];
-  const summary = section.querySelector("dl");
-  summary.replaceChildren();
-  for (const [label, value] of fields) {
-    const term = document.createElement("dt"), definition = document.createElement("dd");
-    term.textContent = label;
-    definition.textContent = value;
-    const tile = document.createElement("div");
-    tile.append(term,definition);
-    summary.append(tile);
+  const technical = [["Creator", contract.creator ?? "Unavailable"], ["Wasm SHA-256", contract.wasm ?? "Unavailable"]];
+  for (const [target, entries] of [["summary",fields],["technical",technical]]) {
+    const summary = section.querySelector("[data-archive-" + target + "]");
+    summary.replaceChildren();
+    for (const [label, value] of entries) {
+      const term = document.createElement("dt"), definition = document.createElement("dd");
+      term.textContent = label;
+      definition.textContent = value;
+      summary.append(term,definition);
+    }
   }
   section.querySelector("[data-archive-storage-label]").textContent = "Captured storage (" + storage.length + ")";
   const storageRows = document.createDocumentFragment();

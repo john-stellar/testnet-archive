@@ -45,19 +45,20 @@
       <p class="status" role="status" aria-live="polite"></p>
     </form>
     <section class="intro">
-      <p class="eyebrow">LEDGER PRESERVATION / TESTNET</p>
       <h1>Contracts</h1>
-      <p>Explore Soroban contract history within individual Testnet resets.</p>
+      <p>Browse saved Testnet contract history.</p>
     </section>
     <section class="panel contract-workspace">
-      <h2>Search historical contract activity</h2>
-      <p>Open a saved contract archive or search downloaded indexes. Your files stay in this browser; hosted contract activity is not yet available.</p>
+      <h2>Open contract history</h2>
+      <p class="hint">Files stay in your browser. <span>Hosted contract activity is not yet available.</span></p>
       <form id="contract-search">
         <fieldset>
           <label for="contract-indexes">Contract archive ZIP or search indexes</label>
           <input id="contract-indexes" type="file" accept=".zip,application/zip,.json,application/json" aria-describedby="contract-file-hint" multiple required>
-          <p class="hint" id="contract-file-hint">One ZIP fills in the address and reset automatically. For JSON, select up to 100 indexes of 32 MiB each. Total limit 128 MiB.</p>
-          <div class="contract-filters">
+          <p class="hint" id="contract-file-hint">Choose one ZIP or up to 100 JSON indexes (128 MiB total; 32 MiB per JSON file).</p>
+          <details id="contract-filter-options" class="contract-filter-options">
+            <summary>Contract and reset filters</summary>
+            <div class="contract-filters">
             <div>
               <label for="contract-address">Contract address</label>
               <input id="contract-address" type="text" maxlength="56" autocomplete="off" spellcheck="false" placeholder="C…">
@@ -66,10 +67,11 @@
               <label for="contract-reset">Reset date <small>(optional)</small></label>
               <input id="contract-reset" type="date" min="0001-01-01" max="9999-12-31">
             </div>
-          </div>
+            </div>
+          </details>
           <div class="contract-search-actions">
             <button class="primary" type="submit">Search contract activity</button>
-            <a href="contract.html">Open a reset-qualified contract detail page</a>
+            <a href="contract.html">Contract detail page</a>
           </div>
         </fieldset>
       </form>
@@ -82,8 +84,7 @@
       <section id="contract-archive-snapshot" class="result" hidden>
         <h2>Archived contract snapshot</h2>
         <p data-archive-scope></p>
-        <dl class="contract-snapshot-grid"></dl>
-        <details class="contract-disclosure" data-archive-versions><summary>Deployment versions</summary><pre></pre></details>
+        <dl class="contract-snapshot-grid" data-archive-summary></dl>
         <details class="contract-disclosure">
           <summary data-archive-storage-label>Captured storage</summary>
           <p class="hint">Values and expiration are from the dated explorer snapshot. Large values retain their original XDR.</p>
@@ -92,14 +93,22 @@
             <tbody data-archive-storage></tbody>
           </table></div>
         </details>
-        <details class="contract-disclosure" data-archive-events><summary>Indexed events</summary><pre></pre></details>
+        <details class="contract-disclosure">
+          <summary>Technical snapshot details</summary>
+          <dl data-archive-technical></dl>
+          <details data-archive-versions><summary>Deployment versions</summary><pre></pre></details>
+          <details data-archive-events><summary>Indexed events</summary><pre></pre></details>
+        </details>
       </section>
       <section id="contract-output" class="result" hidden>
         <h2 tabindex="-1">Historical contract references</h2>
-        <p class="hint">Download event and invocation records as JSON for an individual transaction observation. Exports retain every matching indexed event and diagnostic, original available XDR, direct submitted invocation details, and source identity. Transaction-wide XDR may contain other contracts; bounded projections and missing metadata are labeled. Files are generated locally without network requests.</p>
-        <p class="hint contract-scroll-hint">Scroll the table horizontally to see provenance, storage changes, events, and lifecycle evidence.</p>
-        <div class="table-wrap contract-activity-table"><table aria-label="Historical contract references">
-          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Reference scope</th><th scope="col">Transaction hash</th><th scope="col">Transaction position (zero-based)</th><th scope="col">Recorded outcome</th><th scope="col">Submitted invocations / observed function names</th><th scope="col">Submitted argument values</th><th scope="col">Source</th><th scope="col">Recorded artifact SHA-256</th><th scope="col">Recorded contract storage changes</th><th scope="col">Recorded events / diagnostics / topics</th><th scope="col">Original committed event links</th><th scope="col">Recorded archival / restoration / TTL changes</th><th scope="col">Event and invocation record</th></tr></thead>
+        <div class="contract-evidence-actions">
+          <p class="hint">References are observations, not proof of complete history or authenticity.</p>
+          <button type="button" id="contract-evidence-toggle" aria-expanded="false" aria-controls="contract-activity-table">Show technical evidence</button>
+        </div>
+        <p id="contract-evidence-hint" class="hint" hidden>Expanded columns include provenance, storage, events, lifecycle evidence, and local JSON downloads. Scroll horizontally to see them.</p>
+        <div class="table-wrap contract-activity-table" id="contract-activity-table"><table aria-label="Historical contract references">
+          <thead><tr><th scope="col">Reset date</th><th scope="col">Ledger</th><th scope="col">Reference scope</th><th scope="col">Transaction hash</th><th scope="col" data-contract-evidence hidden>Transaction position (zero-based)</th><th scope="col">Recorded outcome</th><th scope="col">Submitted invocations / observed function names</th><th scope="col" data-contract-evidence hidden>Submitted argument values</th><th scope="col" data-contract-evidence hidden>Source</th><th scope="col" data-contract-evidence hidden>Recorded artifact SHA-256</th><th scope="col" data-contract-evidence hidden>Recorded contract storage changes</th><th scope="col" data-contract-evidence hidden>Recorded events / diagnostics / topics</th><th scope="col" data-contract-evidence hidden>Original committed event links</th><th scope="col" data-contract-evidence hidden>Recorded archival / restoration / TTL changes</th><th scope="col" data-contract-evidence hidden>Event and invocation record</th></tr></thead>
           <tbody id="contract-rows"></tbody>
         </table></div>
         <div class="record-actions" role="group" aria-label="Contract activity pages">
