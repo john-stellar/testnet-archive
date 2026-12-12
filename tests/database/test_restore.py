@@ -159,3 +159,153 @@ class PostgresRestoreTest(unittest.TestCase):
         with self.connect(dbname=self.failed) as connection:
             self.assertEqual(connection.execute(
                 "SELECT to_regclass('public.archive_storage_objects')").fetchone(), (None,))
+
+    def test_recover_after_complete_primary_host_loss(self):
+        """Recover independent backups together, not from the surviving primary."""
+        import json
+        import shutil
+        import sqlite3
+        import zipfile
+        from contextlib import closing
+        from urllib.parse import urlencode
+
+        import tools
+        from tools.database.backup import backup
+        from tools.import_jobs import JobStore, run_next
+        from api.download import resolve_download
+
+        # This is a disposable CI database and a private temporary filesystem.
+        self.assertIn(os.environ.get("PGHOST"), ("localhost", "127.0.0.1"))
+        self.assertNotIn("PGSERVICE", os.environ)
+        root = Path(self.folder.name)
+        primary, independent, recovered = (root / name for name in
+                                           ("primary", "independent", "recovered"))
+        for directory in (primary, independent, recovered):
+            directory.mkdir(mode=0o700)
+
+        def load_tool(name, path):
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        replica = load_tool("dr_replica", TOOLS / "replicate-archive.py")
+        configuration = load_tool("dr_configuration",
+                                  TOOLS / "development/infrastructure-backup.py")
+        pins = replica.pins
+        reset, key = "2026-05-01", "FFFFFFFF--0-15/FFFFFFFD--2-3.xdr.zst"
+        payload = b"synthetic retained bytes"
+        artifact_path, manifest_path = pins.backup_paths(reset, key)
+        archive = primary / "archive"
+        artifact = archive / artifact_path
+        manifest = archive / manifest_path
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(payload)
+        object_name, first, last = pins.archive.object_key(reset, key)
+        manifest.write_text(json.dumps(pins.backref.make_manifest(
+            artifact, reset, "s3://aws-public-blockchain/" + object_name,
+            first, last)), encoding="utf-8")
+        artifact_pin, manifest_pin = digest(artifact), digest(manifest)
+        catalog = independent / "pins.json"
+        catalog.write_text(json.dumps({"schema": pins.SCHEMA, "entries": [{
+            "reset_date": reset, "key": key, "artifact_sha256": artifact_pin,
+            "manifest_sha256": manifest_pin,
+        }]}), encoding="utf-8")
+        catalog_pin = digest(catalog)
+        self.assertEqual(replica.replicate(archive, independent / "archive",
+                                          catalog, catalog_pin)["failed"], 0)
+
+        with self.connect(dbname=self.source, autocommit=True) as connection:
+            migrate(connection)
+            connection.execute(
+                "INSERT INTO archive_storage_objects "
+                "(endpoint, bucket, object_key, archive_key, size_bytes) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                ("https://example.test", "preservation", key, reset + "/" + key,
+                 len(payload)))
+            migration_history = connection.execute(
+                "SELECT version, checksum FROM archive_schema_migrations "
+                "ORDER BY version").fetchall()
+        with patch.dict(os.environ, {"PGDATABASE": self.source}):
+            report = backup(independent)
+        dump = independent / report["snapshot"] / report["filename"]
+        dump_pin = report["sha256"]
+
+        queue = JobStore(primary / "jobs.sqlite", clock=lambda: 1000, lease_seconds=30)
+        objects = [{"object_key": "first"}, {"object_key": "second"}]
+        job_id = queue.enqueue({"scan_id": 42, "objects": objects})["id"]
+        claim, _ = queue.claim()
+        queue.boundary(job_id, token=claim["lease_token"], completed=True)
+        queue_backup = independent / "jobs.sqlite"
+        with queue.connection() as source, closing(sqlite3.connect(queue_backup)) as target:
+            source.backup(target)
+        queue_pin = digest(queue_backup)
+
+        release = TOOLS.parent
+        config_zip = independent / "configuration.zip"
+        config_manifest = configuration.snapshot(release, "HEAD", config_zip)
+        config_pin = digest(config_zip)
+        # Retain a representative frontend release file outside the primary.
+        frontend = independent / "index.html"
+        frontend.write_bytes(subprocess.check_output(
+            ["git", "-C", str(release), "show", config_manifest["commit"] + ":web/index.html"]))
+        frontend_pin = digest(frontend)
+        shutil.copyfile(frontend, primary / "index.html")
+
+        # Destroy only the synthetic primary host's data and its unique database.
+        # No production endpoint, provider credentials, or live DNS is involved.
+        shutil.rmtree(primary)
+        from psycopg import sql
+        self.admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(self.source)))
+        self.assertFalse(primary.exists())
+        self.assertFalse(self.exists(self.source))
+
+        # Start from independent snapshots and independently retained digests.
+        self.assertEqual(digest(config_zip), config_pin)
+        self.assertEqual(configuration.verify(config_zip), config_manifest)
+        with zipfile.ZipFile(config_zip) as zipped:
+            for name, metadata in config_manifest["files"].items():
+                destination = recovered / "config" / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(zipped.read(name))
+                destination.chmod(int(metadata["mode"], 8) & 0o777)
+                self.assertEqual(digest(destination), metadata["sha256"])
+        self.assertEqual(digest(frontend), frontend_pin)
+        shutil.copyfile(frontend, recovered / "index.html")
+        self.assertEqual(digest(recovered / "index.html"), frontend_pin)
+
+        restored_archive = recovered / "archive"
+        self.assertEqual(replica.replicate(independent / "archive", restored_archive,
+                                          catalog, catalog_pin)["failed"], 0)
+        self.assertEqual(digest(restored_archive / artifact_path), artifact_pin)
+        self.assertEqual(digest(restored_archive / manifest_path), manifest_pin)
+        recovery.restore(dump, dump_pin, self.target)
+        with self.connect(dbname=self.target, autocommit=True) as connection:
+            self.assertEqual(connection.execute(
+                "SELECT archive_key, size_bytes FROM archive_storage_objects").fetchall(),
+                [(reset + "/" + key, len(payload))])
+            self.assertEqual(connection.execute(
+                "SELECT version, checksum FROM archive_schema_migrations "
+                "ORDER BY version").fetchall(), migration_history)
+            self.assertEqual(migrate(connection), [])
+
+        self.assertEqual(digest(queue_backup), queue_pin)
+        shutil.copyfile(queue_backup, recovered / "jobs.sqlite")
+        restored_queue = JobStore(recovered / "jobs.sqlite", clock=lambda: 1031)
+        self.assertEqual(restored_queue.get(job_id)["next_object"], 1)
+        processed = []
+        self.assertEqual(run_next(restored_queue, processed.append)["state"], "completed")
+        self.assertEqual(processed, objects[1:])
+        self.assertEqual(digest(queue_backup), queue_pin)
+
+        # The same public reference resolves against a new origin only after
+        # verifying the retained artifact and restoring its catalog record.
+        published = [{"reset": reset, "key": key, "verified": True,
+                      "sha256": artifact_pin, "size_bytes": len(payload)}]
+        query = urlencode({"reset": reset, "key": key})
+        self.assertEqual(resolve_download(query, published, "https://replacement.example.com"),
+                         "https://replacement.example.com/" + reset + "/" + key)
+        self.assertEqual((restored_archive / artifact_path).read_bytes(), payload)
+        self.assertFalse(primary.exists())
+        self.assertFalse(self.exists(self.source))
+

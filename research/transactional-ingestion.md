@@ -24,8 +24,8 @@ the network's current version. The reset and sequence form the ledger primary
 key. Ordered transaction and operation projections carry that same version.
 Re-run `--initialize` on existing ingestion databases to backfill versions
 from their canonical XDR in one transaction; no historical version is guessed.
-The separate normalized schema already retains `ledger_version` on its
-reset-qualified ledger header; its population remains separate integration work.
+The separate normalized schema retains `ledger_version` on its
+reset-qualified ledger header; publish it using the explicit step below.
 A repeated or overlapping batch must agree with existing bytes; conflicting
 metadata or records abort instead of overwriting data. A late decoding error,
 constraint violation, or failed commit cannot acknowledge partial ingestion.
@@ -228,3 +228,46 @@ completed ledgers; parent references precede transaction references, and existin
 normalized rows are never replaced. A failed write rolls back the entire batch
 or catch-up chunk. This is additive reference publication, not a correction of
 existing index records, a balance snapshot, or proof of successful invocation.
+
+
+## Publish and accept public ledger records
+
+For the database serving the public search and HTML record routes, apply the
+numbered PostgreSQL migrations and initialize ingestion before importing.
+After each committed import (including older imports), run:
+
+```sh
+python tools/ledger/ingestion.py --publish-headers
+```
+
+Each invocation publishes at most 128 missing reset-qualified headers from
+retained canonical close metadata, in one transaction. Repeat until
+`headers_published` is zero. A failed chunk commits no headers. The step
+preserves the original XDR and already published identities; it is not a
+repair or verification scan of previously published headers. Standalone raw
+ingestion remains supported without the normalized schema, but raw rows
+alone do not appear in the public ledger search or record pages.
+
+Configure the public read-only service's search and archive database
+connections to read the published header table. As a production acceptance
+check, select a known imported reset, ledger sequence, and expected ledger
+hash from the retained verified header, then use the actual public service
+origin (not necessarily the static explorer) in a fresh anonymous session:
+
+- Request `/api/v1/search/ledgers?q=SEQUENCE&reset=RESET`; require HTTP 200,
+  an exact reset-qualified match, and the expected hash.
+- Open `/records`, follow the ledger list, filter by the reset using
+  `/records/ledgers?reset=RESET`, and follow pagination until the known
+  ledger's detail link is visible.
+- Open `/records/ledgers/RESET/SEQUENCE` and require HTTP 200, the expected
+  reset and sequence, and the same ledger hash. Do not count an empty list,
+  login challenge, redirect, 404, or 503 as successful acceptance.
+- Retain the public origin, UTC check time, reset, sequence, expected hash,
+  and observed results with the release acceptance record. Repeat for
+  representative imported resets and after recovery or backfills.
+
+The PostgreSQL ledger ingestion CI exercises real compressed fixture imports,
+bounded publication, rollback, overlapping retries, anonymous HTTP search,
+reset-filtered browse links, and exact detail hashes. It does not establish
+that a particular deployed production origin has been populated or that
+consensus authenticity has been independently verified.

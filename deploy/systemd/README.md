@@ -243,3 +243,111 @@ previous reviewed checkout and compatible dependencies, then run the
 deployment command again; do not roll back queue state or overwrite retained
 archive objects. CI exercises the deployment procedure offline without starting
 a production worker. This repository does not provision a persistent host.
+
+### Worker deployment acceptance and routine maintenance
+
+Use the systemd service above or the [reproducible worker container](../worker/README.md)
+as alternative supervisors, not as concurrent coordinators for the same queue.
+For a container, pin the reviewed image digest, mount durable private state at
+`/state`, and grant UID/GID 10001 the necessary access. Configure the container
+supervisor to allow graceful termination before forced shutdown. Keep the
+administrator's queue path aligned with the same persisted database, and
+preserve the archive-root and queue locking semantics. The image smoke test
+uses disposable state; it is not a production installation.
+
+Before commissioning either supervisor:
+
+- Confirm the dedicated service identity, [environment isolation](../environments.md),
+  reviewed revision, dependency profile, durable filesystem capacity, and
+  correct absolute queue and archive paths. Keep credentials outside the
+  checkout and image; do not copy production state to staging.
+- Rehearse activation, graceful stop, and restart with disposable approved
+  fixtures. Confirm the worker registers, advances a checkpoint, and resumes
+  without replacing retained objects. The current worker uses SQLite;
+  applying PostgreSQL migrations does not move its queue.
+- Record the effective worker concurrency and resource ceilings, using the
+  [job controls and limits](../../research/imports/jobs.md). Start with one
+  job unless capacity measurements justify more. Verify alert delivery and
+  independent preservation copies before accepting unattended operation.
+
+#### Monitor during operation
+
+Enable the [independent import alerts](../../research/imports/alerts.md)
+after the queue has been initialized:
+
+```sh
+systemctl --user enable --now testnet-archive-import-alerts.timer
+systemctl --user start testnet-archive-import-alerts.service
+systemctl --user list-timers
+journalctl --user -u testnet-archive-import-alerts.service -n 100
+```
+
+Review worker and monitor status at each maintenance visit, and configure
+external alerting for failures between visits. Check the latest
+[durable heartbeat](../../research/worker-heartbeats.md), queue depth, failed
+jobs, lease expiry, checkpoint age, and throughput. An idle queue can be
+healthy without advancing a cursor; a running process or HTTP liveness
+response alone cannot establish progress. Keep enough journal history for
+incident investigation, review free disk space and storage growth, and
+verify independent backups against the [recovery objectives](../../research/backup-recovery.md).
+
+#### Upgrade or service the host
+
+1. Follow the [coordinated release gates](../README.md#release-ordering).
+   Arrange a maintenance window, stop new job submissions through the
+   administrator service, and stop the worker. Use the actual configured
+   supervisor and state paths; the commands below assume the default systemd
+   deployment.
+2. Disable relevant scheduled writer timers and wait for any active
+   collection or other writers sharing the state to finish or stop before
+   taking an offline backup or performing filesystem maintenance. Disabling
+   a timer alone does not stop an already running service. Coordinate
+   manual writers and other hosts as well.
+3. Verify the worker has stopped. Normal shutdown finishes the active object
+   and requeues unfinished work at its saved checkpoint. Preserve the
+   quiescent queue database and associated SQLite sidecars, archive, and
+   reviewed service configuration. Do not copy a live SQLite database as a
+   standalone file. Record and verify the recovery copy before changing
+   software.
+4. Install the reviewed revision and compatible dependencies, review unit
+   changes against installed customizations, and apply any required hosted
+   database migrations in the prescribed release order. Run the deployment
+   helper above (or replace the stopped container with the reviewed image
+   while retaining the same state mount).
+5. Verify a fresh registration, advancing heartbeat, and representative
+   authorized job progress. Restore the previously enabled timers and
+   administrator submissions only after the relevant release checks pass.
+   Record the revision, verification results, and any unresolved alerts.
+
+```sh
+systemctl --user stop testnet-archive-worker.service
+systemctl --user is-active testnet-archive-worker.service
+```
+
+Expect an inactive service after a successful stop. A failed stop or timeout
+requires investigation before changing state. The default unit allows five
+minutes to stop, then the supervisor may terminate remaining processes.
+
+#### Recover from interrupted or failed work
+
+After a crash, inspect the journal, registry, job state, and saved cursor.
+Confirm the original coordinator has exited before restarting; stale
+heartbeats do not prove that a process is dead. An expired claim is recovered
+by the worker without advancing the cursor. A replacement may have to wait
+for lease expiration. Do not manually clear locks, alter lease tokens,
+advance checkpoints, or remove published objects to make a retry succeed.
+
+Use the [abandoned staging recovery procedure](../../research/abandoned-staging-recovery.md)
+for orphaned collector reservations: stop all relevant writers, review the
+dry run, and preserve recovery evidence. Failed or canceled jobs are terminal;
+after diagnosing the failure, submit a new authorized selection if needed.
+Pause and resume preserve checkpoints; cancellation is not a maintenance
+shutdown. For corruption or lost state, isolate the affected data and use the
+verified recovery runbook rather than overwriting retained objects.
+
+Rollback software only when compatible with the current queue and database
+schemas. Do not restore an older queue over newly committed work as a routine
+rollback. The existing worker deployment, termination, registry, health,
+and service tests exercise these repository-side behaviors; actual host
+provisioning, backup verification, and maintenance acceptance remain operator
+responsibilities.

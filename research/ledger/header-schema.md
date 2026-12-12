@@ -22,8 +22,8 @@ remain separate concerns. `tools/ledger/headers.py` extracts the exact
 header fields from LedgerCloseMeta v0, v1, and v2 and verifies the embedded
 header digest. `read_ledger_header(connection, reset_date, ledger_sequence)`
 projects a retained ingestion row, checking canonical encoding and agreement
-with its sequence and protocol version. Missing rows return None. These
-projections are read-only; populating the normalized table and adding
-cross-table relationships remain follow-up integration work.
+with its sequence and protocol version. Missing rows return None. The reader is read-only. The ingestion command's explicit
+`--publish-headers` step populates the normalized table in bounded,
+reset-qualified chunks from retained XDR; see [transactional ingestion](../transactional-ingestion.md).
 
 See https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/ledgers#ledger-headers.

@@ -211,6 +211,38 @@ python3 tools/publish/source-coverage.py > source-coverage.tmp && mv source-cove
 
 Publish this file beside the existing `archive-coverage.json` using the archive host's deployment process. Refresh it periodically; failed scans must leave the previous file intact. The source snapshot contains UTC scan completion time and merged inclusive ranges for every listed reset, including empty prefixes. Neither generated file is committed. The comparison reports source-listed, imported, available-but-not-imported, and leading/internal unlisted ranges. If an entire reset is absent from a source scan, its upstream bounds are unknown, not a confirmed gap. A missing or malformed snapshot is not an empty snapshot. Unknown terminal ranges are never classified as missing; the snapshots need not represent the same instant and neither proves consensus authenticity.
 
+## Historical state reconstruction limitations
+
+Historical state is a read-only projection of retained ledger-close metadata
+for a particular reset and closing ledger, not a snapshot of current Testnet.
+An imported ledger or an indexed transaction does not by itself establish
+complete state at that ledger.
+
+- [Classic account state](research/historical/account-state.md) requires an
+  observed account creation or an independently trusted complete baseline,
+  followed by contiguous valid metadata through the target. It covers the
+  account and its trustlines, offers, and data entries, not all assets or
+  ledger entries associated with that account. An unanchored history cannot
+  establish existence, deletion, or a balance.
+- [Contract data state](research/historical/contract-state.md) can replay a
+  contiguous suffix ending at the target, but only a replay starting at
+  ledger 2 establishes complete history. Known liveness is additionally
+  required for complete live state. Expired values are last recorded values;
+  unknown TTL does not prove liveness or restorability. A partial replay
+  cannot establish that an unobserved key is absent. Contract code and the
+  hot archive are outside this projection.
+- Missing records, unsupported metadata, and invalid records have distinct
+  outcomes; see [historical field availability](research/historical/field-availability.md).
+  Never substitute an empty result or zero balance for unknown state, combine
+  records from different resets, or fill a historical gap using current RPC
+  state. A later backfill can improve a partial contract replay, but cannot
+  make an invalid chain trustworthy.
+- Canonical XDR and matching header links check internal consistency, not
+  independent authenticity of the input metadata. Retain the reset, target
+  ledger, replay bounds, available provenance, and completeness indicators
+  with any reported result. Neither private reconstruction reader is a
+  hosted state endpoint or an independent consensus proof.
+
 ## Public API
 
 The separately deployed [public REST API v1](research/public/rest-api.md) exposes reset discovery, coverage, source inventory, historical records, activity, search, and published evidence through bounded read-only requests. Use the configured catalog origin and start with `GET /api/v1` for endpoint discovery; the static explorer origin is not the catalog API. Unconfigured or unavailable storage is reported separately from a missing record.
@@ -224,6 +256,8 @@ See the [public API compatibility and deprecation policy](research/public/api-co
 See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
 
 See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
+
+See the [persistent worker deployment and maintenance runbook](deploy/systemd/README.md#deploy-the-persistent-ingestion-worker) for activation, monitoring, upgrades, and interrupted-job recovery.
 
 ## Hosted deployment environments
 

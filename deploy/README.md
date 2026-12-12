@@ -7,6 +7,9 @@ The current Vercel explorer publishes the static interface and supports the
 separate permanent-download gateway; it is not the catalog API, an import
 worker, or a persistent archive host.
 
+For storage destination selection, runtime settings, and provider acceptance,
+see the [storage provider configuration runbook](../research/storage/configuration.md).
+
 ## Service ownership and deployment
 
 | Component | Repository entry point / runbook | Responsibility and state | Exposure |
@@ -72,7 +75,8 @@ audit records require persistent storage. Back up and restore each according
 to its own recovery requirements; a PostgreSQL dump does not include the
 raw archive or separate SQLite state. Keep private backups outside public
 release directories. See [archive recovery](../research/backup-recovery.md)
-and [database backups](../research/database/backups.md). Maintain separate
+and [database backups](../research/database/backups.md). Exercise combined recovery
+using the [complete hosting loss drill](hosting-loss-recovery.md). Maintain separate
 [infrastructure configuration backups](infrastructure-backup.md) for reviewed
 deployment templates and operator-owned provider configuration.
 
