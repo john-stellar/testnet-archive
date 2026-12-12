@@ -246,7 +246,7 @@ test("all public pages share accessible archive navigation and a responsive shel
     assert.match(html, /<main id="main-content" class="shell" tabindex="-1">/);
     assert.match(html, /<a class="brand" href="index.html">/);
     assert.match(html, /<footer class="site-footer">/);
-    assert.match(html, ["index.html", "coverage.html", "resets.html", "status.html"].includes(route) ? /connect-src 'self'/ :
+    assert.match(html, ["index.html", "coverage.html", "resets.html", "status.html", "contracts.html", "search.html"].includes(route) ? /connect-src 'self';/ :
       route === "downloads.html" ? /connect-src https:\/\/aws-public-blockchain\.s3\.amazonaws\.com;/ : /connect-src 'none'/);
     const nav = html.match(/<nav class="site-nav" aria-label="Primary">([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, route);
