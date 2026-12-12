@@ -47,12 +47,20 @@ function tableRow(values) {
   return row;
 }
 
+export function formatArchiveScope(coverage) {
+  const count = (value, label) => Number.isSafeInteger(value) && value >= 0
+    ? value.toLocaleString("en-US") + " " + label
+    : label.charAt(0).toUpperCase() + label.slice(1) + ": unavailable";
+  return count(coverage.indexed_ledgers,"archived ledgers") + " · " +
+    count(coverage.indexed_transactions,"indexed transactions");
+}
+
 export function renderArchiveSnapshot(section, bundle) {
   section.hidden = !bundle;
   if (!bundle) return;
   const {coverage, contract, storage, events, versions} = bundle;
   section.querySelector("[data-archive-scope]").textContent =
-    coverage.indexed_ledgers + " archived ledgers · " + coverage.indexed_transactions + " indexed transactions";
+    formatArchiveScope(coverage);
   const fields = [
     ["Contract", contract.contract], ["Testnet reset", coverage.reset_date],
     ["Deployed", date(contract.created)], ["Creator", contract.creator ?? "Unavailable"],
@@ -64,7 +72,9 @@ export function renderArchiveSnapshot(section, bundle) {
     const term = document.createElement("dt"), definition = document.createElement("dd");
     term.textContent = label;
     definition.textContent = value;
-    summary.append(term,definition);
+    const tile = document.createElement("div");
+    tile.append(term,definition);
+    summary.append(tile);
   }
   section.querySelector("[data-archive-storage-label]").textContent = "Captured storage (" + storage.length + ")";
   const storageRows = document.createDocumentFragment();

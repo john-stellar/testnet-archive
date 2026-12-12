@@ -134,10 +134,37 @@ main, .brand-name, .site-nav a { overflow-wrap:anywhere; }
 }
 
 .ledger-header-data { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-size:12px; }
-#contract-archive-snapshot details { margin:10px 0; }
-#contract-archive-snapshot pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+/* Contract archive: keep the form and snapshot compact without hiding evidence. */
+.contract-filters { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; }
+.contract-search-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; margin-block:20px 16px; }
+.contract-search-actions .primary { width:auto; margin:0; }
+.contract-search-actions a { font-size:13px; }
+.contract-disclosure { min-width:0; border:1px solid var(--line); border-radius:10px; padding:0 14px; margin-block:12px; }
+.contract-disclosure > summary { cursor:pointer; font-size:14px; font-weight:650; padding-block:12px; }
+.contract-disclosure[open] { padding-bottom:12px; }
+.contract-snapshot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.contract-snapshot-grid > div { background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:12px; min-width:0; }
+.contract-snapshot-grid dt { font-size:12px; margin-bottom:5px; }
+.contract-snapshot-grid dd { font-weight:600; }
+#contract-archive-snapshot pre { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; }
 #contract-archive-snapshot td:nth-child(2) { min-width:18rem; }
-#contract-rows details ol { min-width:16rem; max-width:36rem; padding-inline-start:24px; }
+.contract-activity-table.table-wrap:has(th:nth-child(5)) table { min-width:112rem; }
+.contract-activity-table th { background:var(--notice); }
+.contract-activity-table td button { max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.contract-activity-table th:nth-child(4), .contract-activity-table th:nth-child(9),
+.contract-activity-table th:nth-child(10) { min-width:11rem; }
+.contract-activity-table th:nth-child(7), .contract-activity-table th:nth-child(8),
+.contract-activity-table th:nth-child(11), .contract-activity-table th:nth-child(12),
+.contract-activity-table th:nth-child(14) { min-width:13rem; }
+#contract-rows details ol { min-width:12rem; max-width:28rem; padding-inline-start:24px; }
+@media(min-width:741px) {
+  .contract-activity-table th:first-child, .contract-activity-table td:first-child { position:sticky; left:0; background:var(--surface); border-right:1px solid var(--line); }
+  .contract-activity-table th:first-child { background:var(--notice); }
+}
+@media(max-width:740px) {
+  .contract-filters, .contract-snapshot-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .contract-search-actions .primary { width:100%; }
+}
 
 .research-citation { margin-block: 16px; }
 .research-citation textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--control-border); border-radius: 8px; font: inherit; resize: vertical; }
