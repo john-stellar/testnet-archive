@@ -97,6 +97,28 @@ For more targeted browsing, use:
 - [Contracts](../../web/contracts.html): select indexes, enter a C
   address, and optionally restrict to one reset.
 
+### Capture and open a contract archive
+
+From the repository root, after installing `requirements.txt`, run:
+
+```sh
+python3 tools/contract/capture.py CONTRACT_ID --reset YYYY-MM-DD --out contract.zip
+```
+
+Supply the contract's exact Galexie reset prefix. The capture uses StellarExpert
+to find the deployment and transactions it still indexes, then checks those
+references against the selected reset's original Galexie ledgers. It packages
+the compressed exports, provenance manifests, search indexes, verified Wasm
+binaries, and dated storage, version, and event snapshots. Failed source
+lookups or a mismatched deployment leave no output ZIP. Storage observation
+coverage is recorded in `coverage.json`.
+
+In **Contracts**, choose the ZIP and select **Search contract activity**.
+The page fills in the contract and reset and displays the snapshot and indexed
+activity without uploading the file. Saved ZIPs work after the sources go
+offline. A new capture still depends on StellarExpert and Galexie retaining
+the relevant records. Capture a deployment while both sources have it.
+
 Use Previous page and Next page where provided. Separate observations
 from overlapping sources are intentionally retained. Missing fields in
 older indexes may require regeneration rather than implying zero activity.

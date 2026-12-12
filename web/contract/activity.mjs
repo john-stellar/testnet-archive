@@ -89,7 +89,7 @@ function* sourceRows(index, ordinal, address, cursor) {
     const ledger = index.ledgers[i];
     const ledgerReference = ledger.contract_addresses?.includes(address);
     if (!ledgerReference && !ledger.transaction_operation_host_functions && !ledger.transaction_contract_events && !ledger.transaction_contract_diagnostics) continue;
-    const common = {reset:index.reset_date, sequence:ledger.sequence, ordinal,
+    const common = {reset:index.reset_date, sequence:ledger.sequence, closeTime:ledger.close_time, ordinal,
       source:index.source_uri, digest:index.artifact_sha256};
     const resume = cursor && index.reset_date === cursor.reset &&
       ledger.sequence === cursor.sequence && ordinal === cursor.ordinal;

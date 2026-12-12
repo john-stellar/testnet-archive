@@ -134,7 +134,8 @@ def validate_payload(path, first, last, max_decoded_bytes, *, decoded_sink=None)
     header = bytearray()
     total = 0
     try:
-        decoder = zstandard.ZstdDecompressor(max_window_size=64 * 1024).decompressobj()
+        # Galexie can advertise an 8 MiB window even for a small ledger.
+        decoder = zstandard.ZstdDecompressor(max_window_size=8 * 1024**2).decompressobj()
         with path.open("rb") as source:
             if source.read(4) != ZSTD_MAGIC:
                 raise ValueError("invalid Zstandard frame magic")

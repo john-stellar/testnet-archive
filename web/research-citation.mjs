@@ -7,7 +7,7 @@ import {assetDetailHref} from "./asset/reference.mjs";
 import {historicalDownload, shareDownload} from "./downloads.mjs";
 import {validDate} from "./manifest.mjs";
 
-const root = "https://testnet-archive-web.vercel.app/";
+const root = "https://testnet.wooten.link/";
 
 // Use the published root and validated builders, not the current browser URL.
 // Local origins, unrelated query parameters, and arbitrary index URIs are private.
