@@ -5,6 +5,8 @@ import {contractDetailHref, parseContractDetail, contractRecord} from "./referen
 import {ledgerDetailHref} from "../ledger/reference.mjs";
 import {readIndex, MAX_TOTAL_BYTES} from "../search/search.mjs";
 import {prepareResultTables, restoreFormFocus} from "../accessibility.mjs";
+import {findPublishedContracts, loadPublishedContract} from "./published.mjs";
+import {createPublishedContractView} from "./published-view.mjs";
 
 redirectCanonicalArchiveUrl();
 
@@ -17,8 +19,12 @@ const heading = detail.querySelector("h2"), pageSize = 50;
 const citation = createCitationView(title.parentElement);
 let indexes = null, record = null, page = 0, loading = false;
 prepareResultTables();
+const publishedView = createPublishedContractView(document);
+let generation = 0;
 
 function clear() {
+  generation++;
+  publishedView.clear();
   citation.clear();
   el("permanent-record-link").replaceChildren();
   record = null;
@@ -63,11 +69,30 @@ function renderPage() {
   }
 }
 
+async function loadPublishedReference(reference, current) {
+  status.textContent = "Finding published contract archive…";
+  try {
+    const matches = await findPublishedContracts(reference.contract,reference.reset);
+    if (generation !== current) return;
+    if (!matches.length) {
+      status.textContent = "No published contract package for this reset. Select local search indexes to load this contract.";
+      return;
+    }
+    status.textContent = "Loading published contract archive…";
+    const bundle = await loadPublishedContract(matches[0]);
+    if (generation !== current) return;
+    publishedView.show(bundle,matches[0]);
+    status.textContent = "Loaded published contract history. Coverage is limited to the preserved archive.";
+  } catch (error) {
+    if (generation === current) status.textContent = "Published contract archive unavailable. " + error.message + " You may select local indexes instead.";
+  }
+}
+
 function renderReference() {
   clear();
   if (!location.hash) {
     reset.value = address.value = "";
-    status.textContent = "Select a reset date, contract address, and local search indexes.";
+    status.textContent = "Enter a reset date and contract address, or select local search indexes." ;
     return;
   }
   try {
@@ -78,7 +103,7 @@ function renderReference() {
     appendPermanentRecordLink(el("permanent-record-link"), contractDetailHref(reference.reset,reference.contract));
     title.textContent = "Contract " + reference.contract + " · Reset " + reference.reset;
     if (!indexes) {
-      status.textContent = "Select local search indexes to load this contract.";
+      void loadPublishedReference(reference,generation);
       return;
     }
     record = contractRecord(indexes,reference.reset,reference.contract);
@@ -120,7 +145,7 @@ form.addEventListener("submit",async event => {
   fieldset.disabled = true;
   try {
     const href = contractDetailHref(reset.value,address.value.trim());
-    if (!indexes) {
+    if (!indexes && input.files.length) {
       const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
           files.reduce((total,file) => total + file.size,0) > MAX_TOTAL_BYTES) {

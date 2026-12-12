@@ -42,7 +42,7 @@ test("both supported Vercel project layouts send the same CSP and host-only HSTS
 });
 
 test("every explorer page retains its narrower network policy before loading resources", () => {
-  const hosted = new Set(["index.html", "coverage.html", "resets.html", "status.html"]);
+  const hosted = new Set(["index.html", "coverage.html", "resets.html", "status.html", "contracts.html", "contract.html", "search.html"]);
   const pages = readdirSync(web).filter(name => name.endsWith(".html"));
   assert.ok(pages.includes("local.html") && pages.includes("downloads.html"));
   for (const name of pages) {
