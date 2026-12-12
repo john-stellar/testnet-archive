@@ -221,13 +221,14 @@ class HistoricalImportTest(unittest.TestCase):
                         self.assertEqual(publish["build_committed_coverage"](reader)["resets"], [])
                         ingestion.ingest(writer, artifact, manifest,
                                          max_compressed_bytes=size, max_decoded_bytes=decoded_size)
-                        self.assertEqual(reader.execute(
-                            "SELECT reset_date::text, source_key, first_ledger, last_ledger, "
-                            "artifact_sha256, artifact_size FROM ingested_batches"
-                        ).fetchall(), [(reset, key, seq, seq, digest, size)])
-                        self.assertEqual(reader.execute(
-                            "SELECT reset_date::text, sequence, close_meta FROM ingested_ledgers"
-                        ).fetchall(), [(reset, seq, payload)])
+                        with reader.transaction():
+                            self.assertEqual(reader.execute(
+                                "SELECT reset_date::text, source_key, first_ledger, last_ledger, "
+                                "artifact_sha256, artifact_size FROM ingested_batches"
+                            ).fetchall(), [(reset, key, seq, seq, digest, size)])
+                            self.assertEqual(reader.execute(
+                                "SELECT reset_date::text, sequence, close_meta FROM ingested_ledgers"
+                            ).fetchall(), [(reset, seq, payload)])
                         self.assertEqual(publish["build_committed_coverage"](reader)["resets"],
                                          [{"reset_date": reset, "ranges": [[seq, seq]]}])
                 finally:
