@@ -5,12 +5,16 @@ on:
     paths:
       - "web/**"
       - "vercel.json"
+      - "tests/browser/permanent-urls.mjs"
+      - ".github/actions/setup-browser/action.yml"
       - ".github/workflows/public-interface.yml"
   push:
     branches: [main]
     paths:
       - "web/**"
       - "vercel.json"
+      - "tests/browser/permanent-urls.mjs"
+      - ".github/actions/setup-browser/action.yml"
       - ".github/workflows/public-interface.yml"
   workflow_dispatch:
 
@@ -24,7 +28,7 @@ permissions:
 jobs:
   public-interface:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       matrix:
         site: [https://testnet.wooten.link, https://testnet-archive-web.vercel.app]
@@ -84,3 +88,12 @@ jobs:
                   print(f"Attempt {attempt + 1}: {error}", flush=True)
                   time.sleep(10)
           PY
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/setup-browser
+      - name: Confirm published historical URLs in a fresh browser
+        env:
+          PERMANENT_URL_ORIGIN: ${{ matrix.site }}
+        run: node --test tests/browser/permanent-urls.mjs

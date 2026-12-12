@@ -290,3 +290,20 @@ The reference-only citations do not assert that a record exists or is hosted.
 For account and contract history, retain the particular observation evidence
 separately when citing a specific finding. Citation text deliberately excludes
 local paths, arbitrary index source URIs, temporary URLs, and browser origins.
+
+## Production acceptance
+
+The Browser regression workflow opens pinned historical URLs against the local
+static site. Public interface smoke runs the same browser test against both
+published HTTPS origins, using a fresh browser context for each reference.
+It requires an HTTP 200 document, the exact original URL after direct navigation
+and reload, and route-specific rendered identity (including asset fields,
+provenance and evidence values, and the encoded historical download key).
+It exercises two reset scopes, including identical ledger and hash values, and
+checks the retained download link without following it.
+
+This checks public URL resolution, not whether a synthetic example has been
+imported, whether a retained artifact is published, or whether its bytes are
+authentic. The retained download gateway and local index lookup have separate
+regression suites; a valid reference can still legitimately report unavailable
+coverage or an unpublished object.
