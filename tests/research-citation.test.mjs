@@ -8,7 +8,7 @@ const account = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const muxed = "MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5IG";
 const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zst";
-const root = "https://testnet-archive-web.vercel.app/";
+const root = "https://testnet.wooten.link/";
 
 test("citation URLs use the published root and full reset-qualified identity", () => {
   const examples = [
