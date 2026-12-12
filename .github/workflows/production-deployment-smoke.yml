@@ -6,6 +6,7 @@ on:
       - "tools/public/deployment_smoke.py"
       - "tests/public/test_deployment_smoke.py"
       - "research/public/deployment-smoke.md"
+      - "research/public/production-acceptance.md"
       - ".github/workflows/production-deployment-smoke.yml"
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - "tools/public/deployment_smoke.py"
       - "tests/public/test_deployment_smoke.py"
       - "research/public/deployment-smoke.md"
+      - "research/public/production-acceptance.md"
       - ".github/workflows/production-deployment-smoke.yml"
   repository_dispatch:
     types:
@@ -62,3 +64,18 @@ jobs:
           else
             python3 tools/public/deployment_smoke.py "$SITE"
           fi
+
+  production-alias-smoke:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [https://testnet.wooten.link, https://testnet-archive-web.vercel.app]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the currently served production origin
+        env:
+          SITE: ${{ matrix.site }}
+        run: python3 tools/public/deployment_smoke.py "$SITE"
