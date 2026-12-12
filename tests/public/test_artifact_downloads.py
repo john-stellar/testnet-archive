@@ -82,6 +82,70 @@ class PublishedArtifactAPITest(unittest.TestCase):
         self.assertEqual(self.request(method="HEAD")[:2], (200, b""))
         self.assertEqual(self.target.read_bytes(), before)
 
+    def test_original_compressed_exports_without_inventory(self):
+        from urllib.parse import urlencode
+        import zstandard
+
+        # Produce original frames before publication, with distinct content for
+        # the same reset-relative key across two resets. No index or upstream
+        # service is required by the HTTP fixture.
+        key = "FFFFFFFF--0-63/FFFFFFFD--2-3.xdr.zstd"
+        originals = {}
+        self.entries = []
+        for reset in (RESET, "2025-08-14"):
+            decoded = (reset.encode("ascii") + b"\x00\xff") * 100
+            original = zstandard.ZstdCompressor(level=7).compress(decoded)
+            originals[reset] = (decoded, original)
+            target = self.root / reset / key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(original)
+            self.entries.append({
+                "reset": reset, "key": key,
+                "size_bytes": len(original),
+                "sha256": sha256(original).hexdigest(), "verified": True,
+            })
+        self.publish()
+
+        for reset, (decoded, original) in originals.items():
+            with self.subTest(reset=reset):
+                route = "/api/v1/artifacts/download?" + urlencode({
+                    "reset": reset, "key": key,
+                })
+                # Every request opens a fresh connection without session or
+                # API credentials; ask for identity HTTP encoding.
+                status, downloaded, headers = self.request(
+                    route, headers={"Accept-Encoding": "identity"})
+                self.assertEqual(status, 200)
+                self.assertEqual(downloaded, original)
+                self.assertEqual(sha256(downloaded).hexdigest(),
+                                 sha256(original).hexdigest())
+                self.assertEqual(zstandard.ZstdDecompressor().decompress(downloaded),
+                                 decoded)
+                self.assertEqual(headers["Content-Length"], str(len(original)))
+                self.assertEqual(headers["Content-Type"], "application/zstd")
+                self.assertIn(key.rsplit("/", 1)[-1], headers["Content-Disposition"])
+                self.assertNotIn("Content-Encoding", headers)
+                self.assertNotIn("Set-Cookie", headers)
+                status, body, metadata = self.request(route, method="HEAD")
+                self.assertEqual((status, body), (200, b""))
+                self.assertEqual(metadata["Content-Length"], str(len(original)))
+                split = len(original) // 2
+                parts = []
+                for start, end in ((0, split - 1), (split, len(original) - 1)):
+                    status, part, metadata = self.request(
+                        route, headers={"Range": f"bytes={start}-{end}"})
+                    self.assertEqual(status, 206)
+                    self.assertEqual(metadata["Content-Range"],
+                                     f"bytes {start}-{end}/{len(original)}")
+                    parts.append(part)
+                self.assertEqual(b"".join(parts), original)
+
+        # Identical key, different unpublished reset: never substitute bytes.
+        absent = "/api/v1/artifacts/download?" + urlencode({
+            "reset": "2025-02-19", "key": key,
+        })
+        self.assertEqual(self.request(absent)[0], 404)
+
     def test_ranges(self):
         for header, expected, selected in (
             ("bytes=0-8", 206, BYTES[:9]),
