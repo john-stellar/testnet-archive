@@ -28,6 +28,8 @@ See [historical record sitemap generation](research/public/sitemaps.md) for boun
 
 ## Public API
 
+See the [independent downloaded artifact digest acceptance procedure](research/public/downloaded-artifact-digests.md) for offline verification against retained reset-qualified pins.
+
 See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
 
 See the [public API compatibility and deprecation policy](research/public/api-compatibility.md) for versioning, supported contracts, and migration requirements.
