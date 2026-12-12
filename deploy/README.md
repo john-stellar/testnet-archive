@@ -197,6 +197,8 @@ their roles, documented funded limits, verified alerts, and demonstrated
 backup recovery. This guidance does not provision infrastructure, change
 provider settings, or authorize spending.
 
+See the [final production functionality and security audit](production-audit.md) for the evidence matrix and release acceptance decision.
+
 ## Release ordering
 
 Use the same reviewed commit for the database migrations, API, persistent worker,
