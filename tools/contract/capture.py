@@ -127,7 +127,7 @@ def storage_evidence(storage, ledgers, address):
 def invocation_arguments(ledgers, address):
     invocations = {}
     for sequence, ledger in ledgers.items():
-        for tx_hash, hosts in ledger["transaction_operation_host_functions"].items():
+        for tx_hash, hosts in ledger.get("transaction_operation_host_functions", {}).items():
             if not any(host and host.get("target") == address for host in hosts):
                 continue
             packed = ledger.get("transaction_xdr", {}).get(tx_hash, {}).get("envelope_xdr")
@@ -241,9 +241,22 @@ def main():
     parser.add_argument("contract")
     parser.add_argument("--reset", required=True)
     parser.add_argument("--out", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive-root", type=Path, help="Scan all retained backups for the selected reset without network access")
+    source.add_argument("--batch", nargs=2, action="append", type=Path, metavar=("ARTIFACT","MANIFEST"),
+                        help="Scan an explicitly supplied retained batch; repeat for multiple batches")
+    source.add_argument("--stellar-expert", action="store_true", help="Opt into external explorer-assisted discovery")
+    parser.add_argument("--max-scan-bytes", type=int, default=4*1024**3)
+    parser.add_argument("--max-replay-bytes", type=int, default=4*1024**3)
     args = parser.parse_args()
     try:
-        coverage = capture_contract(args.contract, args.reset, args.out)
+        if args.stellar_expert:
+            coverage = capture_contract(args.contract, args.reset, args.out)
+        else:
+            from tools.contract.retained import capture_retained, discover_batches
+            pairs = args.batch or discover_batches(args.archive_root,args.reset)
+            coverage = capture_retained(args.contract,args.reset,args.out,pairs,
+                                        max_scan_bytes=args.max_scan_bytes,max_replay_bytes=args.max_replay_bytes)
     except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError) as error:
         parser.exit(1, f"error: {error}\n")
     print(f"{args.out}: {coverage['indexed_ledgers']} ledgers, {coverage['indexed_transactions']} "

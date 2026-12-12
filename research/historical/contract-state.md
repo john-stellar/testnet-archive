@@ -43,3 +43,17 @@ backfill history, query current RPC, or publish a hosted endpoint. Operators
 should bound expensive scans when only a partial history is needed.
 The existing Archive integrity workflow discovers the serialized-XDR replay
 regression tests.
+
+## Independent portable capture
+
+Capture from the retained archive rather than querying another explorer:
+
+```sh
+python3 tools/contract/capture.py CONTRACT_ID --reset YYYY-MM-DD --archive-root /path/to/retained --out contract.zip
+```
+
+Alternatively repeat `--batch ARTIFACT MANIFEST` for a bounded explicit source set. The capture scans all supplied original batches in the chosen reset, verifies their manifest bytes, canonical XDR, sequences, and hash links across contiguous ranges, finds matching contract activity independently, and retains the original relevant exports and manifests. It saves full direct invocation argument XDR, committed event observations, deployment and executable observations, and any matching Wasm code whose original bytes are recorded in the scanned ledger metadata and match its ledger key hash. Missing executable bytes remain explicitly unavailable. Diagnostic observations remain separate in the search indexes.
+
+The state snapshot is a replay of the latest contiguous supplied suffix. Missing ranges reset the replay baseline; only a suffix starting at ledger 2 is complete history. Unknown liveness stays unknown. The package records every scanned range and its source digests, as well as the subset of original batches included. The result is not independently pinned or a consensus proof, and a partial source set is not a complete reset. Browser archive size limits and configurable scan/replay byte limits fail closed without publishing an incomplete ZIP.
+
+The old explorer-assisted capture is available only with the explicit `--stellar-expert` flag. Existing offline packages remain readable. No upstream connection is made by the retained capture mode. This CLI operates on retained files; continuous publication from ingestion requires a separately configured publisher.

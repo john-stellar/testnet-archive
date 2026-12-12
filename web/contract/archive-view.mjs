@@ -59,11 +59,14 @@ export function renderArchiveSnapshot(section, bundle) {
   section.hidden = !bundle;
   if (!bundle) return;
   const {coverage, contract, storage, events, versions} = bundle;
+  const replay = coverage.snapshot_source === "retained-xdr" ? coverage.state_replay : null;
   section.querySelector("[data-archive-scope]").textContent =
-    formatArchiveScope(coverage);
+    formatArchiveScope(coverage) + (replay ? " · State replay: " + replay.status + " · Ledgers " +
+      replay.first_ledger + "–" + replay.last_ledger + (replay.complete_history ? " · From genesis" : " · Partial history") :
+      " · Dated StellarExpert snapshot");
   const fields = [
     ["Contract", contract.contract], ["Testnet reset", coverage.reset_date],
-    ["Deployed", date(contract.created)], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
+    [replay ? "First recorded deployment" : "Deployed", date(contract.created)], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
   ];
   const technical = [["Creator", contract.creator ?? "Unavailable"], ["Wasm SHA-256", contract.wasm ?? "Unavailable"]];
   for (const [target, entries] of [["summary",fields],["technical",technical]]) {
@@ -76,18 +79,22 @@ export function renderArchiveSnapshot(section, bundle) {
       summary.append(term,definition);
     }
   }
-  section.querySelector("[data-archive-storage-label]").textContent = "Captured storage (" + storage.length + ")";
+  section.querySelector("[data-archive-storage-label]").textContent = replay && replay.status !== "available" ?
+    "Storage replay " + replay.status : (replay ? "Replayed storage (" : "Captured storage (") + storage.length + ")";
+  const hint = section.querySelector("[data-archive-storage-label]").parentElement.querySelector(".hint");
+  if (hint) hint.textContent = replay ? "Recorded ledger XDR replay; missing keys or unknown TTL in partial history do not establish absence. Values are as of ledger " + replay.last_ledger + "." :
+    "Values and expiration are from the dated explorer snapshot. Large values retain their original XDR.";
   const storageRows = document.createDocumentFragment();
   for (const entry of storage) {
     storageRows.append(tableRow([valueText(entry.key),valueText(entry.value),entry.durability,
       entry.expired === true ? "Expired" : entry.expired === false ? "Live at capture" : "Unknown",
-      date(entry.updated)]));
+      replay ? "Ledger " + entry.updated_ledger : date(entry.updated)]));
   }
   section.querySelector("[data-archive-storage]").replaceChildren(storageRows);
   for (const [name, items] of [["versions",versions],["events",events]]) {
     const target = section.querySelector("[data-archive-" + name + "]");
     target.querySelector("summary").textContent =
-      (name === "versions" ? "Deployment versions" : "Indexed events") + " (" + items.length + ")";
+      (name === "versions" ? (replay ? "Recorded executable observations" : "Deployment versions") : "Indexed events") + " (" + items.length + ")";
     target.querySelector("pre").textContent = items.length ? JSON.stringify(items,null,2)
       : name === "events" ? "The snapshot contains no indexed events. See activity for ledger diagnostics."
       : "The snapshot contains no version records.";
