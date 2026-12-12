@@ -5,6 +5,77 @@ The hosted archive database uses ordered SQL files under
 release's PostgreSQL workers. Existing SQLite discovery and import-job
 databases are separate and are not converted by this command.
 
+## Database configuration
+
+PostgreSQL 16 or later supports the hosted archive. Development and testing
+use the [local PostgreSQL 17 Compose clusters](../../deploy/postgres/README.md);
+staging and production use [independent hosted environments](../../deploy/environments.md).
+Neither the migration runner nor the local Compose setup converts the existing
+SQLite discovery catalogs or worker queues.
+
+Install the appropriate dependencies in each service's Python environment:
+`requirements-postgres.txt` for PostgreSQL commands and
+`requirements-pool.txt` for pooled PostgreSQL services. Configure private
+runtime connections using the following entry points. Values are supplied by
+the operator, not committed to the repository.
+
+| Workload | Connection setting | Identity and schema |
+| --- | --- | --- |
+| Migration runner | libpq runtime settings | Dedicated migration login, effective `archive_migration`, `archive_internal,pg_catalog` |
+| Ledger ingestion | libpq runtime settings | Ingestion login with reviewed write privileges |
+| Storage catalog | `TESTNET_ARCHIVE_STORAGE_CATALOG_DSN` | Authorized catalog workload, `archive_internal,pg_catalog` |
+| Public API account and contract reads | `TESTNET_ARCHIVE_PUBLIC_DSN` | Read-only API login, `archive,pg_catalog` |
+| Public search | `TESTNET_ARCHIVE_PUBLIC_SEARCH_DSN` | Read-only API login, `archive,pg_catalog` |
+| Public evidence | `ARCHIVE_EVIDENCE_DSN` | Read-only access to deliberately public evidence |
+| Database backup | libpq runtime settings | Dedicated backup identity with the necessary dump privileges |
+
+For direct connections, explicitly select the intended host, port, database,
+and login (for example, via `PGHOST`, `PGPORT`, `PGDATABASE`, and `PGUSER`,
+or an operator-managed libpq service). Use verified TLS for remote connections
+and keep credential material outside Git, shell history, and command arguments.
+Do not reuse migration or provisioning credentials for runtime services.
+See the [role bootstrap and grant model](../postgres/roles.md),
+[storage catalog configuration](../postgres/storage-catalog.md), and
+[environment validation](../../deploy/environment.md) for the precise setup.
+Optional public database features remain unavailable when their connection
+is not configured; they are not evidence of an empty archive.
+
+Configure the [connection pool and query deadlines](pooling.md) per process,
+and budget the aggregate connections across service replicas and direct
+administrative sessions. Use the [backup](backups.md),
+[isolated restoration](restoration.md), and
+[recovery objectives](../backup-recovery.md) procedures before deploying
+changes to retained data.
+
+## Migration procedure
+
+For each reviewed release:
+
+1. Confirm the environment, connection identity, effective role, and schema
+   using the intended migration login. For a new hosted database, provision
+   roles and schemas first as described in the role bootstrap guide. Do not
+   run the bootstrap against an existing installation.
+2. Verify a recoverable backup, rehearse the same revision in an isolated
+   environment with approved fixtures, and review migration compatibility
+   with both old and new service versions.
+3. Run the migration command below from the reviewed checkout. For a
+   role-separated deployment, use the effective role and search path in
+   the role guide; the automated deployment mode enforces these itself.
+4. Require a successful exit, review the reported applied versions, and
+   verify the expected schema, grants, and representative reset-qualified
+   reads before starting dependent services. A repeat run at the same
+   revision should report `Applied migrations: none`.
+5. If migration fails, stop promotion. Diagnose on an authorized private
+   terminal, preserve the database and migration history, and retry the
+   reviewed revision only after correcting the cause. A committed migration
+   is not undone by reverting application code. Prefer a compatible
+   application rollback or a reviewed forward migration; use tested recovery
+   procedures if restoration is necessary.
+
+The [release ordering guide](../../deploy/README.md#release-ordering) defines
+the service promotion gates. No live connection, role grant, or migration
+is implied by these instructions or by passing CI.
+
 Install the pinned PostgreSQL driver:
 
 ```sh
