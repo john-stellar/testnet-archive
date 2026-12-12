@@ -35,8 +35,8 @@ function strKey(version, payload) {
   return output;
 }
 
-export function decodeInvocationResult(raw) {
-  if (typeof raw !== "string" || raw.length < 8 || raw.length > maxBytes * 2 ||
+export function decodeInvocationResult(raw, limit = maxBytes) {
+  if (typeof raw !== "string" || raw.length < 8 || raw.length > limit * 2 ||
       raw.length % 8 !== 0 || !/^[a-f0-9]+$/.test(raw)) invalid();
   const bytes = Uint8Array.from(raw.match(/../g), b => parseInt(b,16));
   const view = new DataView(bytes.buffer);
@@ -100,6 +100,17 @@ export function decodeInvocationResult(raw) {
       if (tag === 1) return name + " " + strKey(16,take(32));
       if (tag === 0 && uint() === 0) return name + " " + strKey(48,take(32));
       throw new UnsupportedValue();
+    }
+    if (kind === 19 && limit > maxBytes) {
+      const executable = uint();
+      if (executable > 1) throw new UnsupportedValue();
+      const code = executable === 0 ? "Wasm " + hex(take(32)) : "Stellar Asset Contract";
+      if (!flag()) return name + " " + code;
+      const count = uint();
+      if (count > (bytes.length - offset) / 8) invalid();
+      const entries = [];
+      for (let i = 0; i < count; i++) entries.push(value(depth + 1) + ": " + value(depth + 1));
+      return name + " " + code + " {" + entries.join(", ") + "}";
     }
     if (kind === 21) return name + " " + integer(8,true);
     // Future or complex arms are retained verbatim; never guess their layout.

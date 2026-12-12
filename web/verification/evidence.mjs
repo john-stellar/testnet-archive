@@ -9,7 +9,7 @@ const crcTable = Uint32Array.from({length:256}, (_, value) => {
   return value;
 });
 
-function crc32(bytes) {
+export function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
   return (crc ^ 0xffffffff) >>> 0;
@@ -17,7 +17,7 @@ function crc32(bytes) {
 
 // A ZIP with stored members needs no compression dependency. All member names
 // are fixed ASCII, and the existing local file limits keep offsets below 4 GiB.
-function storedZip(members) {
+export function storedZip(members) {
   const parts = [], directory = [];
   let offset = 0, directorySize = 0;
   for (const [name, bytes] of members) {
