@@ -270,6 +270,64 @@ Before commissioning either supervisor:
   job unless capacity measurements justify more. Verify alert delivery and
   independent preservation copies before accepting unattended operation.
 
+#### Interrupt and resume an authorized production import
+
+Rehearse the procedure in staging first. Schedule an approved maintenance
+window on the persistent archive host. Use a small, explicitly authorized
+multi-object job with sufficient remaining runtime, disk, and network
+budgets. Stop new submissions and coordinate other archive writers; do not
+interrupt unrelated jobs. Confirm the effective supervisor configuration
+allows the coordinator to drain the current object before killing children
+(systemd `KillMode=mixed` and the configured stop timeout). Preserve reviewed
+local overrides when upgrading the unit.
+
+1. Through the authenticated administrator interface, record the job ID,
+   selected reset-qualified object keys, total objects, and current
+   checkpoint. Wait for the job to be running with work remaining. Record
+   hashes of any already published artifacts and manifests, the worker
+   registration, and the UTC observation time. Keep the acceptance evidence
+   private; do not record authentication headers or lease tokens.
+2. Stop the actual supervisor, not an individual collector child:
+
+   ```sh
+   systemctl --user stop testnet-archive-worker.service
+   systemctl --user is-active testnet-archive-worker.service
+   ```
+
+   Require an inactive service and inspect the same job. Normal shutdown may
+   complete the active object and should leave unfinished work queued at the
+   durable checkpoint, with no decrease in the cursor or replacement of
+   retained bytes. If the job completed before the stop, select another
+   approved multi-object job; a completed job is not an interruption test.
+3. Restart using the same reviewed revision, queue, archive, and budget
+   configuration:
+
+   ```sh
+   systemctl --user start testnet-archive-worker.service
+   systemctl --user status testnet-archive-worker.service
+   ```
+
+   Verify a fresh worker registration and advancing heartbeat. Observe the
+   original job ID (do not submit a replacement job), check its checkpoint
+   advances beyond the stopped position, and require completed state with
+   `next_object == total_objects`. Check that previously retained artifact
+   and manifest hashes are unchanged and audit all selected objects with
+   the existing archive verification procedure. Compare the job's durable
+   resource counters and claim history before and after restart; restarting
+   must not renew the original resource allowance.
+4. Record the stopped and final cursor, state, both worker registrations,
+   audit results, retained hashes, and start/stop/restart times. Restore
+   normal submissions and scheduled writers only when the acceptance
+   checks pass. If the job fails, the stop times out, or an unexpected
+   reservation remains, preserve evidence and follow the existing recovery
+   procedure below instead of deleting a reservation or resetting a cursor.
+
+The Archive integrity Python matrix rehearses this path using actual worker
+and bounded collector subprocesses, a deterministic offline upstream fixture,
+and a real termination signal to the coordinator. This demonstrates queue,
+budget, and immutable archive behavior in disposable state, not a live
+production interruption. Record the actual production exercise separately.
+
 #### Monitor during operation
 
 Enable the [independent import alerts](../../research/imports/alerts.md)

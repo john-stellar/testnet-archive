@@ -278,6 +278,7 @@ class WorkerServiceTest(unittest.TestCase):
         self.assertEqual(service["Type"], "simple")
         self.assertEqual(service["Restart"], "on-failure")
         self.assertEqual(service["RestartSec"], "10s")
+        self.assertEqual(service["KillMode"], "mixed")
         self.assertEqual(service["TimeoutStopSec"], "5min")
         self.assertIn("--continuous --database %S/testnet-archive/import-jobs.sqlite",
                       service["ExecStart"])

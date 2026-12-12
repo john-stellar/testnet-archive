@@ -94,7 +94,9 @@ Monitor unit status, failure records, and queue backlog separately;
 a running unit does not establish successful imports.
 
 SIGTERM or SIGINT stops claiming jobs and permits the active object
-to finish and checkpoint. Each still-running job returns to queued;
+to finish and checkpoint. The systemd unit uses `KillMode=mixed` so its
+initial termination signal reaches the coordinator, not the active collector
+subprocess; forced shutdown still applies to the whole service control group. Each still-running job returns to queued;
 pause, cancellation, failure, and completion retain their existing
 precedence. Restart resumes the saved checkpoint. If the five-minute
 systemd stop timeout is exceeded or the host crashes, the next worker

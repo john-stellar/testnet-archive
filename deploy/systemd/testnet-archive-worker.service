@@ -12,6 +12,7 @@ NoNewPrivileges=true
 ExecStart=%h/.local/share/testnet-archive/.venv/bin/python -u tools/imports/job-worker.py --continuous --database %S/testnet-archive/import-jobs.sqlite --archive %S/testnet-archive/backups
 Restart=on-failure
 RestartSec=10s
+KillMode=mixed
 TimeoutStopSec=5min
 
 [Install]
