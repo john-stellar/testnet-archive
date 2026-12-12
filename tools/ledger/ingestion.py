@@ -15,6 +15,7 @@ from database_pool import connect_utc
 import testnet_archive as archive
 import testnet_backref as backref
 from ledger_header_hash import validate_ledger_hash
+from ledger_headers import read_ledger_header
 from activity_associations import generate_activity
 from ledger_order import ledger_protocol_version, ordered_transactions
 from ingestion_evidence import verify_available
@@ -282,6 +283,49 @@ def update_activity(connection, limit=INSERT_CHUNK_ROWS):
     return {"ledgers_indexed": count}
 
 
+def publish_headers(connection, limit=INSERT_CHUNK_ROWS):
+    """Publish a bounded chunk of committed, verified headers to the public index."""
+    require_idle(connection)
+    if type(limit) is not int or not 1 <= limit <= INSERT_CHUNK_ROWS:
+        raise ValueError("Invalid header publication chunk size")
+    with connection.transaction():
+        # Match ingestion's lock order; concurrent publishers cannot overwrite
+        # an already published reset-qualified identity.
+        connection.execute("LOCK TABLE ingested_batches IN ROW EXCLUSIVE MODE")
+        identities = connection.execute(
+            """SELECT source.reset_date, source.sequence
+               FROM ingested_ledgers AS source
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM archive_ledger_headers AS header
+                   WHERE header.reset_date = source.reset_date
+                     AND header.ledger_sequence = source.sequence)
+               ORDER BY source.reset_date, source.sequence
+               LIMIT %s FOR UPDATE OF source""", (limit,)).fetchall()
+        for reset, sequence in identities:
+            header = read_ledger_header(connection, reset, sequence)
+            if header is None:
+                raise ValueError("Missing retained ledger during header publication")
+            values = (header.ledger_hash, header.previous_ledger_hash,
+                      header.close_time, header.ledger_version, header.header_xdr)
+            connection.execute(
+                """INSERT INTO archive_ledger_headers
+                   (reset_date, ledger_sequence, ledger_hash, previous_ledger_hash,
+                    close_time, ledger_version, header_xdr)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (reset_date, ledger_sequence) DO NOTHING""",
+                (reset, sequence, *values))
+            saved = connection.execute(
+                """SELECT ledger_hash, previous_ledger_hash, close_time,
+                          ledger_version, header_xdr
+                   FROM archive_ledger_headers
+                   WHERE reset_date = %s AND ledger_sequence = %s""",
+                (reset, sequence)).fetchone()
+            if saved is None or (bytes(saved[0]), bytes(saved[1]), saved[2],
+                                 saved[3], bytes(saved[4])) != values:
+                raise ConflictingHistoricalRecord("Conflicting published ledger header")
+    return {"headers_published": len(identities)}
+
+
 def rebuild_derived(connection):
     """Correct cached projections using only retained, reset-qualified XDR."""
     require_idle(connection)
@@ -444,6 +488,8 @@ def main(argv=None):
                       help="Report stored and supported derived database versions")
     mode.add_argument("--rebuild-derived", action="store_true",
                       help="Recompute derived ledger fields and totals from retained XDR")
+    mode.add_argument("--publish-headers", action="store_true",
+                      help="Publish the next bounded chunk of retained ledger headers")
     mode.add_argument("--update-activity", action="store_true",
                       help="Index the next bounded chunk of retained ledger activity")
     parser.add_argument("--index-activity", action="store_true",
@@ -469,7 +515,8 @@ def main(argv=None):
     if (args.pin_catalog is None) != (args.pin_catalog_sha256 is None):
         parser.error("Supply both pin catalog arguments")
     if (args.initialize or args.summary or args.statistics or args.rebuild_derived
-            or args.import_history or args.projection_version or args.update_activity):
+            or args.import_history or args.projection_version or args.update_activity
+            or args.publish_headers):
         if args.artifact or args.manifest or args.pin_catalog or checkpoint or args.index_activity:
             parser.error("Run maintenance or summary separately from ingestion")
     elif not args.artifact or not args.manifest:
@@ -485,6 +532,8 @@ def main(argv=None):
                 print(json.dumps(rebuild_derived(connection)))
             elif args.update_activity:
                 print(json.dumps(update_activity(connection)))
+            elif args.publish_headers:
+                print(json.dumps(publish_headers(connection)))
             elif args.projection_version:
                 print(json.dumps(projection_status(connection)))
             elif args.summary:
