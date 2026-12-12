@@ -7,6 +7,9 @@ The current Vercel explorer publishes the static interface and supports the
 separate permanent-download gateway; it is not the catalog API, an import
 worker, or a persistent archive host.
 
+For storage destination selection, runtime settings, and provider acceptance,
+see the [storage provider configuration runbook](../research/storage/configuration.md).
+
 ## Service ownership and deployment
 
 | Component | Repository entry point / runbook | Responsibility and state | Exposure |
