@@ -9,6 +9,7 @@ import {createRecordNavigator} from "../record/navigation.mjs";
 import {contractDetailHref} from "./reference.mjs";
 import {downloadContractRecord} from "./download.mjs";
 import {readContractArchive} from "./archive.mjs";
+import {findPublishedContracts, loadPublishedContract} from "./published.mjs";
 import {archiveArguments, renderArchiveSnapshot} from "./archive-view.mjs";
 
 const el = id => document.getElementById(id);
@@ -41,7 +42,7 @@ input.addEventListener("change", () => {
   indexes = bundle = null;
   clear();
   const files = Array.from(input.files);
-  filters.open = files.length > 0 && !files.some(file => /\.zip$/i.test(file.name));
+  filters.open = !files.some(file => /\.zip$/i.test(file.name));
 });
 evidenceToggle.addEventListener("click", () => {
   evidenceVisible = !evidenceVisible;
@@ -145,8 +146,29 @@ form.addEventListener("submit", async event => {
   clear();
   fieldset.disabled = true;
   try {
+    const files = Array.from(input.files);
+    if (!files.length) {
+      indexes = bundle = null;
+      const contract = contractAddress(address.value);
+      status.textContent = "Finding published contract archives…";
+      const matches = await findPublishedContracts(contract, reset.value);
+      if (!matches.length) throw new Error("No published contract archive matches this scope. Other retained batches may contain this contract; optionally select local indexes.");
+      if (matches.length > 1) {
+        status.textContent = "Select a published Testnet reset: ";
+        for (const entry of matches) {
+          const link = document.createElement("a");
+          link.href = contractDetailHref(entry.reset,entry.contract);
+          link.textContent = entry.reset;
+          status.append(link, document.createTextNode(" "));
+        }
+        return;
+      }
+      status.textContent = "Loading published contract archive…";
+      bundle = await loadPublishedContract(matches[0]);
+      indexes = bundle.indexes;
+      reset.value = bundle.coverage.reset_date;
+    }
     if (!indexes) {
-      const files = Array.from(input.files);
       if (!files.length || files.length > 100 ||
           files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
         throw new Error("Select 1–100 search indexes totaling at most 128 MiB.");

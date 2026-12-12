@@ -1,6 +1,7 @@
 import {prepareResultTables, restoreFormFocus} from "../accessibility.mjs";
 import {addressField, parseQuery, readIndex, searchIndexes, indexesForReset, filterLedgers, ledgerFilter, matchingResets, MAX_TOTAL_BYTES} from "./search.mjs";
 import {queryFromFragment} from "../global-search.mjs";
+import {findPublishedContracts} from "../contract/published.mjs";
 import {createRecordNavigator} from "../record/navigation.mjs";
 import {ledgerPage} from "../ledger/listing.mjs";
 import {transactionPage} from "../transaction/listing.mjs";
@@ -30,6 +31,34 @@ const rows = document.getElementById("search-rows");
 const resetSummary = document.getElementById("matching-resets");
 const resetSummaryRows = document.getElementById("matching-reset-rows");
 let indexes = null;
+const published = document.getElementById("published-contract-results");
+const publishedLinks = document.getElementById("published-contract-links");
+let discovery = 0;
+
+async function discoverPublishedContract(value, scope = "") {
+  if (!published || !parseQuery(value).address?.startsWith("C")) return false;
+  const generation = ++discovery;
+  status.textContent = "Finding published contract archives…";
+  try {
+    const matches = await findPublishedContracts(value, scope);
+    if (generation !== discovery) return false;
+    publishedLinks.replaceChildren();
+    for (const entry of matches) {
+      const item = document.createElement("li"), link = document.createElement("a");
+      link.href = contractDetailHref(entry.reset,entry.contract);
+      link.textContent = "Contract " + entry.contract + " · Reset " + entry.reset;
+      item.append(link);
+      publishedLinks.append(item);
+    }
+    published.hidden = !matches.length;
+    status.textContent = matches.length ? "Select a reset to view saved contract history." :
+      "No published package matches this contract. Other retained batches may contain it; local indexes can also be searched.";
+    return true;
+  } catch (error) {
+    if (generation === discovery) status.textContent = "Published contract lookup unavailable. You can still search local indexes. " + error.message;
+    return true;
+  }
+}
 const browse = document.getElementById("browse-ledgers");
 const transactionListing = form.hasAttribute("data-transaction-listing");
 const listingKind = transactionListing ? "transaction" : "ledger";
@@ -44,6 +73,9 @@ prepareResultTables();
 const navigator = createRecordNavigator(output, () => indexes);
 
 function clear() {
+  discovery++;
+  if (published) published.hidden = true;
+  publishedLinks?.replaceChildren();
   output.hidden = true;
   if (resetSummary) resetSummary.hidden = true;
   resetSummaryRows?.replaceChildren();
@@ -65,6 +97,7 @@ try {
   if (value) {
     query.value = value;
     status.textContent = "Select search indexes to look up this identifier.";
+    if (published && parseQuery(value).address?.startsWith("C")) void discoverPublishedContract(value, reset?.value || "");
   }
 } catch (error) {
   status.textContent = error.message;
@@ -154,6 +187,10 @@ async function loadResults(listing) {
     const parsed = ledgerFilters || transactionListing ? null : parseQuery(query.value);
     if (!indexes) {
       const files = Array.from(input.files);
+      if (!files.length && parsed?.address?.startsWith("C") && published) {
+        await discoverPublishedContract(parsed.address, reset?.value || "");
+        return;
+      }
       if (!files.length || files.length > 100 ||
           files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
         throw new Error("Select 1–100 search indexes totaling at most 128 MiB.");

@@ -1,0 +1,10 @@
+{
+  "schema": "stellar-testnet-published-contracts-v1",
+  "archives": [
+    {
+      "reset": "2025-12-18",
+      "contract": "CDGHLV3A4F2RY4IO26M4RAOVRGX2DVTZNVYUPZQ4GIQNAPGMT552KM5W",
+      "bytes": 4501157
+    }
+  ]
+}
