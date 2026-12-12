@@ -5,7 +5,7 @@ import argparse
 import base64
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 import hashlib
 from importlib import import_module
 import json
@@ -205,7 +205,7 @@ def capture_contract(address, reset, destination, *, get=expert_get, locate=ledg
             raise ValueError("The deployment was not found in the selected reset's ledger exports.")
         coverage = {
             "contract": address, "network": "Stellar Testnet", "reset_date": reset,
-            "captured_at_utc": datetime.now(UTC).isoformat(),
+            "captured_at_utc": datetime.now(timezone.utc).isoformat(),
             "stellar_expert_sources": {name: ORIGIN + path for name, path in sources.items()},
             "indexed_transactions": len(history), "indexed_ledgers": len(ledgers), "search_indexes": len(indexes),
             "storage_entries": len(snapshots["storage"]), "indexed_events": len(snapshots["events"]),
