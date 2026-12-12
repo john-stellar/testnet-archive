@@ -47,24 +47,34 @@ function tableRow(values) {
   return row;
 }
 
+export function formatArchiveScope(coverage) {
+  const count = (value, label) => Number.isSafeInteger(value) && value >= 0
+    ? value.toLocaleString("en-US") + " " + label
+    : label.charAt(0).toUpperCase() + label.slice(1) + ": unavailable";
+  return count(coverage.indexed_ledgers,"archived ledgers") + " · " +
+    count(coverage.indexed_transactions,"indexed transactions");
+}
+
 export function renderArchiveSnapshot(section, bundle) {
   section.hidden = !bundle;
   if (!bundle) return;
   const {coverage, contract, storage, events, versions} = bundle;
   section.querySelector("[data-archive-scope]").textContent =
-    coverage.indexed_ledgers + " archived ledgers · " + coverage.indexed_transactions + " indexed transactions";
+    formatArchiveScope(coverage);
   const fields = [
     ["Contract", contract.contract], ["Testnet reset", coverage.reset_date],
-    ["Deployed", date(contract.created)], ["Creator", contract.creator ?? "Unavailable"],
-    ["Wasm SHA-256", contract.wasm ?? "Unavailable"], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
+    ["Deployed", date(contract.created)], ["Snapshot captured", coverage.captured_at_utc ?? "Unavailable"]
   ];
-  const summary = section.querySelector("dl");
-  summary.replaceChildren();
-  for (const [label, value] of fields) {
-    const term = document.createElement("dt"), definition = document.createElement("dd");
-    term.textContent = label;
-    definition.textContent = value;
-    summary.append(term,definition);
+  const technical = [["Creator", contract.creator ?? "Unavailable"], ["Wasm SHA-256", contract.wasm ?? "Unavailable"]];
+  for (const [target, entries] of [["summary",fields],["technical",technical]]) {
+    const summary = section.querySelector("[data-archive-" + target + "]");
+    summary.replaceChildren();
+    for (const [label, value] of entries) {
+      const term = document.createElement("dt"), definition = document.createElement("dd");
+      term.textContent = label;
+      definition.textContent = value;
+      summary.append(term,definition);
+    }
   }
   section.querySelector("[data-archive-storage-label]").textContent = "Captured storage (" + storage.length + ")";
   const storageRows = document.createDocumentFragment();

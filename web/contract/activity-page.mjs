@@ -17,6 +17,10 @@ const reset = el("contract-reset"), status = el("contract-status"), output = el(
 const rows = el("contract-rows"), previous = el("previous-contracts"), next = el("next-contracts");
 const heading = output.querySelector("h2");
 const snapshot = el("contract-archive-snapshot");
+const filters = el("contract-filter-options"), evidenceToggle = el("contract-evidence-toggle");
+const activityTable = el("contract-activity-table"), evidenceHint = el("contract-evidence-hint");
+const evidenceColumns = new Set([4,7,8,9,10,11,12,13,14]);
+let evidenceVisible = false;
 let indexes = null, bundle = null, selected = [], cursors = [], continuation = null, pageNumber = 0, query = "";
 prepareResultTables();
 const navigator = createRecordNavigator(output, () => selected);
@@ -33,7 +37,20 @@ function clear() {
   previous.disabled = next.disabled = true;
   status.textContent = "";
 }
-input.addEventListener("change", () => { indexes = bundle = null; clear(); });
+input.addEventListener("change", () => {
+  indexes = bundle = null;
+  clear();
+  const files = Array.from(input.files);
+  filters.open = files.length > 0 && !files.some(file => /\.zip$/i.test(file.name));
+});
+evidenceToggle.addEventListener("click", () => {
+  evidenceVisible = !evidenceVisible;
+  evidenceToggle.setAttribute("aria-expanded", String(evidenceVisible));
+  evidenceToggle.textContent = evidenceVisible ? "Hide technical evidence" : "Show technical evidence";
+  evidenceHint.hidden = !evidenceVisible;
+  activityTable.classList.toggle("show-evidence", evidenceVisible);
+  for (const cell of activityTable.querySelectorAll("[data-contract-evidence]")) cell.hidden = !evidenceVisible;
+});
 for (const field of [address, reset]) field.addEventListener("input", clear);
 
 function renderPage() {
@@ -82,12 +99,17 @@ function renderPage() {
       time.textContent = formatCloseTime(row.closeTime);
       ledger.append(time);
     }
-    for (const value of [detail, ledger,
+    const values = [detail, ledger,
       row.kind, row.hash ? navigator.recordButton(row.reset, row.sequence, row.hash, row.hash) : "—",
       row.hash ? row.position : "—", contractReferenceStatus(row), contractInvocationSummary(row),
       archiveArguments(row,bundle,query) ?? contractArgumentSummary(row), row.source, row.digest,
-      contractStorageSummary(row), contractEventSummary(row), events, contractLifecycleSummary(row), download]) {
+      contractStorageSummary(row), contractEventSummary(row), events, contractLifecycleSummary(row), download];
+    for (const [column, value] of values.entries()) {
       const td = document.createElement("td");
+      if (evidenceColumns.has(column)) {
+        td.dataset.contractEvidence = "";
+        td.hidden = !evidenceVisible;
+      }
       if (typeof value === "object") td.append(value);
       else td.textContent = value;
       tr.append(td);
@@ -137,6 +159,7 @@ form.addEventListener("submit", async event => {
         address.value = bundle.coverage.contract;
         reset.value = bundle.coverage.reset_date;
       } else {
+        filters.open = true;
         contractAddress(address.value);
         status.textContent = "Reading local indexes…";
         const loaded = [];
