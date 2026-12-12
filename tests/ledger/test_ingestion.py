@@ -172,6 +172,128 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 0})
         self.assertEqual(json.loads(request(query))["matches"], matches)
 
+    def test_second_reset_preserves_first_published_history(self):
+        import runpy
+        from contextlib import closing
+        from http.client import HTTPConnection
+        from http.server import ThreadingHTTPServer
+        from threading import Thread
+        from uuid import uuid4
+
+        import psycopg
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        from stellar_sdk import xdr
+        from database_migrations import migrate
+        from tests.source.test_inventory_api import api
+
+        schema = "second_reset_" + uuid4().hex
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        self.addCleanup(self.db.execute,
+                        sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+        migrate(self.db)
+        ingestion.initialize(self.db)
+        scoped_dsn = make_conninfo(DSN, options="-c search_path=" + schema)
+        coverage = runpy.run_path(str(tool_path("publish/coverage.py")))[
+            "build_committed_coverage"]
+
+        class SearchPool:
+            def connection(self):
+                return psycopg.connect(scoped_dsn)
+
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            api.handler(Path(self.temp.name) / "second-reset.sqlite3",
+                        archive_dsn=scoped_dsn, search_pool=SearchPool()))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def request(path, expected=200):
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as client:
+                client.request("GET", path)
+                response = client.getresponse()
+                body = response.read()
+                self.assertEqual(response.status, expected, path)
+                return body
+
+        old, new = "2025-06-18", "2025-08-14"
+        first = record(2)
+        # Same sequence and exact reset-relative source key, different valid
+        # header hash and bytes. Neither identity may replace the other.
+        meta = xdr.LedgerCloseMeta.from_xdr_bytes(first)
+        meta.v0.ledger_header.header.ledger_version = xdr.Uint32(
+            meta.v0.ledger_header.header.ledger_version.uint32 + 1)
+        second = hashed_metadata(meta)
+        hashes = [xdr.LedgerCloseMeta.from_xdr_bytes(raw).v0.ledger_header.hash.hash.hex()
+                  for raw in (first, second)]
+        self.assertNotEqual(hashes[0], hashes[1])
+        first_batch = self.batch(2, 2, [first], old, partition=True)
+        old_only = self.batch(3, 3, [record(3)], old, partition=True)
+        second_batch = self.batch(2, 2, [second], new, partition=True)
+        self.assertEqual(first_batch[0].name, second_batch[0].name)
+        original = {path: path.read_bytes() for pair in (first_batch, old_only) for path in pair}
+
+        def search(reset, sequence=2):
+            return json.loads(request(f"/api/v1/search?q={sequence}&reset={reset}"))["matches"]
+
+        def match(reset, digest):
+            return {"reset_date": reset, "ledger_sequence": 2, "hash": digest}
+
+        def old_rows():
+            return [self.db.execute("SELECT * FROM " + table + " WHERE reset_date = %s",
+                                    (old,)).fetchall()
+                    for table in ("ingested_batches", "ingested_ledgers")]
+
+        for batch in (first_batch, old_only):
+            ingestion.ingest(self.db, *batch)
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 2})
+        self.assertEqual(coverage(self.db)["resets"], [
+            {"reset_date": old, "ranges": [[2, 3]]}])
+        self.assertEqual(search(old), [match(old, hashes[0])])
+        self.assertEqual(search(new), [])
+        request(f"/records/ledgers/{new}/2", 404)
+        baseline = old_rows()
+        old_detail = f"/records/ledgers/{old}/2"
+        old_before = request(old_detail)
+        self.assertIn(hashes[0].encode(), old_before)
+
+        ingestion.ingest(self.db, *second_batch)
+        # The raw import must not change existing public results or imply
+        # that its normalized header has already been published.
+        self.assertEqual(search(old), [match(old, hashes[0])])
+        self.assertEqual(search(new), [])
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 1})
+        self.assertEqual(coverage(self.db)["resets"], [
+            {"reset_date": old, "ranges": [[2, 3]]},
+            {"reset_date": new, "ranges": [[2, 2]]}])
+        self.assertEqual(search(old), [match(old, hashes[0])])
+        self.assertEqual(search(new), [match(new, hashes[1])])
+        self.assertEqual(json.loads(request("/api/v1/search/ledgers?q=2"))["matches"],
+                         [match(new, hashes[1]), match(old, hashes[0])])
+        self.assertIn(hashes[0].encode(), request(old_detail))
+        self.assertNotIn(hashes[1].encode(), request(old_detail))
+        new_detail = request(f"/records/ledgers/{new}/2")
+        self.assertIn(hashes[1].encode(), new_detail)
+        self.assertNotIn(hashes[0].encode(), new_detail)
+        self.assertTrue(search(old, 3))
+        self.assertEqual(search(new, 3), [])
+        request(f"/records/ledgers/{new}/3", 404)
+
+        # Retry the second reset and verify original source rows and bytes
+        # remain intact, with no duplicate ledger or batch identities.
+        ingestion.ingest(self.db, *second_batch)
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 0})
+        self.assertEqual([set(rows) for rows in old_rows()],
+                         [set(rows) for rows in baseline])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM ingested_batches").fetchone()[0], 3)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM ingested_ledgers").fetchone()[0], 3)
+        self.assertEqual({path: path.read_bytes() for path in original}, original)
+
     def test_complete_reset_reconstruction_from_original_artifacts(self):
         import importlib.util
         import runpy
