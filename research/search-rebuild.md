@@ -59,3 +59,27 @@ the candidate has been checked. Rebuilding against unchanged pinned bytes
 produces the same files with the same decoder version. The existing Python
 CI matrix tests recovery after index loss, deterministic output, cross-reset
 identity, corruption, missing originals, limits, and publication failures.
+
+## Compare against the prior publication
+
+Before a disaster, preserve the exact published search indexes independently
+of the working archive and database (with a trusted digest or equivalent
+immutable snapshot record). After reconstruction, validate that retained
+snapshot independently and compare it with the new candidate:
+
+```sh
+python3 tools/verify/published-ledgers.py /trusted/published-search ./rebuilt-search
+```
+
+Both directories must contain the complete matching snapshot scope, with
+index filenames ending in `.search.json`. The offline comparison requires
+identical reset/ledger identities, ledger and previous-ledger hashes, and
+ordered transaction hash vectors. It also requires agreement on every
+previously available transaction-set and result-set commitment; absent legacy
+commitments are not treated as verified. Identical overlapping observations
+are accepted, but conflicting observations, missing or extra ledgers, and
+malformed hashes fail with a nonzero exit. Use separately retained trusted
+publication bytes, not a baseline regenerated from the same recovery inputs.
+The comparison does not authenticate consensus, verify unrelated index fields,
+or restore the database. Do not switch publication until the comparison and
+the original artifact/manifest verification both pass.
