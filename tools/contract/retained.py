@@ -1,7 +1,7 @@
 """Capture contract history from retained, reset-qualified XDR without an explorer."""
 
 import base64
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 import hashlib
 from importlib import import_module
 import json
@@ -272,7 +272,7 @@ def capture_retained(address, reset, destination, pairs, *,
         selected = [item for item in candidates if item[5] or item[6] & desired_code]
         available_code = sorted(desired_code & code_files.keys())
         coverage = {"contract":address,"network":"Stellar Testnet","reset_date":reset,
-                    "snapshot_source":"retained-xdr","captured_at_utc":datetime.now(UTC).isoformat(),
+                    "snapshot_source":"retained-xdr","captured_at_utc":datetime.now(timezone.utc).isoformat(),
                     "indexed_ledgers":sum(end-start+1 for start,end,*_ in selected),
                     "search_indexes":len(selected),"indexed_transactions":len(transactions),
                     "storage_entries":len(storage),"indexed_events":len(events),
