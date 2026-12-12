@@ -67,6 +67,140 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_complete_reset_reconstruction_from_original_artifacts(self):
+        import importlib.util
+        import runpy
+        import shutil
+        from unittest.mock import patch
+        from uuid import uuid4
+
+        from psycopg import sql
+        from database_migrations import migrate
+        from ledger_order import read_ordered_transactions
+        from tests.ledger.test_order import ordered_fixture
+        from tests.test_event_order import v3
+
+        tools_dir = Path(__file__).resolve().parents[2] / "tools"
+
+        def load(name):
+            spec = importlib.util.spec_from_file_location(name, tools_dir / (name + ".py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        recovery = load("rebuild-search")
+        replica = load("replicate-archive")
+        pins = recovery.pins
+        coverage = runpy.run_path(str(tool_path("publish/coverage.py")))["build_committed_coverage"]
+        root = Path(self.temp.name)
+        source = root / "originals"
+        retained = root / "preservation"
+        restored = root / "restored"
+        reset = "2025-06-18"
+
+        # Model the entire available lifetime of a small synthetic reset:
+        # the first export starts at ledger 2 and the last ends at ledger 4.
+        first, _, _ = ordered_fixture(sequence=2)
+        first.v0.tx_processing[0].tx_apply_processing = v3(
+            [], [struct.pack(">III", 0, 0, 1) + bytes([11]) * 32
+                 + struct.pack(">IIIII", 2, 0, 0, 3, 7)])
+        raw = {2: hashed_metadata(first)}
+        previous = first
+        for sequence in (3, 4):
+            meta, _, _ = ordered_fixture(sequence=sequence)
+            meta.v0.ledger_header.header.previous_ledger_hash = previous.v0.ledger_header.hash
+            meta.v0.tx_set.previous_ledger_hash = previous.v0.ledger_header.hash
+            raw[sequence] = hashed_metadata(meta)
+            previous = meta
+
+        entries = []
+        for start, end in ((2, 3), (4, 4)):
+            artifact, manifest = self.batch(
+                start, end, [raw[n] for n in range(start, end + 1)], reset, partition=True)
+            key = "FFFFFFFF--0-63/" + artifact.name
+            artifact_path, manifest_path = pins.backup_paths(reset, key)
+            (source / artifact_path).parent.mkdir(parents=True)
+            artifact.rename(source / artifact_path)
+            manifest.rename(source / manifest_path)
+            entries.append({"reset_date": reset, "key": key,
+                            "artifact_sha256": backref.file_digest(source / artifact_path),
+                            "manifest_sha256": backref.file_digest(source / manifest_path)})
+        catalog = root / "trusted-pins.json"
+        catalog.write_text(json.dumps({"schema": pins.SCHEMA, "entries": entries}),
+                           encoding="utf-8")
+        digest = backref.file_digest(catalog)
+        expected_paths = {path for entry in entries
+                          for path in pins.backup_paths(reset, entry["key"])}
+        original_bytes = {path: (source / path).read_bytes() for path in expected_paths}
+        self.assertEqual(replica.replicate(source, retained, catalog, digest)["failed"], 0)
+
+        tables = ("ingested_batches", "ingested_ledgers", "ingested_archive_statistics",
+                  "ingested_projection_version", "account_ledger_activity",
+                  "account_transaction_activity", "muxed_account_ledger_activity",
+                  "muxed_account_transaction_activity", "contract_ledger_activity",
+                  "contract_transaction_activity")
+
+        def reconstruct(archive_root, indexes):
+            import psycopg
+            schema = sql.Identifier("reset_recovery_" + uuid4().hex)
+            with psycopg.connect(DSN, autocommit=True) as db:
+                db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+                try:
+                    db.execute(sql.SQL("SET search_path TO {}").format(schema))
+                    migrate(db)
+                    ingestion.initialize(db)
+                    self.assertTrue(all(db.execute("SELECT count(*) FROM " + table)
+                                        .fetchone()[0] == 0
+                                        for table in tables if table != "ingested_projection_version"))
+                    self.assertEqual(pins.verify_catalog(archive_root, catalog, digest)["failed"], 0)
+                    for entry in entries:
+                        artifact, manifest = pins.backup_paths(reset, entry["key"])
+                        result = ingestion.ingest(
+                            db, archive_root / artifact, archive_root / manifest,
+                            pin_catalog=catalog, pin_catalog_sha256=digest, index_activity=True)
+                        self.assertEqual(result["independent_verification"]["independent_digest"]
+                                         ["status"], "pinned-byte-match")
+                    rows = {table: set(db.execute("SELECT * FROM " + table).fetchall())
+                            for table in tables}
+                    self.assertEqual({(row[0].isoformat(), row[1], bytes(row[2]))
+                                      for row in rows["ingested_ledgers"]},
+                                     {(reset, sequence, payload) for sequence, payload in raw.items()})
+                    self.assertEqual(len(rows["ingested_batches"]), len(entries))
+                    self.assertTrue(rows["account_transaction_activity"])
+                    self.assertTrue(rows["contract_transaction_activity"])
+                    self.assertEqual(coverage(db)["resets"],
+                                     [{"reset_date": reset, "ranges": [[2, 4]]}])
+                    totals = ingestion.archive_summary(db)["totals"]
+                    self.assertEqual(totals["ledgers"], 3)
+                    self.assertEqual(totals["transactions"], 6)
+                    self.assertEqual(totals["operations"], 9)
+                    transactions = [read_ordered_transactions(db, reset, seq) for seq in raw]
+                    report = recovery.rebuild(archive_root, indexes, catalog, digest)
+                    self.assertEqual(report["batch_count"], 2)
+                    self.assertEqual(report["ledger_occurrences"], 3)
+                    index_bytes = {p.relative_to(indexes): p.read_bytes()
+                                   for p in indexes.rglob("*") if p.is_file()}
+                    return rows, totals, transactions, report, index_bytes
+                finally:
+                    db.execute("RESET search_path")
+                    db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+
+        with patch.object(ingestion.archive, "request",
+                          side_effect=AssertionError("unexpected upstream access")):
+            baseline_indexes = root / "initial-indexes"
+            baseline = reconstruct(source, baseline_indexes)
+            # The initial schema is already gone. Lose both original working
+            # artifacts and search projections; only the preservation copy and
+            # independent pin catalog are usable as recovery inputs.
+            shutil.rmtree(source)
+            shutil.rmtree(baseline_indexes)
+            self.assertEqual(replica.replicate(retained, restored, catalog, digest)["failed"], 0)
+            self.assertEqual(reconstruct(restored, root / "recovered-indexes"), baseline)
+
+        for directory in (retained, restored):
+            self.assertEqual({p.relative_to(directory): p.read_bytes()
+                              for p in directory.rglob("*") if p.is_file()}, original_bytes)
+
     def test_incremental_imports_in_both_chronological_orders(self):
         import runpy
         from psycopg import sql

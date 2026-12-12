@@ -69,6 +69,8 @@ specific reset and record before relying on historical claims.
 
 ## Browser interface
 
+See the [public browsing and searching guide](research/public/browsing-and-searching.md) for reset selection, hosted record browsing, API searches, local indexes, and interpreting historical coverage.
+
 Open the [public browser interface](https://testnet.wooten.link/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main` and the separate permanent-download gateway; no local archive data or backend credentials are required for public browsing. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
 The [public API OpenAPI specification](https://testnet.wooten.link/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/inventory-api.md). The static host does not run the API backend.
@@ -231,6 +233,8 @@ See the [production and staging deployment boundaries](deploy/environments.md) f
 
 The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
 
+For routine collection, see the [administrator import workflow](research/imports/administrator-workflow.md), from selection and preflight through queued collection, ingestion, and publication checks.
+
 For disputed historical imports, follow the [administrator conflict-resolution procedure](research/administrator/conflict-resolution.md) before retrying or recovering archived data.
 
 ## Local development
@@ -240,6 +244,8 @@ Follow the [local development bootstrap](deploy/development/README.md) to select
 ## Local PostgreSQL environments
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
+
+See [database configuration and migrations](research/database/migrations.md) for connection settings, roles, backup prerequisites, and schema release procedures.
 
 See [historical record sitemap generation](research/public/sitemaps.md) for bounded sitemap publication from crawlable historical records.
 
