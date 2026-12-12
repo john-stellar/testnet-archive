@@ -43,8 +43,8 @@ Run the following credential-free probes against both public origins
 from the reviewed revision, or use the corresponding workflow runs:
 
 ```sh
-python3 tools/public/deployment_smoke.py https://testnet.wooten.link
-python3 tools/public/deployment_smoke.py https://testnet-archive-web.vercel.app
+python3 -m tools.public.deployment_smoke https://testnet.wooten.link
+python3 -m tools.public.deployment_smoke https://testnet-archive-web.vercel.app
 ```
 
 Require both commands to succeed. Retain the JSON output, the public

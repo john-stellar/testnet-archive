@@ -60,9 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "repository_dispatch" ]]; then
-            python3 tools/public/deployment_smoke.py "$SITE" --deployment-sha "$DEPLOYMENT_SHA"
+            python3 -m tools.public.deployment_smoke "$SITE" --deployment-sha "$DEPLOYMENT_SHA"
           else
-            python3 tools/public/deployment_smoke.py "$SITE"
+            python3 -m tools.public.deployment_smoke "$SITE"
           fi
 
   production-alias-smoke:
@@ -78,4 +78,4 @@ jobs:
       - name: Check the currently served production origin
         env:
           SITE: ${{ matrix.site }}
-        run: python3 tools/public/deployment_smoke.py "$SITE"
+        run: python3 -m tools.public.deployment_smoke "$SITE"
