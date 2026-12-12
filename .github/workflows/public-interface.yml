@@ -6,6 +6,7 @@ on:
       - "web/**"
       - "vercel.json"
       - "tests/browser/permanent-urls.mjs"
+      - "research/public/production-acceptance.md"
       - ".github/actions/setup-browser/action.yml"
       - ".github/workflows/public-interface.yml"
   push:
@@ -14,6 +15,7 @@ on:
       - "web/**"
       - "vercel.json"
       - "tests/browser/permanent-urls.mjs"
+      - "research/public/production-acceptance.md"
       - ".github/actions/setup-browser/action.yml"
       - ".github/workflows/public-interface.yml"
   workflow_dispatch:
