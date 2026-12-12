@@ -20,6 +20,8 @@ See the [production and staging deployment boundaries](deploy/environments.md) f
 
 Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
 
+See [database configuration and migrations](research/database/migrations.md) for connection settings, roles, backup prerequisites, and schema release procedures.
+
 See [historical record sitemap generation](research/public/sitemaps.md) for bounded sitemap publication from crawlable historical records.
 
 ## Public API
