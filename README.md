@@ -1,58 +1,81 @@
 # Stellar Testnet archive
 
-A Python utility and public archive explorer for discovering, collecting, and checking the provenance of Stellar Testnet ledger exports. The public site publishes source references; collected backups are stored locally, not hosted by this repository.
+Explore and preserve Stellar Testnet history across network resets. The archive
+is designed as a hosted, read-only historical explorer backed by retained
+Galexie exports, reset-qualified indexes, and independently verifiable evidence.
+It also includes collection, ingestion, publication, and offline verification
+tools for archive operators and researchers.
+
+Start at the [public archive explorer](https://testnet.wooten.link/). No account
+or local export is needed to browse the public interface.
+
+## Explore the historical archive
+
+- [Reset history](https://testnet.wooten.link/resets.html) and
+  [ledger coverage](https://testnet.wooten.link/coverage.html): discover reset
+  periods and distinguish upstream observations from published imports.
+- [Ledgers](https://testnet.wooten.link/ledgers.html),
+  [transactions](https://testnet.wooten.link/transactions.html),
+  [operations](https://testnet.wooten.link/operations.html),
+  [accounts](https://testnet.wooten.link/accounts.html),
+  [assets](https://testnet.wooten.link/assets.html), and
+  [contracts](https://testnet.wooten.link/contracts.html): browse historical
+  record interfaces, subject to available published data.
+- [Historical downloads](https://testnet.wooten.link/downloads.html): resolve
+  original source references; retained copies use a separate publication path.
+- [Provenance](https://testnet.wooten.link/provenance.html) and
+  [verification](https://testnet.wooten.link/verification.html): understand
+  evidence and its limits.
+- [Service status](https://testnet.wooten.link/status.html): inspect service
+  availability separately from historical coverage.
+
+Every historical record belongs to a specific reset. Ledger sequences can
+repeat across resets, so use reset-qualified identifiers and
+[permanent archive URLs](research/permanent/url-specification.md) when citing
+records. Preserve the exact reset and source key when sharing artifact links.
+
+### What is available today?
+
+The existing Vercel deployment serves the static explorer and permanent
+download gateway. The repository implements a separate read-only catalog API,
+PostgreSQL-backed historical indexes, persistent import workers, and a
+publication origin, but their presence in Git does not establish that they are
+provisioned, populated, or publicly reachable. The static explorer currently
+publishes upstream references and displays published snapshots when available;
+it is not itself an independently hosted ledger mirror. Hosted record search
+requires a configured catalog service; the browser's local search remains
+available for downloaded indexes. The [server-rendered record pages](research/public/record-pages.md)
+are served by the separate catalog service when configured.
+
+Source-listed, retained, imported, publicly published, and independently
+verified history are different states. Missing or unavailable data is not an
+empty archive, and an absent source listing is not proof that a ledger never
+existed. Byte integrity and decoded sequence consistency do not by themselves
+establish consensus authenticity. Inspect the coverage and evidence for the
+specific reset and record before relying on historical claims.
+
+### For developers and operators
+
+- [Public API contract](research/public/rest-api.md) and
+  [OpenAPI specification](web/openapi.json): read-only discovery and historical
+  queries, pagination, and error semantics.
+- [Infrastructure and service boundaries](deploy/README.md): deployment
+  responsibilities, data flow, and separation of public and administrative
+  services.
+- [Local development bootstrap](deploy/development/README.md): isolated
+  development and offline tests without production credentials.
+- [Archive recovery](research/backup-recovery.md): preserve original bytes,
+  manifests, and independently retained pins.
 
 ## Security reporting
 
 Report suspected vulnerabilities privately using the [security policy](SECURITY.md), not through public issue details.
 
-## Deployment and infrastructure
-
-See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
-
-See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
-
-See the [persistent worker deployment and maintenance runbook](deploy/systemd/README.md#deploy-the-persistent-ingestion-worker) for activation, monitoring, upgrades, and interrupted-job recovery.
-
-## Local development
-
-See the [contributor guidelines](CONTRIBUTING.md) for issue reporting, development, archive integrity, and pull request expectations.
-
-Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
-
-## Hosted deployment environments
-
-See the [production and staging deployment boundaries](deploy/environments.md) for independent hosted resources, credentials, and release acceptance. The existing production deployment is unchanged.
-
-## Local PostgreSQL environments
-
-Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
-
-See [database configuration and migrations](research/database/migrations.md) for connection settings, roles, backup prerequisites, and schema release procedures.
-
-See [historical record sitemap generation](research/public/sitemaps.md) for bounded sitemap publication from crawlable historical records.
-
-## Public API
-
-See the [independent downloaded artifact digest acceptance procedure](research/public/downloaded-artifact-digests.md) for offline verification against retained reset-qualified pins.
-
-See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
-
-See the [public API compatibility and deprecation policy](research/public/api-compatibility.md) for versioning, supported contracts, and migration requirements.
-
-## Administrator authentication
-
-The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
-
-For routine collection, see the [administrator import workflow](research/imports/administrator-workflow.md), from selection and preflight through queued collection, ingestion, and publication checks.
-
-For disputed historical imports, follow the [administrator conflict-resolution procedure](research/administrator/conflict-resolution.md) before retrying or recovering archived data.
-
 ## Browser interface
 
 See the [public browsing and searching guide](research/public/browsing-and-searching.md) for reset selection, hosted record browsing, API searches, local indexes, and interpreting historical coverage.
 
-Open the [public browser interface](https://testnet.wooten.link/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
+Open the [public browser interface](https://testnet.wooten.link/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main` and the separate permanent-download gateway; no local archive data or backend credentials are required for public browsing. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
 The [public API OpenAPI specification](https://testnet.wooten.link/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/inventory-api.md). The static host does not run the API backend.
 
@@ -84,11 +107,11 @@ Open http://127.0.0.1:8000 in your browser, then choose Local tools. Create or v
 
 ### Archived reset count
 
-The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The initial catalog is empty because this deployment does not yet host imported history. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
+The landing page counts distinct reset dates in `web/archive-catalog.json`. Its `resets` array lists dates with at least one imported batch in the published archive, not merely prefixes discovered upstream or manifests selected locally. The checked-in initial catalog is empty; published imports must be reflected by the archive publisher. The publishing/import process must update this catalog when retained history becomes publicly available. An empty catalog displays zero; an inaccessible or invalid catalog displays `Unavailable` rather than implying no history. The count does not establish full reset coverage or consensus authenticity.
 
 ### Imported archive totals
 
-The homepage displays the total number of imported ledgers, transactions, operations, and contract events from the same-origin `web/archive-summary.json` snapshot. The static deployment has no hosted import database yet, so the initial snapshot explicitly marks totals as unpublished rather than inventing zero counts.
+The homepage displays the total number of imported ledgers, transactions, operations, and contract events from the same-origin `web/archive-summary.json` snapshot. The checked-in initial snapshot explicitly marks totals as unpublished rather than inventing zero counts. A configured hosted import database is separate from the static deployment.
 
 The PostgreSQL ingestion writer updates persisted counts atomically with each batch. Run `python tools/ledger/ingestion.py --summary` to export a consistent snapshot, then atomically publish it on the host after successful imports (see [transactional ingestion](research/transactional-ingestion.md)), with schema `stellar-testnet-import-totals-v1`, an ISO UTC `as_of` timestamp, and a `totals` object containing nonnegative safe integers for `ledgers`, `transactions`, `operations`, and `contract_events`. Count persisted records across all resets, using reset-qualified identities so retries do not inflate counts. A real zero is valid; unknown or incomplete totals must not be represented as zero. Publish the snapshot atomically with respect to the imported counts; the UI displays its timestamp and never derives totals from public source ranges or local manifest claims.
 
@@ -170,7 +193,103 @@ index, returns unavailable for unpublished objects, and never falls back to
 upstream storage. Publishing the index and bytes is an operator task, not
 proof of archive completeness or consensus authenticity.
 
-These references do not expire or require signatures. Keep the page path and query parameter names stable when deploying the browser interface. The public object is still subject to upstream retention and modification: this repository does not yet host an independent public mirror, and the links do not establish availability, immutable bytes, or consensus authenticity. Use the collector to retain original bytes and separately pin the artifact and manifest SHA-256. The page performs no background network requests or uploads.
+These references do not expire or require signatures. Keep the page path and query parameter names stable when deploying the browser interface. The public object is still subject to upstream retention and modification: the static deployment does not itself provide an independent public mirror, and the links do not establish availability, immutable bytes, or consensus authenticity. Use the collector to retain original bytes and separately pin the artifact and manifest SHA-256. The page performs no background network requests or uploads.
+
+### Hosted imported ledger coverage
+
+The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage.json` snapshot without asking visitors to select local files. On the host that holds the saved archive, generate the snapshot after collection:
+
+```sh
+python3 tools/publish/coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
+```
+
+Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
+
+### Compare upstream and imported historical coverage
+
+The public [coverage explorer](web/coverage.html) compares the independently published archive coverage snapshot with a compact, dated source listing. Generate the latter without credentials or downloading payloads:
+
+```sh
+python3 tools/publish/source-coverage.py > source-coverage.tmp && mv source-coverage.tmp web/source-coverage.json
+```
+
+Publish this file beside the existing `archive-coverage.json` using the archive host's deployment process. Refresh it periodically; failed scans must leave the previous file intact. The source snapshot contains UTC scan completion time and merged inclusive ranges for every listed reset, including empty prefixes. Neither generated file is committed. The comparison reports source-listed, imported, available-but-not-imported, and leading/internal unlisted ranges. If an entire reset is absent from a source scan, its upstream bounds are unknown, not a confirmed gap. A missing or malformed snapshot is not an empty snapshot. Unknown terminal ranges are never classified as missing; the snapshots need not represent the same instant and neither proves consensus authenticity.
+
+## Historical state reconstruction limitations
+
+Historical state is a read-only projection of retained ledger-close metadata
+for a particular reset and closing ledger, not a snapshot of current Testnet.
+An imported ledger or an indexed transaction does not by itself establish
+complete state at that ledger.
+
+- [Classic account state](research/historical/account-state.md) requires an
+  observed account creation or an independently trusted complete baseline,
+  followed by contiguous valid metadata through the target. It covers the
+  account and its trustlines, offers, and data entries, not all assets or
+  ledger entries associated with that account. An unanchored history cannot
+  establish existence, deletion, or a balance.
+- [Contract data state](research/historical/contract-state.md) can replay a
+  contiguous suffix ending at the target, but only a replay starting at
+  ledger 2 establishes complete history. Known liveness is additionally
+  required for complete live state. Expired values are last recorded values;
+  unknown TTL does not prove liveness or restorability. A partial replay
+  cannot establish that an unobserved key is absent. Contract code and the
+  hot archive are outside this projection.
+- Missing records, unsupported metadata, and invalid records have distinct
+  outcomes; see [historical field availability](research/historical/field-availability.md).
+  Never substitute an empty result or zero balance for unknown state, combine
+  records from different resets, or fill a historical gap using current RPC
+  state. A later backfill can improve a partial contract replay, but cannot
+  make an invalid chain trustworthy.
+- Canonical XDR and matching header links check internal consistency, not
+  independent authenticity of the input metadata. Retain the reset, target
+  ledger, replay bounds, available provenance, and completeness indicators
+  with any reported result. Neither private reconstruction reader is a
+  hosted state endpoint or an independent consensus proof.
+
+## Public API
+
+The separately deployed [public REST API v1](research/public/rest-api.md) exposes reset discovery, coverage, source inventory, historical records, activity, search, and published evidence through bounded read-only requests. Use the configured catalog origin and start with `GET /api/v1` for endpoint discovery; the static explorer origin is not the catalog API. Unconfigured or unavailable storage is reported separately from a missing record.
+
+See the [independent downloaded artifact digest acceptance procedure](research/public/downloaded-artifact-digests.md) for offline verification against retained reset-qualified pins.
+
+See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
+
+See the [public API compatibility and deprecation policy](research/public/api-compatibility.md) for versioning, supported contracts, and migration requirements.
+
+## Deployment and infrastructure
+
+See the [infrastructure and service boundaries](deploy/README.md) for the deployment map, service ownership, data flow, and trust boundaries.
+
+See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
+
+See the [persistent worker deployment and maintenance runbook](deploy/systemd/README.md#deploy-the-persistent-ingestion-worker) for activation, monitoring, upgrades, and interrupted-job recovery.
+
+## Hosted deployment environments
+
+See the [production and staging deployment boundaries](deploy/environments.md) for independent hosted resources, credentials, and release acceptance. The existing production deployment is unchanged.
+
+## Administrator authentication
+
+The separate server-side administrator API uses a runtime-configured bearer credential and does not change anonymous access to the static explorer. See [administrator authentication and deployment](research/administrator/authentication.md) for provisioning, HTTPS requirements, and the authentication contract.
+
+For routine collection, see the [administrator import workflow](research/imports/administrator-workflow.md), from selection and preflight through queued collection, ingestion, and publication checks.
+
+For disputed historical imports, follow the [administrator conflict-resolution procedure](research/administrator/conflict-resolution.md) before retrying or recovering archived data.
+
+## Local development
+
+See the [contributor guidelines](CONTRIBUTING.md) for issue reporting, development, archive integrity, and pull request expectations.
+
+Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
+
+## Local PostgreSQL environments
+
+Use the [separate development and testing databases](deploy/postgres/README.md) for local PostgreSQL work without connecting to production. The existing SQLite catalogs are unchanged.
+
+See [database configuration and migrations](research/database/migrations.md) for connection settings, roles, backup prerequisites, and schema release procedures.
+
+See [historical record sitemap generation](research/public/sitemaps.md) for bounded sitemap publication from crawlable historical records.
 
 ## Discover and collect public exports
 
@@ -319,48 +438,6 @@ python3 tools/testnet/backref.py verify batch.xdr.zst \
 
 The manifest digest binds its exact serialized bytes, including provenance metadata. The artifact digest binds the export's bytes. Verification without an independent pin checks internal consistency only. Even with both pins, the tool does not validate decoded XDR, ledger coverage, source authenticity, or consensus history. Keep sensitive data and credentials out of this public repository.
 
-### Hosted imported ledger coverage
-
-The [coverage explorer](web/coverage.html) reads a same-origin `archive-coverage.json` snapshot without asking visitors to select local files. On the host that holds the saved archive, generate the snapshot after collection:
-
-```sh
-python3 tools/publish/coverage.py ./backups > coverage.tmp && mv coverage.tmp web/archive-coverage.json
-```
-
-Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
-
-## Historical state reconstruction limitations
-
-Historical state is a read-only projection of retained ledger-close metadata
-for a particular reset and closing ledger, not a snapshot of current Testnet.
-An imported ledger or an indexed transaction does not by itself establish
-complete state at that ledger.
-
-- [Classic account state](research/historical/account-state.md) requires an
-  observed account creation or an independently trusted complete baseline,
-  followed by contiguous valid metadata through the target. It covers the
-  account and its trustlines, offers, and data entries, not all assets or
-  ledger entries associated with that account. An unanchored history cannot
-  establish existence, deletion, or a balance.
-- [Contract data state](research/historical/contract-state.md) can replay a
-  contiguous suffix ending at the target, but only a replay starting at
-  ledger 2 establishes complete history. Known liveness is additionally
-  required for complete live state. Expired values are last recorded values;
-  unknown TTL does not prove liveness or restorability. A partial replay
-  cannot establish that an unobserved key is absent. Contract code and the
-  hot archive are outside this projection.
-- Missing records, unsupported metadata, and invalid records have distinct
-  outcomes; see [historical field availability](research/historical/field-availability.md).
-  Never substitute an empty result or zero balance for unknown state, combine
-  records from different resets, or fill a historical gap using current RPC
-  state. A later backfill can improve a partial contract replay, but cannot
-  make an invalid chain trustworthy.
-- Canonical XDR and matching header links check internal consistency, not
-  independent authenticity of the input metadata. Retain the reset, target
-  ledger, replay bounds, available provenance, and completeness indicators
-  with any reported result. Neither private reconstruction reader is a
-  hosted state endpoint or an independent consensus proof.
-
 ## Development
 
 ```sh
@@ -370,13 +447,3 @@ node --test tests/*.test.mjs tests/*/*.test.mjs
 ```
 
 See the [provenance specification](research/issue-33-testnet-backup-backref.md) and [tracking issue](https://github.com/JFWooten4/agenda/issues/33) for the remaining historical verification work.
-
-### Compare upstream and imported historical coverage
-
-The public [coverage explorer](web/coverage.html) compares the independently published archive coverage snapshot with a compact, dated source listing. Generate the latter without credentials or downloading payloads:
-
-```sh
-python3 tools/publish/source-coverage.py > source-coverage.tmp && mv source-coverage.tmp web/source-coverage.json
-```
-
-Publish this file beside the existing `archive-coverage.json` using the archive host's deployment process. Refresh it periodically; failed scans must leave the previous file intact. The source snapshot contains UTC scan completion time and merged inclusive ranges for every listed reset, including empty prefixes. Neither generated file is committed. The comparison reports source-listed, imported, available-but-not-imported, and leading/internal unlisted ranges. If an entire reset is absent from a source scan, its upstream bounds are unknown, not a confirmed gap. A missing or malformed snapshot is not an empty snapshot. Unknown terminal ranges are never classified as missing; the snapshots need not represent the same instant and neither proves consensus authenticity.
