@@ -319,6 +319,38 @@ python3 tools/publish/coverage.py ./backups > coverage.tmp && mv coverage.tmp we
 
 Publish the generated JSON alongside the static web assets using the deployment process for the archive host. Update the reset dates in the published archive catalog from the same imported history. The snapshot contains only reset dates and merged inclusive ranges from byte- and decoded-sequence-checked batches, not local filenames, source URLs, or hashes. A failed audit exits nonzero and must not replace the previous snapshot. The generated file is ignored by Git; no live archive or database is provisioned by this repository. If the host has not published a valid snapshot, the explorer reports unavailable rather than zero imported ledgers. An explicitly empty snapshot is distinct. Coverage starts at ledger 2 within each reset, and the unknown tail is excluded from the denominator. This is a snapshot of retained archive data, not proof of database ingestion or consensus authenticity.
 
+## Historical state reconstruction limitations
+
+Historical state is a read-only projection of retained ledger-close metadata
+for a particular reset and closing ledger, not a snapshot of current Testnet.
+An imported ledger or an indexed transaction does not by itself establish
+complete state at that ledger.
+
+- [Classic account state](research/historical/account-state.md) requires an
+  observed account creation or an independently trusted complete baseline,
+  followed by contiguous valid metadata through the target. It covers the
+  account and its trustlines, offers, and data entries, not all assets or
+  ledger entries associated with that account. An unanchored history cannot
+  establish existence, deletion, or a balance.
+- [Contract data state](research/historical/contract-state.md) can replay a
+  contiguous suffix ending at the target, but only a replay starting at
+  ledger 2 establishes complete history. Known liveness is additionally
+  required for complete live state. Expired values are last recorded values;
+  unknown TTL does not prove liveness or restorability. A partial replay
+  cannot establish that an unobserved key is absent. Contract code and the
+  hot archive are outside this projection.
+- Missing records, unsupported metadata, and invalid records have distinct
+  outcomes; see [historical field availability](research/historical/field-availability.md).
+  Never substitute an empty result or zero balance for unknown state, combine
+  records from different resets, or fill a historical gap using current RPC
+  state. A later backfill can improve a partial contract replay, but cannot
+  make an invalid chain trustworthy.
+- Canonical XDR and matching header links check internal consistency, not
+  independent authenticity of the input metadata. Retain the reset, target
+  ledger, replay bounds, available provenance, and completeness indicators
+  with any reported result. Neither private reconstruction reader is a
+  hosted state endpoint or an independent consensus proof.
+
 ## Development
 
 ```sh
