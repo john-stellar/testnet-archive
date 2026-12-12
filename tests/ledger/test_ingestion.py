@@ -67,6 +67,111 @@ class TransactionTest(unittest.TestCase):
             return tuple(reader.execute("SELECT count(*) FROM " + table).fetchone()[0]
                          for table in ("ingested_batches", "ingested_ledgers"))
 
+    def test_committed_ledgers_become_publicly_searchable_and_browsable(self):
+        from contextlib import closing
+        from http.client import HTTPConnection
+        from http.server import ThreadingHTTPServer
+        from threading import Thread
+        from uuid import uuid4
+
+        import psycopg
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        from stellar_sdk import xdr
+        from database_migrations import migrate
+        from tests.source.test_inventory_api import api
+
+        schema = "public_headers_" + uuid4().hex
+        self.db.autocommit = True
+        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        self.addCleanup(self.db.execute,
+                        sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+        self.db.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+        migrate(self.db)
+        ingestion.initialize(self.db)
+        scoped_dsn = make_conninfo(DSN, options="-c search_path=" + schema)
+
+        # A fresh real PostgreSQL connection per search request, using the
+        # production handler's pool interface without requiring a pool package.
+        class SearchPool:
+            def connection(self):
+                return psycopg.connect(scoped_dsn)
+
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            api.handler(Path(self.temp.name) / "catalog.sqlite3",
+                        archive_dsn=scoped_dsn, search_pool=SearchPool()))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def request(path, expected_status=200):
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as client:
+                client.request("GET", path)
+                response = client.getresponse()
+                body = response.read()
+                self.assertEqual(response.status, expected_status, path)
+                self.assertIsNone(response.getheader("Set-Cookie"))
+                self.assertIsNone(response.getheader("WWW-Authenticate"))
+                return body
+
+        old, new = "2025-06-18", "2025-08-14"
+        raw = {2: record(2), 3: record(3)}
+        expected_hashes = {n: xdr.LedgerCloseMeta.from_xdr_bytes(payload)
+                           .v0.ledger_header.hash.hash.hex() for n, payload in raw.items()}
+        query = "/api/v1/search/ledgers?q=2"
+        self.assertEqual(json.loads(request(query))["matches"], [])
+        self.assertIn(b'href="/records/ledgers"', request("/records"))
+
+        ingestion.ingest(self.db, *self.batch(2, 3, [raw[2], raw[3]], old))
+        ingestion.ingest(self.db, *self.batch(2, 2, [raw[2]], new))
+        self.assertEqual(json.loads(request(query))["matches"], [])
+
+        # A late corrupt retained record aborts the entire publication chunk.
+        corrupt = bytearray(raw[3])
+        corrupt[4] ^= 1  # Structurally valid XDR, but its embedded hash is wrong.
+        self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "
+                        "WHERE reset_date = %s AND sequence = 3", (bytes(corrupt), old))
+        with self.assertRaises(ValueError):
+            ingestion.publish_headers(self.db)
+        self.assertEqual(json.loads(request(query))["matches"], [])
+        self.db.execute("UPDATE ingested_ledgers SET close_meta = %s "
+                        "WHERE reset_date = %s AND sequence = 3", (raw[3], old))
+
+        self.assertEqual(ingestion.publish_headers(self.db, limit=1), {"headers_published": 1})
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 2})
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 0})
+
+        matches = json.loads(request(query))["matches"]
+        self.assertEqual(matches, [
+            {"reset_date": reset, "ledger_sequence": 2, "hash": expected_hashes[2]}
+            for reset in (new, old)])
+        for reset, sequences in ((old, (2, 3)), (new, (2,))):
+            listing = request("/records/ledgers?reset=" + reset)
+            for sequence in sequences:
+                with self.subTest(reset=reset, sequence=sequence):
+                    path = f"/records/ledgers/{reset}/{sequence}"
+                    self.assertIn(f'href="{path}"'.encode(), listing)
+                    detail = request(path)
+                    self.assertIn(f"Ledger {reset} / {sequence}".encode(), detail)
+                    self.assertIn(expected_hashes[sequence].encode(), detail)
+                    scoped = json.loads(request(
+                        f"/api/v1/search?q={sequence}&reset={reset}"))
+                    self.assertEqual(scoped["matches"], [
+                        {"reset_date": reset, "ledger_sequence": sequence,
+                         "hash": expected_hashes[sequence]}])
+        self.assertNotIn(f"/records/ledgers/{new}/3".encode(),
+                         request("/records/ledgers?reset=" + new))
+        request(f"/records/ledgers/{new}/3", 404)
+        self.assertEqual(json.loads(request(f"/api/v1/search?q=3&reset={new}"))["matches"], [])
+
+        # Retrying an original batch leaves published records unchanged.
+        ingestion.ingest(self.db, *self.batch(2, 2, [raw[2]], new))
+        self.assertEqual(ingestion.publish_headers(self.db), {"headers_published": 0})
+        self.assertEqual(json.loads(request(query))["matches"], matches)
+
     def test_complete_reset_reconstruction_from_original_artifacts(self):
         import importlib.util
         import runpy
