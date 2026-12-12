@@ -38,6 +38,8 @@ For disputed historical imports, follow the [administrator conflict-resolution p
 
 ## Browser interface
 
+See the [public browsing and searching guide](research/public/browsing-and-searching.md) for reset selection, hosted record browsing, API searches, local indexes, and interpreting historical coverage.
+
 Open the [public browser interface](https://testnet.wooten.link/) over HTTPS. The existing Vercel project serves the static `web/` directory from `main`; no archive data or backend credentials are required. The homepage presents a dated upstream reset inventory, previously observed historical export references, and the published archive reset count without requiring local files or an account. Use Historical downloads for original source links, and Local tools for private manifest capture, verification, and collection inspection. Files selected in the local tools are processed in the browser, not uploaded to the hosting provider.
 
 The [public API OpenAPI specification](https://testnet.wooten.link/openapi.json) is published alongside the static explorer (also available in [the repository](web/openapi.json)). It describes the separately deployed read-only v1 catalog service; use your operator's API base URL, or follow the [local service instructions](research/source/inventory-api.md). The static host does not run the API backend.
