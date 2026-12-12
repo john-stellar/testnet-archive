@@ -148,3 +148,9 @@ import coverage, byte integrity, and consensus authenticity are separate
 claims. Search matches and permanent references are not cryptographic
 proof. Consult the record's provenance and verification evidence before
 relying on it for research.
+
+### Published contract packages
+
+The static explorer discovers explicitly published, reset-qualified contract packages from `web/contract-archives.json`. A package is served at `web/contract-archives/<reset>/<contract>.zip`; the catalog records its exact byte length. Search by C address without selecting files to discover available reset-specific packages. Opening a permanent contract URL loads its snapshot and activity automatically, with local index selection still supported. The published package may preserve dated StellarExpert observations alongside original XDR and derived indexes; the browser validates package structure and identity, not independent consensus authenticity. A missing catalog entry is not proof of historical absence. The catalog is not an exhaustive index of PostgreSQL imports.
+
+Only publish explicitly approved public packages. The initial package is the existing committed historical evidence blob, unchanged. Further publication requires updating the catalog and serving the corresponding package. Do not expose staging or private storage. The three pages permit same-origin connections only; other offline pages retain their existing policy.

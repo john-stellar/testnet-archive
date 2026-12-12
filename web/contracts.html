@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Contracts · Stellar Testnet Archive</title>
   <meta name="description" content="Explore Soroban contract history and reset-qualified contract references using downloaded Stellar Testnet indexes.">
   <link rel="canonical" href="https://testnet-archive-web.vercel.app/contracts.html">
@@ -41,7 +41,7 @@
         <input id="global-query" type="search" required autocomplete="off" spellcheck="false" placeholder="Ledger sequence, transaction hash, G… or C… address">
         <button class="primary" type="submit">Search</button>
       </div>
-      <p class="hint">Search downloaded batch indexes; hosted search is not yet available.</p>
+      <p class="hint">Search published contract archives or downloaded batch indexes.</p>
       <p class="status" role="status" aria-live="polite"></p>
     </form>
     <section class="intro">
@@ -50,13 +50,13 @@
     </section>
     <section class="panel contract-workspace">
       <h2>Open contract history</h2>
-      <p class="hint">Files stay in your browser. <span>Hosted contract activity is not yet available.</span></p>
+      <p class="hint">Search a published contract by address, or open your own archive ZIP or indexes offline.</p>
       <form id="contract-search">
         <fieldset>
           <label for="contract-indexes">Contract archive ZIP or search indexes</label>
-          <input id="contract-indexes" type="file" accept=".zip,application/zip,.json,application/json" aria-describedby="contract-file-hint" multiple required>
-          <p class="hint" id="contract-file-hint">Choose one ZIP or up to 100 JSON indexes (128 MiB total; 32 MiB per JSON file).</p>
-          <details id="contract-filter-options" class="contract-filter-options">
+          <input id="contract-indexes" type="file" accept=".zip,application/zip,.json,application/json" aria-describedby="contract-file-hint" multiple>
+          <p class="hint" id="contract-file-hint">Optional: choose one ZIP or up to 100 JSON indexes (128 MiB total; 32 MiB per JSON file).</p>
+          <details id="contract-filter-options" class="contract-filter-options" open>
             <summary>Contract and reset filters</summary>
             <div class="contract-filters">
             <div>

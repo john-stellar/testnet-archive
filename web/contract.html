@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Contract details · Stellar Testnet Archive</title>
   <meta name="description" content="Inspect historical Soroban contract references within a specific Stellar Testnet reset using local indexes.">
   <meta name="robots" content="noindex, follow">
@@ -38,7 +38,7 @@
     <section class="intro">
       <h1 id="contract-title">Contract details</h1>
       <p><a href="contracts.html">Back to historical contracts</a></p>
-      <p>View historical ledger references for one contract in one Testnet reset.</p>
+      <p>View published contract history or local ledger references for one contract in one Testnet reset.</p>
     </section>
     <aside class="notice">A reference in a selected index does not prove contract deployment, successful invocation, current state, or complete history. Original XDR, independent pins, and consensus authenticity are not checked by the browser. No live data is substituted.</aside>
     <section class="panel">
@@ -49,12 +49,45 @@
           <label for="contract-address">Stellar contract address</label>
           <input id="contract-address" type="text" maxlength="56" autocomplete="off" spellcheck="false" placeholder="C…" required>
           <label for="contract-indexes">Search index JSON files</label>
-          <input id="contract-indexes" type="file" accept=".json,application/json" multiple required>
-          <p class="hint">Select up to 100 local indexes, each at most 32 MiB and totaling at most 128 MiB. Files never leave this browser and must be selected again after opening or reloading the page. The address and reset are stored in the URL fragment for sharing.</p>
+          <input id="contract-indexes" type="file" accept=".json,application/json" multiple>
+          <p class="hint">Published packages load automatically. Optionally select up to 100 local indexes, each at most 32 MiB and totaling at most 128 MiB. Selected local files never leave this browser. The address and reset are stored in the URL fragment for sharing.</p>
           <button class="primary" type="submit">Load contract details</button>
         </fieldset>
       </form>
       <p id="contract-status" class="status" role="status" aria-live="polite"></p>
+      <section id="contract-archive-snapshot" class="result" hidden>
+        <h2>Archived contract snapshot</h2>
+        <p data-archive-scope></p>
+        <dl class="contract-snapshot-grid" data-archive-summary></dl>
+        <details class="contract-disclosure">
+          <summary data-archive-storage-label>Captured storage</summary>
+          <p class="hint">Values and expiration are from the dated explorer snapshot. Large values retain their original XDR.</p>
+          <div class="table-wrap"><table aria-label="Archived contract storage">
+            <thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Durability</th><th scope="col">Status at capture</th><th scope="col">Updated (UTC)</th></tr></thead>
+            <tbody data-archive-storage></tbody>
+          </table></div>
+        </details>
+        <details class="contract-disclosure">
+          <summary>Technical snapshot details</summary>
+          <dl data-archive-technical></dl>
+          <details data-archive-versions><summary>Deployment versions</summary><pre></pre></details>
+          <details data-archive-events><summary>Indexed events</summary><pre></pre></details>
+        </details>
+      </section>
+      <section id="published-contract-activity" class="result" hidden>
+        <h2 tabindex="-1">Archived contract activity</h2>
+        <p class="hint">Original ledger observations, including failed transactions and diagnostic references. Coverage is limited to this published archive.</p>
+        <p><a id="published-contract-download" download>Download original archive ZIP</a></p>
+        <div class="table-wrap"><table aria-label="Published contract activity">
+          <thead><tr><th>Ledger</th><th>Transaction</th><th>Outcome and deployment</th><th>Invocation</th><th>Arguments</th><th>Storage changes</th><th>Events</th><th>Lifecycle</th></tr></thead>
+          <tbody id="published-contract-rows"></tbody>
+        </table></div>
+        <div class="record-actions" role="group" aria-label="Published contract activity pages">
+          <button type="button" id="published-contract-previous" disabled>Previous activity page</button>
+          <button type="button" id="published-contract-next" disabled>Next activity page</button>
+        </div>
+        <p id="published-contract-page" role="status"></p>
+      </section>
       <section id="contract-detail" class="result" hidden>
         <h2 tabindex="-1">Historical contract ledger references</h2>
         <p class="hint">Overlapping index observations remain separate. Transaction counts describe the entire ledger, not transactions involving the contract.</p>
