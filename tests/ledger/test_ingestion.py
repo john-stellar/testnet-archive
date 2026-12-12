@@ -1132,6 +1132,81 @@ class TransactionTest(unittest.TestCase):
             self.assertEqual([op.operation_index for op in a[1].operations], [0, 1])
             self.assertIsNone(read_ordered_transactions(self.db, "2025-06-18", 3))
 
+    def test_ledger_transaction_operation_and_event_associations(self):
+        from ledger_order import read_ordered_transactions
+        from tests.ledger.test_order import ordered_fixture
+        from tests.test_event_order import diagnostic, event, v3, v4
+
+        first_reset, other_reset = "2025-06-18", "2025-08-14"
+        expected = {}
+
+        def fixture(reset, sequence, version, reverse, marker):
+            meta, envelopes, hashes = ordered_fixture(
+                sequence=sequence, version=version, reverse=reverse)
+            arm = getattr(meta, f"v{version}")
+            normal, bump = envelopes
+            normal_index = 1 if reverse else 0
+            bump_index = 0 if reverse else 1
+            # Reuse transaction hashes across ledgers and resets, but give
+            # each ledger distinct event bytes. The processing vector, not
+            # the envelope vector, identifies the parent transaction.
+            arm.tx_processing[bump_index].tx_apply_processing = v3(
+                [event(marker), event(marker)], [diagnostic(marker, False)])
+            arm.tx_processing[normal_index].tx_apply_processing = v4(
+                [[], [event(marker + 1)]], [(0, event(marker + 2))], [])
+            normal_ops = normal.v1.tx.operations
+            bump_ops = bump.fee_bump.tx.inner_tx.v1.tx.operations
+            rows = [
+                (normal.to_xdr_bytes(), normal_ops,
+                 [(event(marker + 2), None), (event(marker + 1), 1)], []),
+                (bump.to_xdr_bytes(), bump_ops,
+                 [(event(marker), None), (event(marker), None)],
+                 [diagnostic(marker, False)]),
+            ]
+            if reverse:
+                rows.reverse()
+            expected[(reset, sequence)] = (hashes, rows)
+            return hashed_metadata(meta)
+
+        first = fixture(first_reset, 2, 0, True, 10)
+        second = fixture(first_reset, 3, 2, False, 20)
+        other = fixture(other_reset, 2, 1, False, 30)
+        ingestion.ingest(self.db, *self.batch(2, 3, [first, second], first_reset))
+        ingestion.ingest(self.db, *self.batch(2, 2, [other], other_reset))
+        ingestion.ingest(self.db, *self.batch(4, 4, [record(4)], first_reset))
+
+        # Read committed data through a separate database connection.
+        import psycopg
+        with psycopg.connect(DSN) as reader:
+            for (reset, sequence), (hashes, rows) in expected.items():
+                with self.subTest(reset=reset, sequence=sequence):
+                    actual = read_ordered_transactions(reader, reset, sequence)
+                    self.assertEqual([tx.transaction_index for tx in actual], [0, 1])
+                    self.assertEqual([tx.transaction_hash for tx in actual], hashes)
+                    for tx, (envelope, operations, events, diagnostics) in zip(actual, rows):
+                        self.assertEqual(tx.envelope_xdr, envelope)
+                        self.assertEqual(
+                            [(op.operation_index, op.operation_xdr) for op in tx.operations],
+                            [(i, op.to_xdr_bytes()) for i, op in enumerate(operations)])
+                        self.assertEqual(
+                            [(e.event_index, e.event_xdr, e.operation_index) for e in tx.events],
+                            [(i, payload, position)
+                             for i, (payload, position) in enumerate(events)])
+                        self.assertEqual(
+                            [(e.diagnostic_index, e.diagnostic_xdr) for e in tx.diagnostics],
+                            list(enumerate(diagnostics)))
+            self.assertEqual(read_ordered_transactions(reader, first_reset, 4), ())
+            self.assertIsNone(read_ordered_transactions(reader, other_reset, 3))
+            self.assertEqual(reader.execute(
+                "SELECT reset_date::text, sequence, transaction_count, operation_count, "
+                "contract_event_count FROM ingested_ledgers ORDER BY reset_date, sequence"
+            ).fetchall(), [
+                (first_reset, 2, 2, 3, 4),
+                (first_reset, 3, 2, 3, 4),
+                (first_reset, 4, 0, 0, 0),
+                (other_reset, 2, 2, 3, 4),
+            ])
+
     def test_transaction_outcomes_round_trip(self):
         from stellar_sdk import xdr
         from ledger_order import read_ordered_transactions
