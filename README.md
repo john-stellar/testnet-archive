@@ -8,6 +8,8 @@ See the [infrastructure and service boundaries](deploy/README.md) for the deploy
 
 See the [coordinated release runbook](deploy/README.md#release-ordering) for migration, API, worker, and frontend deployment gates.
 
+See the [persistent worker deployment and maintenance runbook](deploy/systemd/README.md#deploy-the-persistent-ingestion-worker) for activation, monitoring, upgrades, and interrupted-job recovery.
+
 ## Local development
 
 Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
