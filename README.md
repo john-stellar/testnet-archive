@@ -67,6 +67,10 @@ specific reset and record before relying on historical claims.
 - [Archive recovery](research/backup-recovery.md): preserve original bytes,
   manifests, and independently retained pins.
 
+## Security reporting
+
+Report suspected vulnerabilities privately using the [security policy](SECURITY.md), not through public issue details.
+
 ## Browser interface
 
 See the [public browsing and searching guide](research/public/browsing-and-searching.md) for reset selection, hosted record browsing, API searches, local indexes, and interpreting historical coverage.
@@ -247,6 +251,8 @@ complete state at that ledger.
 
 The separately deployed [public REST API v1](research/public/rest-api.md) exposes reset discovery, coverage, source inventory, historical records, activity, search, and published evidence through bounded read-only requests. Use the configured catalog origin and start with `GET /api/v1` for endpoint discovery; the static explorer origin is not the catalog API. Unconfigured or unavailable storage is reported separately from a missing record.
 
+See the [independent downloaded artifact digest acceptance procedure](research/public/downloaded-artifact-digests.md) for offline verification against retained reset-qualified pins.
+
 See [example API requests in Python, JavaScript, and curl](research/public/api-examples.md) for the read-only catalog service, reset coverage, and source inventory pagination.
 
 See the [public API compatibility and deprecation policy](research/public/api-compatibility.md) for versioning, supported contracts, and migration requirements.
@@ -272,6 +278,8 @@ For routine collection, see the [administrator import workflow](research/imports
 For disputed historical imports, follow the [administrator conflict-resolution procedure](research/administrator/conflict-resolution.md) before retrying or recovering archived data.
 
 ## Local development
+
+See the [contributor guidelines](CONTRIBUTING.md) for issue reporting, development, archive integrity, and pull request expectations.
 
 Follow the [local development bootstrap](deploy/development/README.md) to select the same runtime families as CI, install the archive dependencies into an isolated virtual environment, and run the offline tests.
 

@@ -22,3 +22,7 @@ A manual run is available through the workflow's workflow_dispatch input.
 Supply only an approved production origin; the same host validation applies.
 The check verifies the deployed static interface and published API
 specification, not the separately deployed API backend or archive data.
+
+For the CI and production acceptance gate, including checks against both
+public aliases and evidence requirements, see the
+[CI and production smoke acceptance guide](production-acceptance.md).

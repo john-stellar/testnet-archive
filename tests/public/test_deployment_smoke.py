@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import subprocess
+import sys
 from email.message import Message
 from pathlib import Path
 import unittest
@@ -78,6 +80,17 @@ class FakeOpener:
 
 
 class DeploymentSmokeTests(unittest.TestCase):
+    def test_module_cli_starts_without_shadowing_standard_library(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "tools.public.deployment_smoke", "--help"],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--deployment-sha", result.stdout)
+
     def test_approved_production_origins(self):
         self.assertEqual(smoke.site_origin("https://testnet-archive-web.vercel.app/"), SITE)
         self.assertEqual(smoke.site_origin("testnet.wooten.link"), "https://testnet.wooten.link")

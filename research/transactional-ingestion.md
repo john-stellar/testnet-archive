@@ -271,3 +271,21 @@ bounded publication, rollback, overlapping retries, anonymous HTTP search,
 reset-filtered browse links, and exact detail hashes. It does not establish
 that a particular deployed production origin has been populated or that
 consensus authenticity has been independently verified.
+
+## Second historical reset acceptance
+
+The PostgreSQL ledger-ingestion CI imports and publishes one reset before
+adding a second reset with a different valid ledger header at the same
+sequence and the same reset-relative Galexie object key. It verifies
+reset-qualified public search and record-page responses before and after
+the second publication, absence of a first-reset-only ledger in the second
+reset, committed coverage per reset, unchanged first-reset source rows and
+retained bytes, and retry idempotency.
+
+This is a disposable PostgreSQL exercise with synthetic XDR, not evidence
+that a second live historical reset has been imported into production.
+For production acceptance, repeat the checks with independently retained
+and verified batches in the authorized deployment, recording both reset
+identities, exact source keys and digests, published coverage, and scoped
+record lookups. Do not replace first-reset artifacts or treat a missing
+second-reset record as a global absence claim.
