@@ -5,8 +5,8 @@ import {crc32} from "../verification/evidence.mjs";
 
 const decoder = new TextDecoder("utf-8", {fatal:true});
 const indexName = /^ledgers\/\d+\/ledger-\d+\.search\.json$/;
-const snapshotNames = ["coverage.json","invocations.json", ...["contract","storage","events","versions"].map(
-  name => "stellar-expert/" + name + ".json")];
+const snapshotNames = ["coverage.json","invocations.json", ...["stellar-expert/","archive/"].flatMap(prefix =>
+  ["contract","storage","events","versions"].map(name => prefix + name + ".json"))];
 const invalid = () => { throw new Error("Invalid contract archive ZIP."); };
 
 async function memberBytes(file, offset, compressed, size, method, checksum) {
@@ -61,18 +61,32 @@ export async function readContractArchive(file) {
     if (isIndex) indexes.push(await readIndex(new Blob([contents])));
     else overview.set(name, JSON.parse(decoder.decode(contents)));
   }
-  const coverage = overview.get("coverage.json"), contract = overview.get("stellar-expert/contract.json");
+  const coverage = overview.get("coverage.json");
+  if (coverage?.snapshot_source !== undefined && coverage.snapshot_source !== "retained-xdr") invalid();
+  const prefix = coverage?.snapshot_source === "retained-xdr" ? "archive/" : "stellar-expert/";
+  const contract = overview.get(prefix + "contract.json");
   if (!directory || !coverage || !contract || !indexes.length || !validDate(coverage.reset_date) ||
       coverage.network !== "Stellar Testnet" || contractAddress(coverage.contract) !== contract.contract ||
       indexes.some(index => index.reset_date !== coverage.reset_date) ||
       indexes.length !== (coverage.search_indexes ?? coverage.indexed_ledgers) ||
       new Set(indexes.flatMap(index => index.ledgers.map(ledger => ledger.sequence))).size !== coverage.indexed_ledgers) invalid();
-  const storage = overview.get("stellar-expert/storage.json");
-  const events = overview.get("stellar-expert/events.json");
-  const versions = overview.get("stellar-expert/versions.json");
+  const storage = overview.get(prefix + "storage.json");
+  const events = overview.get(prefix + "events.json");
+  const versions = overview.get(prefix + "versions.json");
   if (![storage, events, versions].every(Array.isArray) ||
       storage.some(entry => entry?.owner !== coverage.contract || typeof entry.key !== "string" ||
         typeof entry.value !== "string" || typeof entry.durability !== "string")) invalid();
+  if (prefix === "archive/") {
+    const state = coverage.state_replay;
+    if (!state || !["available","unavailable","unsupported","not_applicable"].includes(state.status) ||
+        !Number.isInteger(state.first_ledger) || !Number.isInteger(state.last_ledger) ||
+        state.first_ledger < 2 || state.last_ledger < state.first_ledger ||
+        state.last_ledger > 4294967295 || typeof state.complete_history !== "boolean" ||
+        typeof state.live_state_complete !== "boolean" ||
+        (state.status !== "available" && (storage.length || state.complete_history || state.live_state_complete)) ||
+        (state.complete_history && state.first_ledger !== 2) ||
+        (state.live_state_complete && !state.complete_history)) invalid();
+  }
   const invocations = overview.get("invocations.json");
   if (invocations && (typeof invocations !== "object" || Array.isArray(invocations) ||
       Object.entries(invocations).some(([key,args]) => !/^\d+\/[a-f0-9]{64}\/\d+$/.test(key) ||

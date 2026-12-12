@@ -5,7 +5,7 @@ import argparse
 import base64
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 import hashlib
 from importlib import import_module
 import json
@@ -127,7 +127,7 @@ def storage_evidence(storage, ledgers, address):
 def invocation_arguments(ledgers, address):
     invocations = {}
     for sequence, ledger in ledgers.items():
-        for tx_hash, hosts in ledger["transaction_operation_host_functions"].items():
+        for tx_hash, hosts in ledger.get("transaction_operation_host_functions", {}).items():
             if not any(host and host.get("target") == address for host in hosts):
                 continue
             packed = ledger.get("transaction_xdr", {}).get(tx_hash, {}).get("envelope_xdr")
@@ -205,7 +205,7 @@ def capture_contract(address, reset, destination, *, get=expert_get, locate=ledg
             raise ValueError("The deployment was not found in the selected reset's ledger exports.")
         coverage = {
             "contract": address, "network": "Stellar Testnet", "reset_date": reset,
-            "captured_at_utc": datetime.now(UTC).isoformat(),
+            "captured_at_utc": datetime.now(timezone.utc).isoformat(),
             "stellar_expert_sources": {name: ORIGIN + path for name, path in sources.items()},
             "indexed_transactions": len(history), "indexed_ledgers": len(ledgers), "search_indexes": len(indexes),
             "storage_entries": len(snapshots["storage"]), "indexed_events": len(snapshots["events"]),
@@ -241,9 +241,22 @@ def main():
     parser.add_argument("contract")
     parser.add_argument("--reset", required=True)
     parser.add_argument("--out", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive-root", type=Path, help="Scan all retained backups for the selected reset without network access")
+    source.add_argument("--batch", nargs=2, action="append", type=Path, metavar=("ARTIFACT","MANIFEST"),
+                        help="Scan an explicitly supplied retained batch; repeat for multiple batches")
+    source.add_argument("--stellar-expert", action="store_true", help="Opt into external explorer-assisted discovery")
+    parser.add_argument("--max-scan-bytes", type=int, default=4*1024**3)
+    parser.add_argument("--max-replay-bytes", type=int, default=4*1024**3)
     args = parser.parse_args()
     try:
-        coverage = capture_contract(args.contract, args.reset, args.out)
+        if args.stellar_expert:
+            coverage = capture_contract(args.contract, args.reset, args.out)
+        else:
+            from tools.contract.retained import capture_retained, discover_batches
+            pairs = args.batch or discover_batches(args.archive_root,args.reset)
+            coverage = capture_retained(args.contract,args.reset,args.out,pairs,
+                                        max_scan_bytes=args.max_scan_bytes,max_replay_bytes=args.max_replay_bytes)
     except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError) as error:
         parser.exit(1, f"error: {error}\n")
     print(f"{args.out}: {coverage['indexed_ledgers']} ledgers, {coverage['indexed_transactions']} "

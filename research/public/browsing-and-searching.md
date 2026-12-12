@@ -102,22 +102,24 @@ For more targeted browsing, use:
 From the repository root, after installing `requirements.txt`, run:
 
 ```sh
-python3 tools/contract/capture.py CONTRACT_ID --reset YYYY-MM-DD --out contract.zip
+python3 tools/contract/capture.py CONTRACT_ID --reset YYYY-MM-DD --archive-root /path/to/retained/archive --out contract.zip
 ```
 
-Supply the contract's exact Galexie reset prefix. The capture uses StellarExpert
-to find the deployment and transactions it still indexes, then checks those
-references against the selected reset's original Galexie ledgers. It packages
-the compressed exports, provenance manifests, search indexes, verified Wasm
-binaries, and dated storage, version, and event snapshots. Failed source
-lookups or a mismatched deployment leave no output ZIP. Storage observation
-coverage is recorded in `coverage.json`.
+Supply the exact reset prefix. The retained capture scans original ledger XDR,
+checks source manifests, reconstructs contract activity, and replays storage
+from the latest contiguous retained range. Alternatively, repeat
+`--batch ARTIFACT MANIFEST` for explicitly selected source pairs.
+No external explorer is required. Missing ranges limit the completeness of
+the replay, and absent Wasm is reported rather than invented.
+
+Use `--stellar-expert` instead of the retained-source options only to opt
+into the older external discovery and observation workflow.
 
 In **Contracts**, choose the ZIP and select **Search contract activity**.
 The page fills in the contract and reset and displays the snapshot and indexed
 activity without uploading the file. Saved ZIPs work after the sources go
-offline. A new capture still depends on StellarExpert and Galexie retaining
-the relevant records. Capture a deployment while both sources have it.
+offline. See [historical contract state](../historical/contract-state.md)
+for the replay and evidence limitations.
 
 Use Previous page and Next page where provided. Separate observations
 from overlapping sources are intentionally retained. Missing fields in
