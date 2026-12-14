@@ -18,7 +18,7 @@ requests==2.34.2
 requests-sse==0.5.3
 s3transfer==0.19.3
 six==1.17.0
-stellar-sdk==17.0.1
+stellar-sdk==17.0.2
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 urllib3==2.8.0
