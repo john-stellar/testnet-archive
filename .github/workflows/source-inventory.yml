@@ -37,7 +37,7 @@ jobs:
       - name: Find the latest successful inventory baseline
         id: baseline
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const {owner, repo} = context.repo;
@@ -88,7 +88,7 @@ jobs:
             > "$RUNNER_TEMP/refresh-result.json"
       - name: Summarize upstream historical coverage changes
         id: monitor
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require("fs");
@@ -143,7 +143,7 @@ jobs:
             core.setOutput("issue_body", body);
       - name: Create or update the upstream coverage alert
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.monitor.outputs.has_changes == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           ALERT_BODY: ${{ steps.monitor.outputs.issue_body }}
         with:
