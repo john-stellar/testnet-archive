@@ -68,7 +68,7 @@ jobs:
             core.setOutput("run_id", "");
       - name: Download the previous complete inventory
         if: steps.baseline.outputs.run_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: source-inventory
           path: ${{ runner.temp }}/previous

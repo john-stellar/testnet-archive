@@ -129,7 +129,7 @@ class SourceInventoryRefreshTest(unittest.TestCase):
         self.assertIn("actions: read", workflow)
         self.assertIn("issues: write", workflow)
         self.assertIn("listWorkflowRuns", workflow)
-        self.assertIn("actions/download-artifact@v4", workflow)
+        self.assertIn("actions/download-artifact@v8", workflow)
         self.assertIn("coverage_changes", workflow)
         self.assertIn("Upstream historical coverage changed", workflow)
 
