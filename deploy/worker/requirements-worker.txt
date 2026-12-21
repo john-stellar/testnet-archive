@@ -21,6 +21,6 @@ six==1.17.0
 stellar-sdk==17.0.2
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-urllib3==2.8.0
+urllib3==2.8.1
 xdrlib3==0.1.1
 zstandard==0.26.0
